@@ -7,7 +7,7 @@ stay in each README; this links to them instead of repeating them.
 ## System context
 
 Both apps are static single-page apps. `apps/api` (Elysia on Bun) authenticates
-wallet users (see [API sessions](#api-sessions)) and builds the payment
+wallet users and registered merchants (see [API sessions](#api-sessions)) and builds the payment
 transactions the wallet signs: the merchant's QR is a Solana Pay transaction
 request to it. It has no database: the charge travels in the link, and the
 chain is still the only state the apps share. It will sponsor the wallet's
@@ -44,17 +44,17 @@ aube exec turbo ls wallet             # what one workspace depends on, and its t
 aube exec turbo run transit --graph   # the whole graph, as Graphviz DOT
 ```
 
-| Workspace                    | Owns                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `apps/wallet`                | Login, balances, scanning or pasting a link, paying, payment metrics.      |
-| `apps/merchant`              | The charge form, the QR, detecting and validating the payment.             |
-| `apps/api`                   | Sessions, and building the payment transaction of a charge.                |
-| `tools/registry`             | Commands to register merchants on-chain (the merchant registry).           |
-| `packages/payments`          | Token config, amounts, Solana Pay links, payment transactions, validation. |
-| `packages/i18n`              | English and Spanish texts as one Paraglide project; each app compiles it.  |
-| `packages/ui`                | shadcn/ui components on Base UI, Tailwind v4 tokens.                       |
-| `packages/oxlint-config`     | Shared lint rules, including the app layer boundaries.                     |
-| `packages/typescript-config` | Shared `tsconfig` bases.                                                   |
+| Workspace                    | Owns                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `apps/wallet`                | Login, balances, scanning or pasting a link, paying, payment metrics.       |
+| `apps/merchant`              | The charge form, the QR, detecting and validating the payment.              |
+| `apps/api`                   | Wallet and merchant sessions, building the payment transaction of a charge. |
+| `tools/registry`             | Commands to register merchants on-chain (the merchant registry).            |
+| `packages/payments`          | Token config, amounts, Solana Pay links, payment transactions, validation.  |
+| `packages/i18n`              | English and Spanish texts as one Paraglide project; each app compiles it.   |
+| `packages/ui`                | shadcn/ui components on Base UI, Tailwind v4 tokens.                        |
+| `packages/oxlint-config`     | Shared lint rules, including the app layer boundaries.                      |
+| `packages/typescript-config` | Shared `tsconfig` bases.                                                    |
 
 Packages have no build step: apps import their TypeScript source through
 `exports` (`@repo/payments/<module>`, `@repo/ui/components/<name>`).
@@ -178,6 +178,39 @@ the API's `App` type (a type-only import, so no server code reaches the
 bundle). It sends the session as bearer and, on a 401, opens a new one and
 retries once. A route change in the API shows up as a type error in the wallet.
 
+### Merchant sessions
+
+The merchant app will log in with **the same Web3Auth project** as the
+wallet: one client ID, since a second project isn't worth it before the move
+to a smart wallet. So the identity token can't tell a merchant from a
+student, and a person has the same address in both apps. The registry is
+what makes a merchant:
+
+```mermaid
+sequenceDiagram
+  participant M as Merchant app
+  participant A as API
+  participant R as Solana RPC
+  M->>A: POST /auth/merchant-session (Bearer idToken, { address })
+  A->>A: verify the identity token, as for the wallet
+  A->>R: the address's attestation (uncached)
+  A->>A: readMerchantAttestation
+  A-->>M: { token, expiresAt } (merchant kind, 12 h), or 403 not_a_merchant
+  M->>A: GET /merchant/me (Bearer token): registry checked again, cached 60 s
+```
+
+- Two kinds of session, one key: wallet sessions (audience `uallet-wallet`, 1 h)
+  and merchant sessions (`uallet-merchant`, 12 h). A token of one kind never
+  verifies as the other, so a student session can't create charges and a
+  merchant session can't get a payment built.
+- Merchant routes (`merchantAuth`) check the registry on every request through
+  a 60-second cache: a removed merchant loses access within a minute, with a
+  403 rather than a 401 so the app doesn't open a new session.
+- The RPC down means 503: no session from stale data.
+- The identity check is one injected function, the only piece the smart
+  wallet replaces. Merchants will need registering again then: the registry
+  attests addresses, and theirs change.
+
 Details: the [api](../apps/api/README.md#sessions) and
 [wallet](../apps/wallet/README.md#api) READMEs.
 
@@ -213,9 +246,10 @@ merchant against the chain itself, so a compromised API can't invent a
 merchant or a name. Registering also creates the merchant's token account for
 `PAYMENT_TOKEN`, so the sponsored fee payer never creates accounts.
 
-Today nothing reads it yet: the merchant app still charges for the address in
-its config, and the wallet shows the link's label. The API's merchant
-sessions and the wallet's verified names come next.
+The API reads it to open merchant sessions (see
+[Merchant sessions](#merchant-sessions)). The merchant app still charges for
+the address in its config, and the wallet shows the link's label: logging
+merchants in and showing verified names come next.
 
 The transactions that write it are built in `@repo/payments/merchant-registry`
 (`planMerchantRegistration`, `planMerchantRemoval`), so a planned admin app
@@ -299,23 +333,24 @@ Details and numbers: the _Known issues_ sections of the
 
 ## Where things live
 
-| Concept                         | File                                                                         |
-| ------------------------------- | ---------------------------------------------------------------------------- |
-| Payment token                   | `packages/payments/src/config.ts`                                            |
-| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                        |
-| Payment transaction             | `packages/payments/src/transfer.ts`                                          |
-| Building payments (server)      | `apps/api/src/routes/pay/`                                                   |
-| Payment validation              | `packages/payments/src/validate-payment.ts`                                  |
-| Charge creation                 | `apps/merchant/src/features/charge/utils/create-charge.ts`                   |
-| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                |
-| Merchant identity               | `apps/merchant/src/config/merchant.ts`                                       |
-| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                    |
-| Merchant registry (write)       | `tools/registry/src/commands/`                                               |
-| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                         |
-| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts` |
-| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                  |
-| Wallet and chain setup          | `apps/wallet/src/lib/web3auth.ts`, `solana-client.ts`                        |
-| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`          |
-| API session (wallet)            | `apps/wallet/src/lib/api-session.ts`                                         |
-| API client (wallet)             | `apps/wallet/src/lib/api-client.ts`                                          |
-| Texts                           | `packages/i18n/messages/{en,es}.json`                                        |
+| Concept                         | File                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| Payment token                   | `packages/payments/src/config.ts`                                                     |
+| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                                 |
+| Payment transaction             | `packages/payments/src/transfer.ts`                                                   |
+| Building payments (server)      | `apps/api/src/routes/pay/`                                                            |
+| Payment validation              | `packages/payments/src/validate-payment.ts`                                           |
+| Charge creation                 | `apps/merchant/src/features/charge/utils/create-charge.ts`                            |
+| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                         |
+| Merchant identity               | `apps/merchant/src/config/merchant.ts`                                                |
+| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                             |
+| Merchant registry (write)       | `tools/registry/src/commands/`                                                        |
+| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                  |
+| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`          |
+| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                           |
+| Wallet and chain setup          | `apps/wallet/src/lib/web3auth.ts`, `solana-client.ts`                                 |
+| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                   |
+| Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
+| API session (wallet)            | `apps/wallet/src/lib/api-session.ts`                                                  |
+| API client (wallet)             | `apps/wallet/src/lib/api-client.ts`                                                   |
+| Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |

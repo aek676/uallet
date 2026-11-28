@@ -1,6 +1,6 @@
 # `api`
 
-The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com). It has a health check, the wallet's sessions (the wallet proves who the user is with the MetaMask Embedded Wallets (Web3Auth) identity token and gets a short-lived session of ours) and the [payments](#payments): the Solana Pay transaction request the merchant's QR points to, which builds the payment transaction for the wallet to sign and send. It will sponsor those payments: sign them as the fee payer too.
+The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com). It has a health check, [sessions](#sessions) for the wallet and for registered merchants (the app proves who the user is with the MetaMask Embedded Wallets (Web3Auth) identity token and gets a short-lived session of ours) and the [payments](#payments): the Solana Pay transaction request the merchant's QR points to, which builds the payment transaction for the wallet to sign and send. It will sponsor those payments: sign them as the fee payer too.
 
 ## Bun is only the runtime
 
@@ -17,15 +17,15 @@ bun --version   # 1.4.x
 
 Declared in [`.env.schema`](.env.schema), with the shared setup in the [root README](../../README.md#environment-variables):
 
-| Variable             | Notes                                                                                                                                                                 |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `API_PORT`           | Port the server listens on. `5177`, from the root schema. In dev, the API's public URL (`API_PUBLIC_URL`, root schema) is `http://localhost:${API_PORT}`.             |
-| `LOG_LEVEL`          | Minimum level the [logger](#logging) writes. `info` in the schema, `silent` in `.env.test`.                                                                           |
-| `API_SESSION_KEY`    | Signs our [sessions](#sessions). Secret, from Infisical; a public placeholder in `.env.test`.                                                                         |
-| `WEB3AUTH_CLIENT_ID` | The wallet's client ID: identity tokens must carry it as audience. Read from the Infisical secret the wallet reads too (`WEB3AUTH_CLIENT_ID`), so one value for both. |
-| `WEB3AUTH_JWKS_URL`  | Web3Auth's signing keys. Defaults to `https://api.web3auth.io/citadel-service/.well-known/jwks.json` in the schema.                                                   |
-| `WEB3AUTH_ISSUER`    | `iss` of the identity tokens. Defaults to `web3auth.io` in the schema.                                                                                                |
-| `SOLANA_RPC_URL`     | Solana RPC, for the latest blockhash of each [payment](#payments). The same Infisical secret the wallet and merchant read.                                            |
+| Variable             | Notes                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_PORT`           | Port the server listens on. `5177`, from the root schema. In dev, the API's public URL (`API_PUBLIC_URL`, root schema) is `http://localhost:${API_PORT}`.                                                           |
+| `LOG_LEVEL`          | Minimum level the [logger](#logging) writes. `info` in the schema, `silent` in `.env.test`.                                                                                                                         |
+| `API_SESSION_KEY`    | Signs our [sessions](#sessions). Secret, from Infisical; a public placeholder in `.env.test`.                                                                                                                       |
+| `WEB3AUTH_CLIENT_ID` | The client ID of the Web3Auth project both apps log in with: identity tokens must carry it as audience. Read from the Infisical secret the wallet reads too (`WEB3AUTH_CLIENT_ID`), so one value for all.           |
+| `WEB3AUTH_JWKS_URL`  | Web3Auth's signing keys. Defaults to `https://api.web3auth.io/citadel-service/.well-known/jwks.json` in the schema.                                                                                                 |
+| `WEB3AUTH_ISSUER`    | `iss` of the identity tokens. Defaults to `web3auth.io` in the schema.                                                                                                                                              |
+| `SOLANA_RPC_URL`     | Solana RPC, for the latest blockhash of each [payment](#payments) and the [merchant registry](#merchant-sessions). The same Infisical secret the wallet and merchant read. Must be the registry's cluster (devnet). |
 
 Varlock loads and validates them when the server starts: [`src/index.ts`](src/index.ts) imports `varlock/auto-load` before anything else, so an invalid value stops it before it listens. The tests load them the same way, from `.env.test` (`setupFiles` in [`vitest.config.ts`](vitest.config.ts)). Read them through `#/config/env`. [`bunfig.toml`](bunfig.toml) turns off Bun's own `.env` loading, which would otherwise inject the raw `.env.local` values before Varlock resolves them.
 
@@ -41,12 +41,14 @@ It runs on `http://localhost:5177` and restarts on changes (`bun --watch`). If t
 
 ## Endpoints
 
-| Method | Path            | Request                                                   | Response                                                                                                                                                |
-| ------ | --------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/health`       |                                                           | `{ "status": "ok" }`.                                                                                                                                   |
-| `POST` | `/auth/session` | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }` (ISO date). 401 `invalid_token`, `address_mismatch` or `no_solana_key`. 400 `invalid_body`.                              |
-| `GET`  | `/auth/me`      | `Authorization: Bearer <session>`                         | 200 `{ "address" }`. 401 `invalid_session`.                                                                                                             |
-| `POST` | `/pay?<charge>` | `Authorization: Bearer <session>`, `{ "account" }`        | 200 `{ "transaction" }`. 400 `invalid_body`, `invalid_query` or `invalid_charge`. 401 `invalid_session`. 403 `account_mismatch`. 503 `rpc_unavailable`. |
+| Method | Path                     | Request                                                   | Response                                                                                                                                                |
+| ------ | ------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/health`                |                                                           | `{ "status": "ok" }`.                                                                                                                                   |
+| `POST` | `/auth/session`          | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }` (ISO date). 401 `invalid_token`, `address_mismatch` or `no_solana_key`. 400 `invalid_body`.                              |
+| `POST` | `/auth/merchant-session` | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }`, a merchant session. 400, 401 as `/auth/session`. 403 `not_a_merchant`. 503 `rpc_unavailable`.                           |
+| `GET`  | `/auth/me`               | `Authorization: Bearer <session>`                         | 200 `{ "address" }`. 401 `invalid_session`.                                                                                                             |
+| `GET`  | `/merchant/me`           | `Authorization: Bearer <merchant session>`                | 200 `{ "name", "address" }`. 401 `invalid_session`. 403 `not_a_merchant`. 503 `rpc_unavailable`.                                                        |
+| `POST` | `/pay?<charge>`          | `Authorization: Bearer <session>`, `{ "account" }`        | 200 `{ "transaction" }`. 400 `invalid_body`, `invalid_query` or `invalid_charge`. 401 `invalid_session`. 403 `account_mismatch`. 503 `rpc_unavailable`. |
 
 Errors are `{ "error": "<code>" }`. Invalid or unparseable bodies answer 400 `invalid_body`, and invalid queries 400 `invalid_query`, not Elysia's 422 ([`plugins/error-responses.ts`](src/plugins/error-responses.ts), which also has the `errorResponse` schema helper).
 
@@ -59,9 +61,26 @@ The wallet logs in with MetaMask Embedded Wallets (Web3Auth), whose identity tok
 3. The token's `wallets` claim lists the user's keys. Each `curve: "ed25519"` entry is a Solana key (`public_key` is its 32 bytes in hex). The address must match one of them. A live login (Sapphire Devnet, `@web3auth/no-modal` 11.4.3) showed the wallet's address is the `web3auth_app_key` entry; any ed25519 entry is still accepted, both are the user's. Each new session logs `Session created` with the address and the `type` of the entry that matched, never the email or the name.
    - `address_mismatch`: valid token, but the address isn't one of its keys.
    - `no_solana_key`: valid token without ed25519 keys. The fallback would be the wallet signing a challenge; not implemented.
-4. We answer with our session ([`lib/session-token.ts`](src/lib/session-token.ts)): an HS256 JWT with `sub` = the Solana address, issuer and audience `uallet-api`, valid for 1 hour.
+4. We answer with our session ([`lib/session-token.ts`](src/lib/session-token.ts)): an HS256 JWT with `sub` = the Solana address, issuer `uallet-api` and audience `uallet-wallet`, valid for 1 hour.
 
 The identity token lasts **24 hours** from login (`exp - iat`, seen live), and the SDK doesn't renew it even if the Web3Auth session lasts longer. After that, `POST /auth/session` answers `invalid_token` until the user logs in again.
+
+### Merchant sessions
+
+The merchant app logs in with **the same Web3Auth project** as the wallet (one client ID): a second project isn't worth it before the move to a smart wallet. So the identity token can't tell a merchant from a student, and a person has the same address in both apps. What makes a merchant is the on-chain registry ([`tools/registry`](../../tools/registry/README.md)): a valid attestation for the address.
+
+`POST /auth/merchant-session` checks the identity token exactly as `POST /auth/session` (steps 1 to 3), then reads the address's attestation with `readMerchantAttestation` (`@repo/payments/merchant-registry`), through [`lib/merchant-lookup.ts`](src/lib/merchant-lookup.ts):
+
+- Not registered (missing, removed, expired or invalid): 403 `not_a_merchant`, logged with the address and the reason.
+- The RPC fails: 503 `rpc_unavailable`. It fails closed: no session from stale data.
+- The registry is only read once the token checks out, and uncached, so a merchant registered a second ago gets in at once.
+- Registered: a session of the **merchant kind**: audience `uallet-merchant`, valid for 12 hours, logged as `Merchant session created` with the address, the key type and the merchant's name.
+
+The two kinds share `API_SESSION_KEY` but not the audience, so a token of one kind never verifies as the other: wallet routes refuse merchant sessions, and merchant routes refuse wallet sessions. A registered merchant can still open a wallet session with the same login, as anyone can: the API doesn't know who is a student.
+
+Merchant routes use the `merchantAuth` macro ([`plugins/merchant-auth.ts`](src/plugins/merchant-auth.ts)): `{ merchantAuth: true }` resolves `merchant` (`address`, `name`) from `Authorization: Bearer <merchant session>`. It checks the registry again through the lookup, which reuses answers for 60 seconds (never past an attestation's own expiry), so a removed merchant loses access within a minute even with a session. That answers 403 `not_a_merchant`, not 401, so the app doesn't retry with a new session. The cache is per process: with several instances, each sees a removal within its own minute.
+
+### The `auth` macro
 
 Protected routes use the `auth` macro ([`plugins/session-auth.ts`](src/plugins/session-auth.ts)): `{ auth: true }` on a route resolves `address` from `Authorization: Bearer <session>`, or answers 401. `src/app.ts` builds it once from the session tokens and passes it to each route feature that needs it, which `.use()`s it.
 
@@ -95,12 +114,12 @@ src/app.ts                    builds the real dependencies and composes the rout
 src/routes/<name>/index.ts    the feature's Elysia instance: routes, validation, status codes
 src/routes/<name>/model.ts    one `<Name>Model` object with the schemas (`t`) and a same-named type derived from it; the route maps them to status codes
 src/routes/<name>/service.ts  business logic: plain values in, plain values or errors out
-src/plugins/                  shared Elysia behaviour (auth, error mapping)
+src/plugins/                  shared Elysia behaviour (auth and merchantAuth, error mapping)
 src/lib/                      shared clients and helpers, without HTTP (logger.ts: the logger)
 src/config/env.ts             the env, the only module that imports varlock/env
 ```
 
-Every feature has a `model.ts`: `index.ts` can't import `t` (lint), so its schemas live there. Add `service.ts` when it has logic: [`routes/auth`](src/routes/auth) and [`routes/pay`](src/routes/pay) have all three, [`routes/health`](src/routes/health) only `index.ts` and `model.ts`. A feature with dependencies is a factory (`authRoutes({ verifyIdToken, sessions, sessionAuth })`): `src/app.ts` passes the real ones, tests their own.
+Every feature has a `model.ts`: `index.ts` can't import `t` (lint), so its schemas live there. Add `service.ts` when it has logic: [`routes/auth`](src/routes/auth) and [`routes/pay`](src/routes/pay) have all three, [`routes/health`](src/routes/health) only `index.ts` and `model.ts`. [`routes/merchant`](src/routes/merchant) has no logic of its own: `index.ts` and `model.ts`. A feature with dependencies is a factory (`authRoutes({ verifyIdToken, sessions, merchantSessions, findMerchant, sessionAuth })`): `src/app.ts` passes the real ones, tests their own.
 
 Services don't know about HTTP: they return expected failures as values and the route maps them to a status. `verifyIdToken` returns `{ ok: false, error }`; an `Error` subclass works too:
 
@@ -176,4 +195,4 @@ To disable a rule, do it on the line, naming the rule and saying why:
 aube run test --filter api
 ```
 
-Test a feature through its own instance (`health.handle(new Request(...))`) and services directly. The auth tests build `authRoutes` with their own identity tokens, signed with an ES256 key generated by jose, a local key set (`createLocalJWKSet`) instead of Web3Auth's, a fake clock and a spy on `log.info`. The pay tests fake the RPC (`getLatestBlockhash`) and check the transaction against `buildPaymentTransaction`. [`src/app.test.ts`](src/app.test.ts) checks that every route declares a `response` schema. Use Vitest, not `bun:test`: the tests run under Node.
+Test a feature through its own instance (`health.handle(new Request(...))`) and services directly. The auth tests build `authRoutes` with their own identity tokens, signed with an ES256 key generated by jose, a local key set (`createLocalJWKSet`) instead of Web3Auth's, a fake clock and a spy on `log.info`. The pay tests fake the RPC (`getLatestBlockhash`) and check the transaction against `buildPaymentTransaction`. The merchant tests fake the registry's RPC (`fetchAccount`) with attestations built by `@repo/payments/merchant-attestation-fixture`, and move the clock to expire the lookup's cache. [`src/app.test.ts`](src/app.test.ts) checks that every route declares a `response` schema, and that each kind of session is refused on the other kind's routes in the composed app. Use Vitest, not `bun:test`: the tests run under Node.

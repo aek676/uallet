@@ -43,7 +43,7 @@ aube run --filter registry merchant:remove -- --address <merchant address>
 
 - `merchant:show`: what the wallet and the API will see: the verified name, or why it isn't a merchant. Reads only, no keypair.
 - `merchant:add`: registers or renames a merchant and creates its token account. Running it again with the same name changes nothing.
-- `merchant:remove`: closes the attestation; the rent goes back to the authority. The merchant's token account and balance stay.
+- `merchant:remove`: closes the attestation; the rent goes back to the authority. The merchant's token account and balance stay. The API stops giving it access within a minute (its lookup cache); a new registration lets the merchant log in at once.
 - `registry:init`: creates the credential and the schema, once. Already done on devnet; only for a new registry (another cluster, a new authority). It prints the addresses for `MERCHANT_REGISTRY`.
 
 ## Code
