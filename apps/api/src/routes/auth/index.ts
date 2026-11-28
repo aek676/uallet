@@ -22,38 +22,30 @@ export function authRoutes({
   merchantSessions,
   findMerchant,
 }: AuthRoutesDeps) {
-  /**
-   * Who the identity token says the caller is, if it's `claimed`. Both apps
-   * log in with the same Web3Auth project, so both session routes check
-   * the same way; this is what a smart wallet would replace.
-   */
-  async function identify(authorization: string | undefined, claimed: string) {
-    if (!isAddress(claimed)) {
-      return { ok: false, status: 400, error: "invalid_body" } as const;
-    }
-    const idToken = bearerToken(authorization);
-    if (idToken === undefined) {
-      return { ok: false, status: 401, error: "invalid_token" } as const;
-    }
-    const result = await verifyIdToken(idToken, claimed);
-    return result.ok
-      ? result
-      : ({ ok: false, status: 401, error: result.error } as const);
-  }
-
   return new Elysia({ prefix: "/auth" })
     .use(requestLogging)
     .use(errorResponses)
+    .macro("identity", {
+      body: AuthModel.sessionBody,
+      async resolve({ body, headers, status }) {
+        if (!isAddress(body.address)) {
+          return status(400, { error: "invalid_body" as const });
+        }
+        const idToken = bearerToken(headers["authorization"]);
+        if (idToken === undefined) {
+          return status(401, { error: "invalid_token" as const });
+        }
+        const result = await verifyIdToken(idToken, body.address);
+        if (!result.ok) {
+          return status(401, { error: result.error });
+        }
+        const { address, walletType } = result;
+        return { identity: { address, walletType } };
+      },
+    })
     .post(
       "/session",
-      async ({ body, headers, log, status }) => {
-        const identity = await identify(headers["authorization"], body.address);
-        if (!identity.ok) {
-          return identity.status === 400
-            ? status(400, { error: identity.error })
-            : status(401, { error: identity.error });
-        }
-
+      async ({ identity, log }) => {
         const session = await sessions.sign(identity.address);
         log.info(
           { address: identity.address, walletType: identity.walletType },
@@ -65,7 +57,7 @@ export function authRoutes({
         };
       },
       {
-        body: AuthModel.sessionBody,
+        identity: true,
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
@@ -75,16 +67,7 @@ export function authRoutes({
     )
     .post(
       "/merchant-session",
-      async ({ body, headers, log, status }) => {
-        const identity = await identify(headers["authorization"], body.address);
-        if (!identity.ok) {
-          return identity.status === 400
-            ? status(400, { error: identity.error })
-            : status(401, { error: identity.error });
-        }
-        const { address, walletType } = identity;
-
-        // Fresh: a merchant registered a second ago gets in at once.
+      async ({ identity: { address, walletType }, log, status }) => {
         const lookup = await findMerchant(address, { fresh: true });
         if (!lookup.ok) {
           switch (lookup.error) {
@@ -111,7 +94,7 @@ export function authRoutes({
         };
       },
       {
-        body: AuthModel.sessionBody,
+        identity: true,
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
