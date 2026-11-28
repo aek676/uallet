@@ -113,6 +113,12 @@ the rest.
   `auth` macro, `POST /auth/session`) and `merchant` (the `merchantAuth`
   macro, `POST /auth/merchant-session`, which checks the registry). Both apps
   log in with the same Web3Auth project. A route takes exactly one kind.
+- A route that costs an RPC call or a signature per request takes a
+  `RateLimiter` (`#/lib/rate-limit`, numbers in `#/config/rate-limits`),
+  injected from `src/app.ts`. Key it by a verified identity (the `identity`
+  macro's address or the session's), never by unverified input, call it in
+  the handler before the expensive work, and declare 429 `rate_limited` in
+  its `response`.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
 - Charge links are Solana Pay transaction requests to the API's `POST /pay`
   (`VITE_PAYMENT_REQUEST_URL`). The API builds the transaction with

@@ -41,16 +41,16 @@ It runs on `http://localhost:5177` and restarts on changes (`bun --watch`). If t
 
 ## Endpoints
 
-| Method | Path                     | Request                                                   | Response                                                                                                                                                |
-| ------ | ------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/health`                |                                                           | `{ "status": "ok" }`.                                                                                                                                   |
-| `POST` | `/auth/session`          | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }` (ISO date). 401 `invalid_token`, `address_mismatch` or `no_solana_key`. 400 `invalid_body`.                              |
-| `POST` | `/auth/merchant-session` | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }`, a merchant session. 400, 401 as `/auth/session`. 403 `not_a_merchant`. 503 `rpc_unavailable`.                           |
-| `GET`  | `/wallet/me`             | `Authorization: Bearer <session>`                         | 200 `{ "address" }`. 401 `invalid_session`.                                                                                                             |
-| `GET`  | `/merchant/me`           | `Authorization: Bearer <merchant session>`                | 200 `{ "name", "address" }`. 401 `invalid_session`. 403 `not_a_merchant`. 503 `rpc_unavailable`.                                                        |
-| `POST` | `/pay?<charge>`          | `Authorization: Bearer <session>`, `{ "account" }`        | 200 `{ "transaction" }`. 400 `invalid_body`, `invalid_query` or `invalid_charge`. 401 `invalid_session`. 403 `account_mismatch`. 503 `rpc_unavailable`. |
+| Method | Path                     | Request                                                   | Response                                                                                                                                                                    |
+| ------ | ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/health`                |                                                           | `{ "status": "ok" }`.                                                                                                                                                       |
+| `POST` | `/auth/session`          | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }` (ISO date). 401 `invalid_token`, `address_mismatch` or `no_solana_key`. 400 `invalid_body`. 429 `rate_limited`.                              |
+| `POST` | `/auth/merchant-session` | `Authorization: Bearer <identity token>`, `{ "address" }` | 200 `{ "token", "expiresAt" }`, a merchant session. 400, 401 as `/auth/session`. 403 `not_a_merchant`. 429 `rate_limited`. 503 `rpc_unavailable`.                           |
+| `GET`  | `/wallet/me`             | `Authorization: Bearer <session>`                         | 200 `{ "address" }`. 401 `invalid_session`.                                                                                                                                 |
+| `GET`  | `/merchant/me`           | `Authorization: Bearer <merchant session>`                | 200 `{ "name", "address" }`. 401 `invalid_session`. 403 `not_a_merchant`. 503 `rpc_unavailable`.                                                                            |
+| `POST` | `/pay?<charge>`          | `Authorization: Bearer <session>`, `{ "account" }`        | 200 `{ "transaction" }`. 400 `invalid_body`, `invalid_query` or `invalid_charge`. 401 `invalid_session`. 403 `account_mismatch`. 429 `rate_limited`. 503 `rpc_unavailable`. |
 
-Errors are `{ "error": "<code>" }`. Invalid or unparseable bodies answer 400 `invalid_body`, and invalid queries 400 `invalid_query`, not Elysia's 422 ([`plugins/error-responses.ts`](src/plugins/error-responses.ts), which also has the `errorResponse` schema helper).
+Errors are `{ "error": "<code>" }`. A 429 comes with `Retry-After` in seconds ([rate limits](#rate-limits)). Invalid or unparseable bodies answer 400 `invalid_body`, and invalid queries 400 `invalid_query`, not Elysia's 422 ([`plugins/error-responses.ts`](src/plugins/error-responses.ts), which also has the `errorResponse` schema helper).
 
 ## Sessions
 
@@ -73,7 +73,7 @@ The merchant app logs in with **the same Web3Auth project** as the wallet (one c
 
 - Not registered (missing, removed, expired or invalid): 403 `not_a_merchant`, logged with the address and the reason.
 - The RPC fails: 503 `rpc_unavailable`. It fails closed: no session from stale data.
-- The registry is only read once the token checks out, and uncached, so a merchant registered a second ago gets in at once.
+- The registry is only read once the token checks out, and uncached, so a merchant registered a second ago gets in at once. That costs an RPC request per call to anyone with a login, so the route is [rate-limited](#rate-limits) per address and, for all addresses together, on registry reads.
 - Registered: a session of the **merchant kind**: audience `uallet-merchant`, valid for 12 hours, logged as `Merchant session created` with the address, the key type and the merchant's name.
 
 The two kinds share `API_SESSION_KEY` but not the audience, so a token of one kind never verifies as the other: wallet routes refuse merchant sessions, and merchant routes refuse wallet sessions. A registered merchant can still open a wallet session with the same login, as anyone can: the API doesn't know who is a student.
@@ -92,7 +92,7 @@ The merchant's QR is a Solana Pay [transaction request](https://solana.com/docs/
 
 [`routes/pay`](src/routes/pay):
 
-1. The session's address must be the body's `account` (403 `account_mismatch` otherwise, logged as a warning with both): the API builds payments only for whoever is logged in. When it pays the fees, that's who it pays them for.
+1. The session's address must be the body's `account` (403 `account_mismatch` otherwise, logged as a warning with both): the API builds payments only for whoever is logged in. When it pays the fees, that's who it pays them for. Then the account's [rate limit](#rate-limits) is spent, since each payment reads the RPC.
 2. The charge is parsed again from the raw query with the wallet's parser (`parseChargeQuery`: Elysia's own parsing keeps the last of two `amount`s, ours rejects them) and checked with `findTransferRequestProblem`: in `PAYMENT_TOKEN`, with a reference, not to oneself. Anything wrong is 400 `invalid_charge`, logged with the reason.
 3. It reads the latest blockhash at `confirmed` ([`lib/solana-rpc.ts`](src/lib/solana-rpc.ts), 5 s timeout; 503 `rpc_unavailable` if it fails) and builds the transaction with `buildPaymentTransaction` (`@repo/payments/transfer`): v0, the payer as fee payer, unsigned.
 4. It answers with the transaction in base64, as the spec asks. The wallet then signs it with the latest blockhash it reads itself, as the spec asks of an unsigned transaction: the API's is only used to compare the bytes. Once the API signs as fee payer, the spec has the wallet keep the API's blockhash instead.
@@ -106,6 +106,22 @@ Differences from the spec, all because the only client is our wallet:
 - The wallet doesn't send the `POST` to the link's URL but to its own API (`VITE_API_URL`), with the charge it read as query. Both come from `API_PUBLIC_URL` in the root schema, so they are this endpoint (see the [wallet README](../wallet/README.md#2-environment-variables)).
 - The link must be HTTPS, but the root `.env.schema` lets `API_PUBLIC_URL` use plain `http` to `localhost`, for dev (`http://localhost:5177/pay`).
 
+## Rate limits
+
+The routes that cost an RPC request or a signature per call limit how often an account can call them, before doing that work: [`lib/rate-limit.ts`](src/lib/rate-limit.ts), a token bucket per key (up to `burst` calls at once, then one more every `refillMs`), with the numbers in [`config/rate-limits.ts`](src/config/rate-limits.ts). Over the limit, a route answers 429 `rate_limited` with `Retry-After` (seconds) and logs `Rate limited` at `warn` with the address, the limit and `retryAfter`.
+
+| Route                         | Key                   | Burst | Then one more every |
+| ----------------------------- | --------------------- | ----- | ------------------- |
+| `POST /auth/session`          | address               | 20    | 3 s                 |
+| `POST /auth/merchant-session` | address               | 10    | 10 s                |
+| `POST /auth/merchant-session` | all addresses, reads  | 20    | 1 s                 |
+| `POST /pay`                   | the session's account | 10    | 6 s                 |
+
+- **Keyed by the verified address**: the one the identity token proves (after the `identity` macro) or the session's. A call that fails verification (bad token, someone else's address, invalid body, `account_mismatch`) spends nothing, so nobody can lock out another person's address, and getting round a limit takes another real account. Not by IP: behind the dev proxy, a reverse proxy or the campus NAT the IP says little, and trusting `X-Forwarded-For` needs a deployment we don't have yet. Volumetric protection belongs to the proxy.
+- **Sized for normal use**: both apps keep the session only in memory, so every reload opens one, plus a retry on a 401 and the renewal; a merchant may log in from several devices at once. The merchant route checks its own address first, so a refused address doesn't spend the global budget, which caps registry reads at ~30 per 10 s whoever asks. Both answer the same 429; only the log's `limit` (`merchant_session` or `registry_reads`) differs.
+- **In memory, per process**: limits reset on restart, and each instance counts its own. Memory is bounded (10 000 keys; idle ones go first). With several instances, swap the limiter for a shared one.
+- **Called in the handler**, not in a macro: only the handler has the verified identity, and macro order isn't reliable. Routes get their `RateLimiter` from `src/app.ts`, like any dependency; tests build their own.
+
 ## Code
 
 ```text
@@ -117,9 +133,10 @@ src/routes/<name>/service.ts  business logic: plain values in, plain values or e
 src/plugins/                  shared Elysia behaviour (auth and merchantAuth, error mapping)
 src/lib/                      shared clients and helpers, without HTTP (logger.ts: the logger)
 src/config/env.ts             the env, the only module that imports varlock/env
+src/config/rate-limits.ts     the routes' rate limits (applied by lib/rate-limit.ts)
 ```
 
-Every feature has a `model.ts`: `index.ts` can't import `t` (lint), so its schemas live there. Add `service.ts` when it has logic: [`routes/auth`](src/routes/auth) and [`routes/pay`](src/routes/pay) have all three, [`routes/health`](src/routes/health) only `index.ts` and `model.ts`. [`routes/wallet`](src/routes/wallet) and [`routes/merchant`](src/routes/merchant) have no logic of their own: `index.ts` and `model.ts`. A feature with dependencies is a factory (`authRoutes({ verifyIdToken, sessions, merchantSessions, findMerchant })`): `src/app.ts` passes the real ones, tests their own.
+Every feature has a `model.ts`: `index.ts` can't import `t` (lint), so its schemas live there. Add `service.ts` when it has logic: [`routes/auth`](src/routes/auth) and [`routes/pay`](src/routes/pay) have all three, [`routes/health`](src/routes/health) only `index.ts` and `model.ts`. [`routes/wallet`](src/routes/wallet) and [`routes/merchant`](src/routes/merchant) have no logic of their own: `index.ts` and `model.ts`. A feature with dependencies is a factory (`authRoutes({ verifyIdToken, sessions, merchantSessions, findMerchant, limits })`): `src/app.ts` passes the real ones, tests their own.
 
 Services don't know about HTTP: they return expected failures as values and the route maps them to a status. `verifyIdToken` returns `{ ok: false, error }`; an `Error` subclass works too:
 
@@ -195,4 +212,4 @@ To disable a rule, do it on the line, naming the rule and saying why:
 aube run test --filter api
 ```
 
-Test a feature through its own instance (`health.handle(new Request(...))`) and services directly. The auth tests build `authRoutes` with their own identity tokens, signed with an ES256 key generated by jose, a local key set (`createLocalJWKSet`) instead of Web3Auth's, a fake clock and a spy on `log.info`. The pay tests fake the RPC (`getLatestBlockhash`) and check the transaction against `buildPaymentTransaction`. The wallet tests sign their own sessions. The merchant tests fake the registry's RPC (`fetchAccount`) with attestations built by `@repo/payments/testing/merchant-attestation`, and move the clock to expire the lookup's cache. [`src/app.test.ts`](src/app.test.ts) checks that every route declares a `response` schema, and that each kind of session is refused on the other kind's routes in the composed app. Use Vitest, not `bun:test`: the tests run under Node.
+Test a feature through its own instance (`health.handle(new Request(...))`) and services directly. The auth tests build `authRoutes` with their own identity tokens, signed with an ES256 key generated by jose, a local key set (`createLocalJWKSet`) instead of Web3Auth's, a fake clock and a spy on `log.info`. The pay tests fake the RPC (`getLatestBlockhash`) and check the transaction against `buildPaymentTransaction`. The wallet tests sign their own sessions. The merchant tests fake the registry's RPC (`fetchAccount`) with attestations built by `@repo/payments/testing/merchant-attestation`, and move the clock to expire the lookup's cache. The rate-limit tests build the route's limiters per app (no state shared between tests), make the calls one after another (`inOrder`, [`lib/testing/in-order.ts`](src/lib/testing/in-order.ts)) and move the clock to refill them; the limiter's own tests give it a clock. [`src/app.test.ts`](src/app.test.ts) checks that every route declares a `response` schema, and that each kind of session is refused on the other kind's routes in the composed app. Use Vitest, not `bun:test`: the tests run under Node.

@@ -21,9 +21,9 @@ export const RATE_LIMITS = {
    */
   merchantSession: { burst: 10, refillMs: 10_000 },
   /**
-   * The same route's registry reads, globally: what many accounts together
-   * may cost the RPC. With the per-address limit, at most ~30
-   * `getAccountInfo` per 10 s.
+   * The same route's registry reads, all addresses together (key
+   * `"registry"`): what many accounts may cost the RPC between them, at most
+   * ~30 `getAccountInfo` per 10 s.
    */
   registryReads: { burst: 20, refillMs: 1_000 },
   /**
