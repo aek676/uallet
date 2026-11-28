@@ -16,8 +16,18 @@ export type IdTokenSource = {
 
 export type ApiSessionParams = { identity: IdTokenSource; address: Address };
 
-/** The kind of session the API opens, and so the endpoint that opens it. */
-export type SessionKind = "wallet";
+/**
+ * The kind of session the API opens, and so the endpoint that opens it:
+ * `wallet` (`POST /auth/session`) or `merchant` (`POST
+ * /auth/merchant-session`, only for a registered merchant).
+ */
+export type SessionKind = "wallet" | "merchant";
+
+/** The statuses each session endpoint declares, with an error code. */
+const DECLARED_ERRORS: Record<SessionKind, readonly number[]> = {
+  wallet: [400, 401],
+  merchant: [400, 401, 403, 503],
+};
 
 export type ApiSessionsOptions = {
   /** The API's base URL: absolute, or a path resolved against the page. */
@@ -32,8 +42,10 @@ export type ApiSession = {
 
 export const SESSION_REFRESH_MARGIN_MS = 60_000;
 
-type SessionResult = Awaited<ReturnType<ApiClient["auth"]["session"]["post"]>>;
-type SessionFailure = NonNullable<SessionResult["error"]>;
+type SessionPost =
+  | ApiClient["auth"]["session"]["post"]
+  | ApiClient["auth"]["merchant-session"]["post"];
+type SessionFailure = NonNullable<Awaited<ReturnType<SessionPost>>["error"]>;
 
 export type ApiSessionErrorCode = Extract<
   SessionFailure["value"],
@@ -65,10 +77,7 @@ type CacheEntry = { promise: Promise<ApiSession>; expiresAt?: number };
  * Opens and caches sessions of `kind`, and builds clients that send them.
  * A client opens a new session and retries once on a 401, and only then.
  */
-export function createApiSessions({
-  baseUrl,
-  kind: _kind,
-}: ApiSessionsOptions) {
+export function createApiSessions({ baseUrl, kind }: ApiSessionsOptions) {
   const cache = new Map<Address, CacheEntry>();
 
   let anonymous: ApiClient | undefined;
@@ -79,10 +88,14 @@ export function createApiSessions({
   }: ApiSessionParams): Promise<ApiSession> {
     const idToken = await identity.getIdToken();
     anonymous ??= createApiClient({ baseUrl });
-    const { data, error, response, status } = await anonymous.auth.session.post(
+    const request = [
       { address },
       { headers: { authorization: `Bearer ${idToken}` } },
-    );
+    ] as const;
+    const { data, error, response, status } =
+      kind === "wallet"
+        ? await anonymous.auth.session.post(...request)
+        : await anonymous.auth["merchant-session"].post(...request);
 
     if (error) {
       if (!response) {
@@ -91,8 +104,10 @@ export function createApiSessions({
         });
       }
 
+      // Only a status this endpoint declares carries one of its codes: a
+      // proxy's 502 or 404 doesn't.
       const code =
-        error.status === 400 || error.status === 401
+        DECLARED_ERRORS[kind].includes(error.status) && "error" in error.value
           ? error.value.error
           : undefined;
       throw new ApiSessionError(
