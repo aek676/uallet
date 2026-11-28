@@ -61,6 +61,7 @@ export const app = new Elysia()
         token: PAYMENT_TOKEN,
       }),
       sessionAuth,
+      limit: createRateLimiter(RATE_LIMITS.pay),
     }),
   )
   .use(

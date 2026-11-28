@@ -26,4 +26,10 @@ export const RATE_LIMITS = {
    * `getAccountInfo` per 10 s.
    */
   registryReads: { burst: 20, refillMs: 1_000 },
+  /**
+   * `POST /pay`, per account: one `getLatestBlockhash` each. The wallet asks
+   * once per payment try, and a student pays a few times a day: the burst
+   * covers a few payments in a row and their retries.
+   */
+  pay: { burst: 10, refillMs: 6_000 },
 } as const satisfies Record<string, RateLimit>;

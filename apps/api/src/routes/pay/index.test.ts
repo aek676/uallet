@@ -13,8 +13,11 @@ import { createReference } from "@repo/payments/reference";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
 
+import { RATE_LIMITS } from "#/config/rate-limits";
+import { createRateLimiter, type RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
+import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
@@ -48,6 +51,7 @@ afterEach(() => {
 
 function makeApp(
   getLatestBlockhash: GetLatestBlockhash = () => Promise.resolve(LIFETIME),
+  limit: RateLimit = RATE_LIMITS.pay,
 ) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "wallet" });
@@ -57,6 +61,7 @@ function makeApp(
       token: PAYMENT_TOKEN,
     }),
     sessionAuth: sessionAuth(sessions),
+    limit: createRateLimiter(limit),
   });
   return { app, sessions, key };
 }
@@ -217,6 +222,74 @@ describe("POST /pay", () => {
     expect(logs.warn).toHaveBeenCalledWith(
       { address: PAYER, err: cause },
       "Couldn't read the latest blockhash",
+    );
+  });
+});
+
+describe("POST /pay rate limit", () => {
+  const { burst } = RATE_LIMITS.pay;
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-11-28T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("refuses repeated payments of one account before reading the blockhash", async () => {
+    const getLatestBlockhash = vi.fn<GetLatestBlockhash>(() =>
+      Promise.resolve(LIFETIME),
+    );
+    const app = makeApp(getLatestBlockhash);
+
+    const results = await inOrder(repeat(burst + 1, () => post(app)));
+
+    expect(results.map(({ status }) => status)).toEqual([
+      ...Array.from({ length: burst }, () => 200),
+      429,
+    ]);
+    expect(results.at(-1)?.body).toStrictEqual({ error: "rate_limited" });
+    expect(getLatestBlockhash).toHaveBeenCalledTimes(burst);
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      { address: PAYER, limit: "pay", retryAfter: 6 },
+      "Rate limited",
+    );
+  });
+
+  it("answers when to retry", async () => {
+    const { app, sessions } = makeApp(undefined, { burst: 1, refillMs: 6_000 });
+    const { token } = await sessions.sign(PAYER);
+    const request = () =>
+      app.handle(
+        new Request(`http://localhost/pay?${queryOf(charge)}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ account: PAYER }),
+        }),
+      );
+
+    expect((await request()).status).toBe(200);
+    const response = await request();
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("6");
+  });
+
+  it("spends nothing on an account mismatch", async () => {
+    const app = makeApp();
+    const mismatches = await inOrder(
+      repeat(burst, () => post(app, { account: MERCHANT })),
+    );
+    expect(new Set(mismatches.map(({ status }) => status))).toEqual(
+      new Set([403]),
+    );
+
+    const payments = await inOrder(repeat(burst, () => post(app)));
+    expect(new Set(payments.map(({ status }) => status))).toEqual(
+      new Set([200]),
     );
   });
 });

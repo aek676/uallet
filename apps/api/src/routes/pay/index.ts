@@ -1,6 +1,7 @@
 import { isAddress } from "@solana/kit";
 import { Elysia } from "elysia";
 
+import { type RateLimiter, retryAfterSeconds } from "#/lib/rate-limit";
 import { errorResponses } from "#/plugins/error-responses";
 import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
@@ -10,16 +11,18 @@ import type { BuildPayment } from "#/routes/pay/service";
 export type PayRoutesDeps = {
   buildPayment: BuildPayment;
   sessionAuth: SessionAuth;
+  /** Payments built per account: each reads the latest blockhash. */
+  limit: RateLimiter;
 };
 
-export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
+export function payRoutes({ buildPayment, sessionAuth, limit }: PayRoutesDeps) {
   return new Elysia()
     .use(requestLogging)
     .use(errorResponses)
     .use(sessionAuth)
     .post(
       "/pay",
-      async ({ address, body, log, request, status }) => {
+      async ({ address, body, log, request, set, status }) => {
         if (!isAddress(body.account)) {
           return status(400, { error: "invalid_body" as const });
         }
@@ -27,6 +30,15 @@ export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
         if (body.account !== address) {
           log.warn({ address, account: body.account }, "Account mismatch");
           return status(403, { error: "account_mismatch" as const });
+        }
+
+        // Keyed by the session's address, before the RPC call.
+        const decision = limit.take(address);
+        if (!decision.ok) {
+          const retryAfter = retryAfterSeconds(decision.retryAfterMs);
+          set.headers["retry-after"] = String(retryAfter);
+          log.warn({ address, limit: "pay", retryAfter }, "Rate limited");
+          return status(429, { error: "rate_limited" as const });
         }
 
         const result = await buildPayment(
@@ -67,6 +79,7 @@ export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
           400: PayModel.payInvalid,
           401: PayModel.payUnauthorized,
           403: PayModel.payForbidden,
+          429: PayModel.payRateLimited,
           503: PayModel.payUnavailable,
         },
       },
