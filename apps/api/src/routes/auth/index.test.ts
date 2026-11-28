@@ -13,13 +13,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { merchantAttestationAccount } from "@repo/payments/merchant-attestation-fixture";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
+import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
-import { spyOnRequestLogs } from "#/lib/log-spy";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
+import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { sessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";

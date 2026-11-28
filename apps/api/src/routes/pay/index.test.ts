@@ -13,9 +13,9 @@ import { createReference } from "@repo/payments/reference";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
 
-import { spyOnRequestLogs } from "#/lib/log-spy";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
+import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
 import { createPaymentBuilder } from "#/routes/pay/service";

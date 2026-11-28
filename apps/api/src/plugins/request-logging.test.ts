@@ -10,8 +10,8 @@ import {
 } from "vitest";
 import { z } from "zod";
 
-import { spyOnRequestLogs } from "#/lib/log-spy";
 import { log } from "#/lib/logger";
+import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { requestLogging } from "#/plugins/request-logging";
 
 const app = new Elysia()

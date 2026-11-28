@@ -1,13 +1,13 @@
 import { address, type MaybeEncodedAccount } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { merchantAttestationAccount } from "@repo/payments/merchant-attestation-fixture";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
+import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
-import { spyOnRequestLogs } from "#/lib/log-spy";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
+import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { merchantAuth } from "#/plugins/merchant-auth";
 import { merchantRoutes } from "#/routes/merchant/index";
 

@@ -2,8 +2,8 @@ import { address, type MaybeEncodedAccount } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MERCHANT_REGISTRY } from "@repo/payments/config";
-import { merchantAttestationAccount } from "@repo/payments/merchant-attestation-fixture";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
+import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import type { FetchAccount } from "#/lib/solana-rpc";

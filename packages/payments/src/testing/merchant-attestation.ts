@@ -1,5 +1,3 @@
-// Test helper: only test files import it (here and in other workspaces, as
-// `@repo/payments/merchant-attestation-fixture`).
 import {
   getAttestationEncoder,
   SOLANA_ATTESTATION_SERVICE_PROGRAM_ADDRESS,
@@ -11,8 +9,11 @@ import {
   type MaybeEncodedAccount,
 } from "@solana/kit";
 
-import { MERCHANT_REGISTRY, type MerchantRegistry } from "./config";
-import { encodeMerchantAttestationData } from "./merchant-registry";
+import {
+  MERCHANT_REGISTRY,
+  type MerchantRegistry,
+} from "@repo/payments/config";
+import { encodeMerchantAttestationData } from "@repo/payments/merchant-registry";
 
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 

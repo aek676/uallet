@@ -17,10 +17,6 @@ import { describe, expect, it } from "vitest";
 
 import { EURC, type MerchantRegistry } from "./config";
 import {
-  type ExistingAccount,
-  merchantAttestationAccount,
-} from "./merchant-attestation-fixture";
-import {
   encodeMerchantAttestationData,
   getMerchantAttestationAddress,
   isValidMerchantName,
@@ -28,6 +24,10 @@ import {
   planMerchantRemoval,
   readMerchantAttestation,
 } from "./merchant-registry";
+import {
+  type ExistingAccount,
+  merchantAttestationAccount,
+} from "./testing/merchant-attestation";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
   getAssociatedTokenAddress,
