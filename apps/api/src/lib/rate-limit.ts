@@ -8,19 +8,9 @@ export type RateLimiter = {
   take(key: string): RateLimitDecision;
 };
 
-export type RateLimiterOptions = RateLimit & {
-  maxKeys?: number;
-  now?: () => number;
-};
+export const MAX_KEYS = 10_000;
 
-const DEFAULT_MAX_KEYS = 10_000;
-
-export function createRateLimiter({
-  burst,
-  refillMs,
-  maxKeys = DEFAULT_MAX_KEYS,
-  now = Date.now,
-}: RateLimiterOptions): RateLimiter {
+export function createRateLimiter({ burst, refillMs }: RateLimit): RateLimiter {
   if (!Number.isInteger(burst) || burst < 1) {
     throw new RangeError(`burst must be a positive integer, got ${burst}`);
   }
@@ -29,9 +19,6 @@ export function createRateLimiter({
       `refillMs must be a positive integer, got ${refillMs}`,
     );
   }
-  if (!Number.isInteger(maxKeys) || maxKeys < 1) {
-    throw new RangeError(`maxKeys must be a positive integer, got ${maxKeys}`);
-  }
 
   const tats = new Map<string, number>();
 
@@ -39,7 +26,7 @@ export function createRateLimiter({
     for (const [key, tat] of tats) {
       if (tat <= time) tats.delete(key);
     }
-    if (tats.size >= maxKeys) {
+    if (tats.size >= MAX_KEYS) {
       const oldest = tats.keys().next();
       if (oldest.done !== true) tats.delete(oldest.value);
     }
@@ -47,14 +34,14 @@ export function createRateLimiter({
 
   return {
     take(key) {
-      const time = now();
+      const time = Date.now();
       const tat = tats.get(key);
       const base = Math.max(tat ?? time, time);
       const allowAt = base + refillMs - burst * refillMs;
       if (allowAt > time) {
         return { ok: false, retryAfterMs: allowAt - time };
       }
-      if (tat === undefined && tats.size >= maxKeys) makeRoom(time);
+      if (tat === undefined && tats.size >= MAX_KEYS) makeRoom(time);
       tats.delete(key);
       tats.set(key, base + refillMs);
       return { ok: true };
