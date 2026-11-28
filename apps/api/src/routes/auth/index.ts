@@ -6,7 +6,6 @@ import type { FindMerchant } from "#/lib/merchant-lookup";
 import type { SessionTokens } from "#/lib/session-token";
 import { errorResponses } from "#/plugins/error-responses";
 import { requestLogging } from "#/plugins/request-logging";
-import type { SessionAuth } from "#/plugins/session-auth";
 import { AuthModel } from "#/routes/auth/model";
 import type { VerifyIdToken } from "#/routes/auth/service";
 
@@ -15,7 +14,6 @@ export type AuthRoutesDeps = {
   sessions: SessionTokens<"wallet">;
   merchantSessions: SessionTokens<"merchant">;
   findMerchant: FindMerchant;
-  sessionAuth: SessionAuth;
 };
 
 export function authRoutes({
@@ -23,7 +21,6 @@ export function authRoutes({
   sessions,
   merchantSessions,
   findMerchant,
-  sessionAuth,
 }: AuthRoutesDeps) {
   /**
    * Who the identity token says the caller is, if it's `claimed`. Both apps
@@ -47,7 +44,6 @@ export function authRoutes({
   return new Elysia({ prefix: "/auth" })
     .use(requestLogging)
     .use(errorResponses)
-    .use(sessionAuth)
     .post(
       "/session",
       async ({ body, headers, log, status }) => {
@@ -124,12 +120,5 @@ export function authRoutes({
           503: AuthModel.merchantSessionUnavailable,
         },
       },
-    )
-    .get("/me", ({ address }) => ({ address }), {
-      auth: true,
-      response: {
-        200: AuthModel.meResponse,
-        401: AuthModel.meUnauthorized,
-      },
-    });
+    );
 }

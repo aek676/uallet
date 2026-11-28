@@ -13,9 +13,6 @@ export const AuthModel = {
   ]),
   merchantSessionForbidden: errorResponse(["not_a_merchant"]),
   merchantSessionUnavailable: errorResponse(["rpc_unavailable"]),
-
-  meResponse: t.Object({ address: t.String() }),
-  meUnauthorized: errorResponse(["invalid_session"]),
 };
 
 export type AuthModel = {

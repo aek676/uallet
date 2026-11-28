@@ -20,7 +20,6 @@ import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { sessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
 
@@ -103,22 +102,22 @@ function registryFake(account: MaybeEncodedAccount = registeredMerchant) {
 }
 
 /**
- * The feature as `src/app.ts` builds it, with a new session key each time
- * and the registry read through `fetchAccount`.
+ * The feature as `src/app.ts` builds it, signing sessions with `key` (a new
+ * one by default) and reading the registry through `fetchAccount`.
  */
-function makeApp(fetchAccount: FetchAccount = registryFake()) {
-  const key = crypto.getRandomValues(new Uint8Array(32));
-  const sessions = createSessionTokens({ key, kind: "wallet" });
+function makeApp(
+  fetchAccount: FetchAccount = registryFake(),
+  key = crypto.getRandomValues(new Uint8Array(32)),
+) {
   return authRoutes({
     verifyIdToken: createIdTokenVerifier({
       jwks,
       audience: CLIENT_ID,
       issuer: ISSUER,
     }),
-    sessions,
+    sessions: createSessionTokens({ key, kind: "wallet" }),
     merchantSessions: createSessionTokens({ key, kind: "merchant" }),
     findMerchant: createMerchantLookup({ fetchAccount }),
-    sessionAuth: sessionAuth(sessions),
   });
 }
 
@@ -170,14 +169,6 @@ function postSession(
   );
 }
 
-function getMe(app: ReturnType<typeof makeApp>, authorization?: string) {
-  return app.handle(
-    new Request("http://localhost/auth/me", {
-      headers: authorization === undefined ? {} : { authorization },
-    }),
-  );
-}
-
 const sessionSchema = z.strictObject({
   token: z.string().min(1),
   expiresAt: z.string(),
@@ -197,7 +188,8 @@ describe("POST /auth/session", () => {
     ["web3auth_app_key", APP_KEY_ADDRESS],
     ["web3auth_threshold_key", THRESHOLD_KEY_ADDRESS],
   ])("opens a session for the %s address", async (type, address) => {
-    const app = makeApp();
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const app = makeApp(registryFake(), key);
 
     const response = await postSession(app, {
       authorization: `Bearer ${await idToken()}`,
@@ -207,6 +199,8 @@ describe("POST /auth/session", () => {
     expect(response.status).toBe(200);
     const session = sessionSchema.parse(await response.json());
     expect(session.expiresAt).toBe("2026-11-21T13:00:00.000Z");
+    const sessions = createSessionTokens({ key, kind: "wallet" });
+    expect(await sessions.verify(session.token)).toBe(address);
     expect(logs.info).toHaveBeenCalledExactlyOnceWith(
       { address, walletType: type },
       "Session created",
@@ -302,67 +296,6 @@ describe("POST /auth/session", () => {
   });
 });
 
-describe("GET /auth/me", () => {
-  it("returns the session's address", async () => {
-    const app = makeApp();
-    const { token } = await openSession(app);
-
-    const response = await getMe(app, `Bearer ${token}`);
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toStrictEqual({ address: APP_KEY_ADDRESS });
-  });
-
-  it("rejects a request without a session", async () => {
-    const response = await getMe(makeApp());
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
-  });
-
-  it("rejects a tampered session", async () => {
-    const app = makeApp();
-    const { token } = await openSession(app);
-    const [header = "", , signature = ""] = token.split(".");
-    const payload = Buffer.from(
-      JSON.stringify({ sub: OTHER_ADDRESS, exp: seconds(NOW) + 3600 }),
-    ).toString("base64url");
-
-    const response = await getMe(
-      app,
-      `Bearer ${header}.${payload}.${signature}`,
-    );
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
-  });
-
-  it("rejects a session signed by another process", async () => {
-    const { token } = await openSession(makeApp());
-
-    const response = await getMe(makeApp(), `Bearer ${token}`);
-
-    expect(response.status).toBe(401);
-  });
-
-  it("rejects an expired session", async () => {
-    const app = makeApp();
-    const { token } = await openSession(app);
-    vi.setSystemTime(NOW.getTime() + 60 * 60 * 1000 + 1000);
-
-    const response = await getMe(app, `Bearer ${token}`);
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
-  });
-
-  it("rejects a Web3Auth identity token", async () => {
-    const response = await getMe(makeApp(), `Bearer ${await idToken()}`);
-
-    expect(response.status).toBe(401);
-  });
-});
-
 function postMerchantSession(
   app: ReturnType<typeof makeApp>,
   options: { authorization?: string | undefined; body: unknown },
@@ -405,14 +338,14 @@ describe("POST /auth/merchant-session", () => {
     expect(fetchAccount).toHaveBeenCalledExactlyOnceWith(APP_KEY_ATTESTATION);
   });
 
-  it("opens a session that isn't a wallet session", async () => {
-    const app = makeApp();
-    const { token } = await openMerchantSession(app);
+  it("opens a merchant session, not a wallet one", async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const { token } = await openMerchantSession(makeApp(registryFake(), key));
 
-    const response = await getMe(app, `Bearer ${token}`);
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
+    const merchant = createSessionTokens({ key, kind: "merchant" });
+    const wallet = createSessionTokens({ key, kind: "wallet" });
+    expect(await merchant.verify(token)).toBe(APP_KEY_ADDRESS);
+    expect(await wallet.verify(token)).toBeUndefined();
   });
 
   it("refuses an address without an attestation, and logs why", async () => {

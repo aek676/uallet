@@ -52,7 +52,7 @@ describe("sessions in the composed app", () => {
       }),
     );
     const me = await app.handle(
-      new Request("http://localhost/auth/me", { headers: { authorization } }),
+      new Request("http://localhost/wallet/me", { headers: { authorization } }),
     );
     expect([pay.status, me.status]).toEqual([401, 401]);
   });

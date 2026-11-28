@@ -19,6 +19,7 @@ import { health } from "#/routes/health/index";
 import { merchantRoutes } from "#/routes/merchant/index";
 import { payRoutes } from "#/routes/pay/index";
 import { createPaymentBuilder } from "#/routes/pay/service";
+import { walletRoutes } from "#/routes/wallet/index";
 
 const sessions = createSessionTokens({ key: ENV.sessionKey, kind: "wallet" });
 const sessionAuth = createSessionAuth(sessions);
@@ -43,9 +44,9 @@ export const app = new Elysia()
       sessions,
       merchantSessions,
       findMerchant,
-      sessionAuth,
     }),
   )
+  .use(walletRoutes({ sessionAuth }))
   .use(
     payRoutes({
       buildPayment: createPaymentBuilder({

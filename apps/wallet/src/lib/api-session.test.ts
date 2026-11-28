@@ -227,18 +227,18 @@ function requestsTo(t: { requests: Request[] }, path: string) {
 describe("apiClient", () => {
   it("sends the session as bearer and types the response", async () => {
     const t = apiSetup(() => json({ address: A }));
-    const { data, error } = await t.apiClient(paramsFor(A)).auth.me.get();
+    const { data, error } = await t.apiClient(paramsFor(A)).wallet.me.get();
 
     expect(error).toBeNull();
     expect(data?.address).toBe(A);
     const me = t.requests.at(-1);
-    expect(me?.url).toBe("https://api.test/api/auth/me");
+    expect(me?.url).toBe("https://api.test/api/wallet/me");
     expect(me?.headers.get("authorization")).toBe("Bearer tok-1");
   });
 
   it("returns typed errors as values", async () => {
     const t = apiSetup(() => json({ error: "invalid_session" }, 403));
-    const { error } = await t.apiClient(paramsFor(A)).auth.me.get();
+    const { error } = await t.apiClient(paramsFor(A)).wallet.me.get();
     expect(error?.status).toBe(403);
   });
 
@@ -248,20 +248,20 @@ describe("apiClient", () => {
         ? json({ error: "invalid_session" }, 401)
         : json({ address: A }),
     );
-    const { data } = await t.apiClient(paramsFor(A)).auth.me.get();
+    const { data } = await t.apiClient(paramsFor(A)).wallet.me.get();
 
     expect(data?.address).toBe(A);
     const tokens = t.requests
-      .filter((r) => r.url.endsWith("/auth/me"))
+      .filter((r) => r.url.endsWith("/wallet/me"))
       .map((r) => r.headers.get("authorization"));
     expect(tokens).toEqual(["Bearer tok-1", "Bearer tok-2"]);
   });
 
   it("retries only once", async () => {
     const t = apiSetup(() => json({ error: "invalid_session" }, 401));
-    const { error } = await t.apiClient(paramsFor(A)).auth.me.get();
+    const { error } = await t.apiClient(paramsFor(A)).wallet.me.get();
     expect(error?.status).toBe(401);
-    expect(t.requests.filter((r) => r.url.endsWith("/auth/me"))).toHaveLength(
+    expect(t.requests.filter((r) => r.url.endsWith("/wallet/me"))).toHaveLength(
       2,
     );
   });
@@ -276,8 +276,8 @@ describe("apiClient", () => {
     );
     const client = t.apiClient(paramsFor(A));
 
-    const stale = client.auth.me.get();
-    await vi.waitFor(() => expect(requestsTo(t, "/auth/me")).toHaveLength(1));
+    const stale = client.wallet.me.get();
+    await vi.waitFor(() => expect(requestsTo(t, "/wallet/me")).toHaveLength(1));
     // tok-1 expires while its request is in flight: someone else gets tok-2.
     advance(600_000);
     expect((await t.getApiSession(paramsFor(A))).token).toBe("tok-2");
@@ -285,7 +285,7 @@ describe("apiClient", () => {
 
     expect((await stale).data?.address).toBe(A);
     expect(
-      requestsTo(t, "/auth/me").map((r) => r.headers.get("authorization")),
+      requestsTo(t, "/wallet/me").map((r) => r.headers.get("authorization")),
     ).toEqual(["Bearer tok-1", "Bearer tok-2"]);
     expect(requestsTo(t, "/auth/session")).toHaveLength(2);
   });
@@ -299,9 +299,9 @@ describe("apiClient", () => {
     const client = t.apiClient(paramsFor(A));
 
     const results = await Promise.all([
-      client.auth.me.get(),
-      client.auth.me.get(),
-      client.auth.me.get(),
+      client.wallet.me.get(),
+      client.wallet.me.get(),
+      client.wallet.me.get(),
     ]);
 
     expect(results.map((r) => r.data?.address)).toEqual([A, A, A]);
@@ -312,12 +312,12 @@ describe("apiClient", () => {
     const t = setup(() => json({ error: "invalid_token" }, 401));
     const { data, error, response } = await t
       .apiClient(paramsFor(A))
-      .auth.me.get();
+      .wallet.me.get();
 
     expect(data).toBeNull();
     expect(response).toBeUndefined();
     expect(error?.value).toBeInstanceOf(ApiSessionError);
     expect(error?.value).toMatchObject({ status: 401, code: "invalid_token" });
-    expect(requestsTo(t, "/auth/me")).toHaveLength(0);
+    expect(requestsTo(t, "/wallet/me")).toHaveLength(0);
   });
 });

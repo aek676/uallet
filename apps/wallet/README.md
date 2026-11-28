@@ -52,7 +52,7 @@ The wallet calls our [API](../api/README.md) at `VITE_API_URL`, derived from `AP
 
 ```ts
 const { api } = useConnectedAccount();
-const { data, error } = await api.auth.me.get();
+const { data, error } = await api.wallet.me.get();
 
 if (error) {
   // error.status is a status the route declares and error.value its body,
