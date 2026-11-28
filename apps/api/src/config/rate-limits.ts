@@ -7,6 +7,13 @@ import type { RateLimit } from "#/lib/rate-limit";
  */
 export const RATE_LIMITS = {
   /**
+   * `POST /auth/session`, per address. It calls no RPC (a signature check
+   * and a signature), so it's looser than the merchant one: the wallet also
+   * keeps its session only in memory and opens one on every reload, plus a
+   * retry on a 401 and the renewal.
+   */
+  session: { burst: 20, refillMs: 3_000 },
+  /**
    * `POST /auth/merchant-session`, per address: one fresh registry read
    * each. The merchant app keeps its session only in memory, so every page
    * reload opens one, plus a retry on a 401 and the renewal. A merchant with

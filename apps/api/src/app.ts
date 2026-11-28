@@ -47,6 +47,7 @@ export const app = new Elysia()
       merchantSessions,
       findMerchant,
       limits: {
+        session: createRateLimiter(RATE_LIMITS.session),
         merchantSession: createRateLimiter(RATE_LIMITS.merchantSession),
         registryReads: createRateLimiter(RATE_LIMITS.registryReads),
       },

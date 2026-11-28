@@ -16,6 +16,8 @@ export type AuthRoutesDeps = {
   merchantSessions: SessionTokens<"merchant">;
   findMerchant: FindMerchant;
   limits: {
+    /** Wallet sessions per address. */
+    session: RateLimiter;
     /** Merchant sessions per address. */
     merchantSession: RateLimiter;
     /** Fresh registry reads, all addresses together (key `"registry"`). */
@@ -66,7 +68,16 @@ export function authRoutes({
     })
     .post(
       "/session",
-      async ({ identity, log }) => {
+      async ({ identity, log, set, status }) => {
+        const limited = firstRateLimited([
+          { limit: "session", limiter: limits.session, key: identity.address },
+        ]);
+        if (limited !== undefined) {
+          set.headers["retry-after"] = String(limited.retryAfter);
+          log.warn({ address: identity.address, ...limited }, "Rate limited");
+          return status(429, { error: "rate_limited" as const });
+        }
+
         const session = await sessions.sign(identity.address);
         log.info(
           { address: identity.address, walletType: identity.walletType },
@@ -83,6 +94,7 @@ export function authRoutes({
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
           401: AuthModel.sessionUnauthorized,
+          429: AuthModel.sessionRateLimited,
         },
       },
     )

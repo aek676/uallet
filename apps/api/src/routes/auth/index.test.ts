@@ -128,6 +128,7 @@ function makeApp(
     merchantSessions: createSessionTokens({ key, kind: "merchant" }),
     findMerchant: createMerchantLookup({ fetchAccount }),
     limits: {
+      session: limiter("session"),
       merchantSession: limiter("merchantSession"),
       registryReads: limiter("registryReads"),
     },
@@ -625,6 +626,114 @@ describe("POST /auth/merchant-session rate limits", () => {
       times.map((ms) => () => {
         after(ms);
         return openMerchantSession(app);
+      }),
+    );
+    expect(logs.warn).not.toHaveBeenCalled();
+  });
+});
+
+/** A wallet-session call for `APP_KEY_ADDRESS` with the identity `token`. */
+function asUser(app: ReturnType<typeof makeApp>, token: string) {
+  return postSession(app, {
+    authorization: `Bearer ${token}`,
+    body: { address: APP_KEY_ADDRESS },
+  });
+}
+
+describe("POST /auth/session rate limits", () => {
+  const { burst } = RATE_LIMITS.session;
+
+  it("refuses repeated calls from one address, and logs it", async () => {
+    const app = makeApp();
+    const token = await idToken();
+
+    expect(await statuses(repeat(burst, () => asUser(app, token)))).toEqual(
+      Array.from({ length: burst }, () => 200),
+    );
+    const response = await asUser(app, token);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("3");
+    expect(await response.json()).toStrictEqual({ error: "rate_limited" });
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      { address: APP_KEY_ADDRESS, limit: "session", retryAfter: 3 },
+      "Rate limited",
+    );
+    expect(JSON.stringify(logs.warn.mock.calls)).not.toContain(token);
+
+    after(3_000);
+    expect(await statuses(repeat(2, () => asUser(app, token)))).toEqual([
+      200, 429,
+    ]);
+  });
+
+  it("spends nothing on calls it can't verify", async () => {
+    const app = makeApp();
+    const otherKeyOnly = await idToken({
+      claims: { wallets: WALLETS.filter((w) => w.type !== "web3auth_app_key") },
+    });
+    const refused = await statuses(
+      [
+        {
+          authorization: "Bearer not-a-jwt",
+          body: { address: APP_KEY_ADDRESS },
+        },
+        {
+          authorization: `Bearer ${otherKeyOnly}`,
+          body: { address: APP_KEY_ADDRESS },
+        },
+      ].flatMap((call) => repeat(burst, () => postSession(app, call))),
+    );
+    expect(new Set(refused)).toEqual(new Set([401]));
+
+    await inOrder(repeat(burst, () => openSession(app)));
+  });
+
+  it("limits each address apart", async () => {
+    const app = makeApp();
+    const token = await idToken();
+    await inOrder(repeat(burst + 1, () => asUser(app, token)));
+
+    const response = await postSession(app, {
+      authorization: `Bearer ${token}`,
+      body: { address: THRESHOLD_KEY_ADDRESS },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("is apart from the merchant-session limit of the same address", async () => {
+    const app = makeApp();
+    await inOrder(
+      repeat(RATE_LIMITS.merchantSession.burst + 1, () => asStudent(app)),
+    );
+
+    const response = await postSession(app, {
+      authorization: `Bearer ${await idToken()}`,
+      body: { address: THRESHOLD_KEY_ADDRESS },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("never limits a student's normal logins", async () => {
+    const app = makeApp();
+    // Login, a burst of reloads, a retry on a 401, a second device, then a
+    // reload every few seconds for a minute.
+    const times = [
+      0,
+      0,
+      1_000,
+      2_000,
+      3_000,
+      4_000,
+      5_000,
+      5_000,
+      10_000,
+      ...Array.from({ length: 12 }, (_, i) => 15_000 + i * 4_000),
+    ];
+    await inOrder(
+      times.map((ms) => () => {
+        after(ms);
+        return openSession(app);
       }),
     );
     expect(logs.warn).not.toHaveBeenCalled();
