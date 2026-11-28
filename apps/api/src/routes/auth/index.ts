@@ -3,6 +3,7 @@ import { Elysia } from "elysia";
 
 import { bearerToken } from "#/lib/bearer";
 import type { FindMerchant } from "#/lib/merchant-lookup";
+import { type RateLimiter, retryAfterSeconds } from "#/lib/rate-limit";
 import type { SessionTokens } from "#/lib/session-token";
 import { errorResponses } from "#/plugins/error-responses";
 import { requestLogging } from "#/plugins/request-logging";
@@ -14,13 +15,33 @@ export type AuthRoutesDeps = {
   sessions: SessionTokens<"wallet">;
   merchantSessions: SessionTokens<"merchant">;
   findMerchant: FindMerchant;
+  limits: {
+    /** Merchant sessions per address. */
+    merchantSession: RateLimiter;
+    /** Fresh registry reads, all addresses together (key `"registry"`). */
+    registryReads: RateLimiter;
+  };
 };
+
+type RateLimitCheck = { limit: string; limiter: RateLimiter; key: string };
+
+/** The first check whose limit is spent, and when to retry, if any. */
+function firstRateLimited(checks: RateLimitCheck[]) {
+  for (const { limit, limiter, key } of checks) {
+    const decision = limiter.take(key);
+    if (!decision.ok) {
+      return { limit, retryAfter: retryAfterSeconds(decision.retryAfterMs) };
+    }
+  }
+  return undefined;
+}
 
 export function authRoutes({
   verifyIdToken,
   sessions,
   merchantSessions,
   findMerchant,
+  limits,
 }: AuthRoutesDeps) {
   return new Elysia({ prefix: "/auth" })
     .use(requestLogging)
@@ -67,7 +88,27 @@ export function authRoutes({
     )
     .post(
       "/merchant-session",
-      async ({ identity: { address, walletType }, log, status }) => {
+      async ({ identity: { address, walletType }, log, set, status }) => {
+        // Before the registry read, and only for a verified address: the
+        // per-address limit first, so a refused address spends no global one.
+        const limited = firstRateLimited([
+          {
+            limit: "merchant_session",
+            limiter: limits.merchantSession,
+            key: address,
+          },
+          {
+            limit: "registry_reads",
+            limiter: limits.registryReads,
+            key: "registry",
+          },
+        ]);
+        if (limited !== undefined) {
+          set.headers["retry-after"] = String(limited.retryAfter);
+          log.warn({ address, ...limited }, "Rate limited");
+          return status(429, { error: "rate_limited" as const });
+        }
+
         const lookup = await findMerchant(address, { fresh: true });
         if (!lookup.ok) {
           switch (lookup.error) {
@@ -100,6 +141,7 @@ export function authRoutes({
           400: AuthModel.sessionInvalid,
           401: AuthModel.sessionUnauthorized,
           403: AuthModel.merchantSessionForbidden,
+          429: AuthModel.sessionRateLimited,
           503: AuthModel.merchantSessionUnavailable,
         },
       },

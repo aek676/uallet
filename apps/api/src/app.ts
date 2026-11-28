@@ -4,7 +4,9 @@ import { createRemoteJWKSet } from "jose";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
+import { RATE_LIMITS } from "#/config/rate-limits";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
+import { createRateLimiter } from "#/lib/rate-limit";
 import { createSessionTokens } from "#/lib/session-token";
 import {
   createAccountSource,
@@ -44,6 +46,10 @@ export const app = new Elysia()
       sessions,
       merchantSessions,
       findMerchant,
+      limits: {
+        merchantSession: createRateLimiter(RATE_LIMITS.merchantSession),
+        registryReads: createRateLimiter(RATE_LIMITS.registryReads),
+      },
     }),
   )
   .use(walletRoutes({ sessionAuth }))

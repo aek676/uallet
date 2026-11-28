@@ -16,11 +16,14 @@ import { z } from "zod";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
 import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
+import { RATE_LIMITS } from "#/config/rate-limits";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
+import { createRateLimiter, type RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens } from "#/lib/session-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
+import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { authRoutes } from "#/routes/auth/index";
+import { authRoutes, type AuthRoutesDeps } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
 
 const CLIENT_ID = "test-client-id";
@@ -101,14 +104,20 @@ function registryFake(account: MaybeEncodedAccount = registeredMerchant) {
   );
 }
 
+type Limits = Partial<Record<keyof AuthRoutesDeps["limits"], RateLimit>>;
+
 /**
  * The feature as `src/app.ts` builds it, signing sessions with `key` (a new
- * one by default) and reading the registry through `fetchAccount`.
+ * one by default), reading the registry through `fetchAccount`, and with its
+ * own rate limiters (`RATE_LIMITS`, or `limits`).
  */
 function makeApp(
   fetchAccount: FetchAccount = registryFake(),
   key = crypto.getRandomValues(new Uint8Array(32)),
+  limits: Limits = {},
 ) {
+  const limiter = (name: keyof AuthRoutesDeps["limits"]) =>
+    createRateLimiter(limits[name] ?? RATE_LIMITS[name]);
   return authRoutes({
     verifyIdToken: createIdTokenVerifier({
       jwks,
@@ -118,7 +127,16 @@ function makeApp(
     sessions: createSessionTokens({ key, kind: "wallet" }),
     merchantSessions: createSessionTokens({ key, kind: "merchant" }),
     findMerchant: createMerchantLookup({ fetchAccount }),
+    limits: {
+      merchantSession: limiter("merchantSession"),
+      registryReads: limiter("registryReads"),
+    },
   });
+}
+
+/** Moves the clock `ms` past `NOW`. */
+function after(ms: number) {
+  vi.setSystemTime(NOW.getTime() + ms);
 }
 
 type IdTokenOptions = {
@@ -473,4 +491,142 @@ describe("POST /auth/merchant-session", () => {
       expect(fetchAccount).not.toHaveBeenCalled();
     },
   );
+});
+
+/** The statuses of `calls`, made one after another. */
+async function statuses(calls: (() => Promise<Response>)[]) {
+  return (await inOrder(calls)).map((response) => response.status);
+}
+
+/** A verified merchant-session call for the user's address that isn't one. */
+async function asStudent(app: ReturnType<typeof makeApp>) {
+  return postMerchantSession(app, {
+    authorization: `Bearer ${await idToken()}`,
+    body: { address: THRESHOLD_KEY_ADDRESS },
+  });
+}
+
+describe("POST /auth/merchant-session rate limits", () => {
+  const { burst } = RATE_LIMITS.merchantSession;
+
+  it("refuses repeated calls from one address before reading the registry", async () => {
+    const fetchAccount = registryFake();
+    const app = makeApp(fetchAccount);
+
+    expect(await statuses(repeat(burst, () => asStudent(app)))).toEqual(
+      Array.from({ length: burst }, () => 403),
+    );
+    const response = await asStudent(app);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("10");
+    expect(await response.json()).toStrictEqual({ error: "rate_limited" });
+    expect(fetchAccount).toHaveBeenCalledTimes(burst);
+  });
+
+  it("lets one more call through every 10 s", async () => {
+    const app = makeApp();
+    await inOrder(repeat(burst, () => asStudent(app)));
+
+    after(9_999);
+    expect((await asStudent(app)).status).toBe(429);
+    after(10_000);
+    expect(await statuses(repeat(2, () => asStudent(app)))).toEqual([403, 429]);
+  });
+
+  it("logs the address and the limit, without the token", async () => {
+    const app = makeApp();
+    const token = await idToken();
+    await inOrder(
+      repeat(burst + 1, () =>
+        postMerchantSession(app, {
+          authorization: `Bearer ${token}`,
+          body: { address: THRESHOLD_KEY_ADDRESS },
+        }),
+      ),
+    );
+
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      {
+        address: THRESHOLD_KEY_ADDRESS,
+        limit: "merchant_session",
+        retryAfter: 10,
+      },
+      "Rate limited",
+    );
+    expect(JSON.stringify(logs.warn.mock.calls)).not.toContain(token);
+  });
+
+  it("spends nothing on calls it can't verify", async () => {
+    const fetchAccount = registryFake();
+    const app = makeApp(fetchAccount);
+    // The token proves the user's other key, not the merchant's address.
+    const otherKeyOnly = await idToken({
+      claims: { wallets: WALLETS.filter((w) => w.type !== "web3auth_app_key") },
+    });
+    const unverified = [
+      { authorization: "Bearer not-a-jwt", body: { address: APP_KEY_ADDRESS } },
+      { authorization: undefined, body: { address: APP_KEY_ADDRESS } },
+      {
+        authorization: `Bearer ${otherKeyOnly}`,
+        body: { address: APP_KEY_ADDRESS },
+      },
+      { authorization: `Bearer ${await idToken()}`, body: { address: "0x1" } },
+    ];
+
+    const refused = await statuses(
+      unverified.flatMap((call) =>
+        repeat(burst, () => postMerchantSession(app, call)),
+      ),
+    );
+    expect(new Set(refused)).toEqual(new Set([400, 401]));
+
+    await inOrder(repeat(burst, () => openMerchantSession(app)));
+    expect(fetchAccount).toHaveBeenCalledTimes(burst);
+  });
+
+  it("limits each address apart", async () => {
+    const app = makeApp();
+    expect(await statuses(repeat(burst + 1, () => asStudent(app)))).toContain(
+      429,
+    );
+
+    await openMerchantSession(app);
+  });
+
+  it("caps the registry reads of all addresses together", async () => {
+    const fetchAccount = registryFake();
+    const app = makeApp(fetchAccount, undefined, {
+      registryReads: { burst: 1, refillMs: 1_000 },
+    });
+    expect((await asStudent(app)).status).toBe(403);
+
+    const response = await postMerchantSession(app, {
+      authorization: `Bearer ${await idToken()}`,
+      body: { address: APP_KEY_ADDRESS },
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("1");
+    expect(await response.json()).toStrictEqual({ error: "rate_limited" });
+    expect(fetchAccount).toHaveBeenCalledTimes(1);
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      { address: APP_KEY_ADDRESS, limit: "registry_reads", retryAfter: 1 },
+      "Rate limited",
+    );
+  });
+
+  it("never limits a merchant's normal logins", async () => {
+    const app = makeApp();
+    // Login, a few reloads, a retry on a 401, then a second device and its
+    // retry: seconds after each other, then 30 s later.
+    const times = [0, 0, 1_000, 2_000, 3_000, 4_000, 4_000, 30_000, 30_000];
+    await inOrder(
+      times.map((ms) => () => {
+        after(ms);
+        return openMerchantSession(app);
+      }),
+    );
+    expect(logs.warn).not.toHaveBeenCalled();
+  });
 });

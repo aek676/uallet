@@ -1,0 +1,22 @@
+import type { RateLimit } from "#/lib/rate-limit";
+
+/**
+ * How often each route may run its expensive work (`#/lib/rate-limit`): up
+ * to `burst` calls at once, then one every `refillMs`. Keyed by a verified
+ * address unless noted. Per process: they reset on restart.
+ */
+export const RATE_LIMITS = {
+  /**
+   * `POST /auth/merchant-session`, per address: one fresh registry read
+   * each. The merchant app keeps its session only in memory, so every page
+   * reload opens one, plus a retry on a 401 and the renewal. A merchant with
+   * several devices, or a session-key rotation, logs in a few times at once.
+   */
+  merchantSession: { burst: 10, refillMs: 10_000 },
+  /**
+   * The same route's registry reads, globally: what many accounts together
+   * may cost the RPC. With the per-address limit, at most ~30
+   * `getAccountInfo` per 10 s.
+   */
+  registryReads: { burst: 20, refillMs: 1_000 },
+} as const satisfies Record<string, RateLimit>;
