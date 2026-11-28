@@ -4,15 +4,17 @@ import { createRemoteJWKSet } from "jose";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
-import { RATE_LIMITS } from "#/config/rate-limits";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
-import { createRateLimiter } from "#/lib/rate-limit";
 import { createSessionTokens } from "#/lib/session-token";
 import {
   createAccountSource,
   createLatestBlockhashSource,
 } from "#/lib/solana-rpc";
 import { merchantAuth } from "#/plugins/merchant-auth";
+import {
+  createRateLimiters,
+  rateLimit as createRateLimit,
+} from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
@@ -29,6 +31,7 @@ const merchantSessions = createSessionTokens({
   key: ENV.sessionKey,
   kind: "merchant",
 });
+const rateLimit = createRateLimit(createRateLimiters());
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -46,11 +49,7 @@ export const app = new Elysia()
       sessions,
       merchantSessions,
       findMerchant,
-      limits: {
-        session: createRateLimiter(RATE_LIMITS.session),
-        merchantSession: createRateLimiter(RATE_LIMITS.merchantSession),
-        registryReads: createRateLimiter(RATE_LIMITS.registryReads),
-      },
+      rateLimit,
     }),
   )
   .use(walletRoutes({ sessionAuth }))
@@ -61,7 +60,7 @@ export const app = new Elysia()
         token: PAYMENT_TOKEN,
       }),
       sessionAuth,
-      limit: createRateLimiter(RATE_LIMITS.pay),
+      rateLimit,
     }),
   )
   .use(

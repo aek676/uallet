@@ -14,11 +14,12 @@ import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
 
 import { RATE_LIMITS } from "#/config/rate-limits";
-import { createRateLimiter, type RateLimit } from "#/lib/rate-limit";
+import type { RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
 import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
+import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
 import { createPaymentBuilder } from "#/routes/pay/service";
@@ -61,7 +62,7 @@ function makeApp(
       token: PAYMENT_TOKEN,
     }),
     sessionAuth: sessionAuth(sessions),
-    limit: createRateLimiter(limit),
+    rateLimit: rateLimit(createRateLimiters({ pay: limit })),
   });
   return { app, sessions, key };
 }
@@ -278,7 +279,7 @@ describe("POST /pay rate limit", () => {
     expect(response.headers.get("retry-after")).toBe("6");
   });
 
-  it("spends nothing on an account mismatch", async () => {
+  it("spends the session's own limit, never the body's account's", async () => {
     const app = makeApp();
     const mismatches = await inOrder(
       repeat(burst, () => post(app, { account: MERCHANT })),
@@ -287,9 +288,10 @@ describe("POST /pay rate limit", () => {
       new Set([403]),
     );
 
-    const payments = await inOrder(repeat(burst, () => post(app)));
-    expect(new Set(payments.map(({ status }) => status))).toEqual(
-      new Set([200]),
-    );
+    expect((await post(app)).status).toBe(429);
+    // The merchant's own payment is refused for paying itself, past the limit.
+    expect(
+      await post(app, { session: MERCHANT, account: MERCHANT }),
+    ).toStrictEqual({ status: 400, body: { error: "invalid_charge" } });
   });
 });

@@ -1,4 +1,3 @@
-/** Up to `burst` calls at once, then one more every `refillMs`. */
 export type RateLimit = { burst: number; refillMs: number };
 
 export type RateLimitDecision =
@@ -6,25 +5,16 @@ export type RateLimitDecision =
   | { ok: false; retryAfterMs: number };
 
 export type RateLimiter = {
-  /** Spends one call of `key`, or says how long until it has one. */
   take(key: string): RateLimitDecision;
 };
 
 export type RateLimiterOptions = RateLimit & {
-  /** How many keys it remembers (10 000 by default). */
   maxKeys?: number;
   now?: () => number;
 };
 
 const DEFAULT_MAX_KEYS = 10_000;
 
-/**
- * An in-memory token bucket per key (GCRA). It keeps one number per key: the
- * time its bucket is full again. A refused call spends nothing, so retrying
- * too soon doesn't push the wait further. Memory is bounded by `maxKeys`:
- * a new key at capacity first drops the keys whose bucket is full, then the
- * one idle the longest.
- */
 export function createRateLimiter({
   burst,
   refillMs,
@@ -43,7 +33,6 @@ export function createRateLimiter({
     throw new RangeError(`maxKeys must be a positive integer, got ${maxKeys}`);
   }
 
-  // When each key's bucket is full again ("theoretical arrival time").
   const tats = new Map<string, number>();
 
   function makeRoom(time: number) {
@@ -66,7 +55,6 @@ export function createRateLimiter({
         return { ok: false, retryAfterMs: allowAt - time };
       }
       if (tat === undefined && tats.size >= maxKeys) makeRoom(time);
-      // Re-inserted, so the first key in the map is the one idle the longest.
       tats.delete(key);
       tats.set(key, base + refillMs);
       return { ok: true };
@@ -74,7 +62,6 @@ export function createRateLimiter({
   };
 }
 
-/** `retryAfterMs` as a `Retry-After` header: whole seconds, at least 1. */
 export function retryAfterSeconds(retryAfterMs: number): number {
   return Math.max(1, Math.ceil(retryAfterMs / 1000));
 }

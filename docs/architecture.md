@@ -370,5 +370,5 @@ Details and numbers: the _Known issues_ sections of the
 | Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
 | API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
 | The wallet's API sessions       | `apps/wallet/src/lib/api-client.ts`                                                   |
-| API rate limits                 | `apps/api/src/lib/rate-limit.ts`, `config/rate-limits.ts`                             |
+| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`    |
 | Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |

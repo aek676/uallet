@@ -51,7 +51,6 @@ export type ApiSessionErrorCode = Extract<
 export class ApiSessionError extends Error {
   readonly status: number | undefined;
   readonly code: ApiSessionErrorCode | undefined;
-  /** On a 429 (`rate_limited`), how long the API asks to wait. */
   readonly retryAfterMs: number | undefined;
 
   constructor(
@@ -76,7 +75,6 @@ export class ApiSessionError extends Error {
   }
 }
 
-/** A `Retry-After` in whole seconds, as the API sends it, in milliseconds. */
 function retryAfterMsOf(response: Response): number | undefined {
   const header = response.headers.get("retry-after");
   return header !== null && /^\d+$/.test(header)

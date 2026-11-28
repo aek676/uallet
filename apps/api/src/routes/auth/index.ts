@@ -3,9 +3,9 @@ import { Elysia } from "elysia";
 
 import { bearerToken } from "#/lib/bearer";
 import type { FindMerchant } from "#/lib/merchant-lookup";
-import { type RateLimiter, retryAfterSeconds } from "#/lib/rate-limit";
 import type { SessionTokens } from "#/lib/session-token";
 import { errorResponses } from "#/plugins/error-responses";
+import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { AuthModel } from "#/routes/auth/model";
 import type { VerifyIdToken } from "#/routes/auth/service";
@@ -15,39 +15,20 @@ export type AuthRoutesDeps = {
   sessions: SessionTokens<"wallet">;
   merchantSessions: SessionTokens<"merchant">;
   findMerchant: FindMerchant;
-  limits: {
-    /** Wallet sessions per address. */
-    session: RateLimiter;
-    /** Merchant sessions per address. */
-    merchantSession: RateLimiter;
-    /** Fresh registry reads, all addresses together (key `"registry"`). */
-    registryReads: RateLimiter;
-  };
+  rateLimit: RateLimitPlugin;
 };
-
-type RateLimitCheck = { limit: string; limiter: RateLimiter; key: string };
-
-/** The first check whose limit is spent, and when to retry, if any. */
-function firstRateLimited(checks: RateLimitCheck[]) {
-  for (const { limit, limiter, key } of checks) {
-    const decision = limiter.take(key);
-    if (!decision.ok) {
-      return { limit, retryAfter: retryAfterSeconds(decision.retryAfterMs) };
-    }
-  }
-  return undefined;
-}
 
 export function authRoutes({
   verifyIdToken,
   sessions,
   merchantSessions,
   findMerchant,
-  limits,
+  rateLimit,
 }: AuthRoutesDeps) {
   return new Elysia({ prefix: "/auth" })
     .use(requestLogging)
     .use(errorResponses)
+    .use(rateLimit)
     .macro("identity", {
       body: AuthModel.sessionBody,
       async resolve({ body, headers, status }) {
@@ -63,26 +44,14 @@ export function authRoutes({
           return status(401, { error: result.error });
         }
         const { address, walletType } = result;
-        return { identity: { address, walletType } };
+        return { address, walletType };
       },
     })
     .post(
       "/session",
-      async ({ identity, log, set, status }) => {
-        const limited = firstRateLimited([
-          { limit: "session", limiter: limits.session, key: identity.address },
-        ]);
-        if (limited !== undefined) {
-          set.headers["retry-after"] = String(limited.retryAfter);
-          log.warn({ address: identity.address, ...limited }, "Rate limited");
-          return status(429, { error: "rate_limited" as const });
-        }
-
-        const session = await sessions.sign(identity.address);
-        log.info(
-          { address: identity.address, walletType: identity.walletType },
-          "Session created",
-        );
+      async ({ address, walletType, log }) => {
+        const session = await sessions.sign(address);
+        log.info({ address, walletType }, "Session created");
         return {
           token: session.token,
           expiresAt: session.expiresAt.toISOString(),
@@ -90,6 +59,7 @@ export function authRoutes({
       },
       {
         identity: true,
+        rateLimit: ["session"],
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
@@ -100,27 +70,7 @@ export function authRoutes({
     )
     .post(
       "/merchant-session",
-      async ({ identity: { address, walletType }, log, set, status }) => {
-        // Before the registry read, and only for a verified address: the
-        // per-address limit first, so a refused address spends no global one.
-        const limited = firstRateLimited([
-          {
-            limit: "merchant_session",
-            limiter: limits.merchantSession,
-            key: address,
-          },
-          {
-            limit: "registry_reads",
-            limiter: limits.registryReads,
-            key: "registry",
-          },
-        ]);
-        if (limited !== undefined) {
-          set.headers["retry-after"] = String(limited.retryAfter);
-          log.warn({ address, ...limited }, "Rate limited");
-          return status(429, { error: "rate_limited" as const });
-        }
-
+      async ({ address, walletType, log, status }) => {
         const lookup = await findMerchant(address, { fresh: true });
         if (!lookup.ok) {
           switch (lookup.error) {
@@ -148,6 +98,7 @@ export function authRoutes({
       },
       {
         identity: true,
+        rateLimit: ["merchantSession", "registryReads"],
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,

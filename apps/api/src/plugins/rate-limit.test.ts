@@ -1,0 +1,81 @@
+import { address } from "@solana/kit";
+import { Elysia } from "elysia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { spyOnRequestLogs } from "#/lib/testing/log-spy";
+import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+
+const ADDRESS = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
+
+let logs: ReturnType<typeof spyOnRequestLogs>;
+
+beforeEach(() => {
+  vi.setSystemTime(new Date("2026-11-28T12:00:00Z"));
+  logs = spyOnRequestLogs();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+/** A route behind a macro that resolves `address`, as `auth` and `identity` do. */
+function makeApp(limiters = createRateLimiters()) {
+  const handler = vi.fn<() => string>(() => "ok");
+  const app = new Elysia()
+    .use(rateLimit(limiters))
+    .macro({ verified: { resolve: () => ({ address: ADDRESS }) } })
+    .post("/both", handler, {
+      verified: true,
+      rateLimit: ["merchantSession", "registryReads"],
+    })
+    .post("/global", handler, { rateLimit: ["registryReads"] })
+    .post("/unverified", handler, { rateLimit: ["session"] });
+  const post = (path: string) =>
+    app.handle(new Request(`http://localhost${path}`, { method: "POST" }));
+  return { handler, post };
+}
+
+describe("rateLimit", () => {
+  it("runs after the macro that verifies the address, and keys by it", async () => {
+    const { handler, post } = makeApp(
+      createRateLimiters({ merchantSession: { burst: 1, refillMs: 10_000 } }),
+    );
+
+    expect((await post("/both")).status).toBe(200);
+    const response = await post("/both");
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("10");
+    expect(await response.json()).toStrictEqual({ error: "rate_limited" });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      { address: ADDRESS, limit: "merchantSession", retryAfter: 10 },
+      "Rate limited",
+    );
+  });
+
+  it("checks the limits in order, and a refused one spends none after it", async () => {
+    const limiters = createRateLimiters({
+      merchantSession: { burst: 1, refillMs: 10_000 },
+      registryReads: { burst: 2, refillMs: 1_000 },
+    });
+    const { post } = makeApp(limiters);
+
+    await post("/both");
+    expect((await post("/both")).status).toBe(429);
+    expect((await post("/global")).status).toBe(200);
+    expect((await post("/global")).status).toBe(429);
+  });
+
+  it("doesn't need an address for a limit on all callers", async () => {
+    const { post } = makeApp();
+    expect((await post("/global")).status).toBe(200);
+  });
+
+  it("refuses to run a per-address limit without a verified address", async () => {
+    const { handler, post } = makeApp();
+    expect((await post("/unverified")).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+});

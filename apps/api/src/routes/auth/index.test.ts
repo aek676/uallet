@@ -16,14 +16,15 @@ import { z } from "zod";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
 import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
-import { RATE_LIMITS } from "#/config/rate-limits";
+import { RATE_LIMITS, type RateLimitName } from "#/config/rate-limits";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
-import { createRateLimiter, type RateLimit } from "#/lib/rate-limit";
+import type { RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens } from "#/lib/session-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
 import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { authRoutes, type AuthRoutesDeps } from "#/routes/auth/index";
+import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
 
 const CLIENT_ID = "test-client-id";
@@ -104,7 +105,7 @@ function registryFake(account: MaybeEncodedAccount = registeredMerchant) {
   );
 }
 
-type Limits = Partial<Record<keyof AuthRoutesDeps["limits"], RateLimit>>;
+type Limits = Partial<Record<RateLimitName, RateLimit>>;
 
 /**
  * The feature as `src/app.ts` builds it, signing sessions with `key` (a new
@@ -116,8 +117,6 @@ function makeApp(
   key = crypto.getRandomValues(new Uint8Array(32)),
   limits: Limits = {},
 ) {
-  const limiter = (name: keyof AuthRoutesDeps["limits"]) =>
-    createRateLimiter(limits[name] ?? RATE_LIMITS[name]);
   return authRoutes({
     verifyIdToken: createIdTokenVerifier({
       jwks,
@@ -127,11 +126,7 @@ function makeApp(
     sessions: createSessionTokens({ key, kind: "wallet" }),
     merchantSessions: createSessionTokens({ key, kind: "merchant" }),
     findMerchant: createMerchantLookup({ fetchAccount }),
-    limits: {
-      session: limiter("session"),
-      merchantSession: limiter("merchantSession"),
-      registryReads: limiter("registryReads"),
-    },
+    rateLimit: rateLimit(createRateLimiters(limits)),
   });
 }
 
@@ -550,7 +545,7 @@ describe("POST /auth/merchant-session rate limits", () => {
     expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
       {
         address: THRESHOLD_KEY_ADDRESS,
-        limit: "merchant_session",
+        limit: "merchantSession",
         retryAfter: 10,
       },
       "Rate limited",
@@ -612,7 +607,7 @@ describe("POST /auth/merchant-session rate limits", () => {
     expect(await response.json()).toStrictEqual({ error: "rate_limited" });
     expect(fetchAccount).toHaveBeenCalledTimes(1);
     expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
-      { address: APP_KEY_ADDRESS, limit: "registry_reads", retryAfter: 1 },
+      { address: APP_KEY_ADDRESS, limit: "registryReads", retryAfter: 1 },
       "Rate limited",
     );
   });
