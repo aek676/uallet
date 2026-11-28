@@ -1,13 +1,13 @@
 import { address, type Address } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Fetcher } from "#/lib/api-client";
+import type { Fetcher, SessionKind } from "./client";
 import {
   ApiSessionError,
   createApiSessions,
   SESSION_REFRESH_MARGIN_MS,
   type ApiSessionParams,
-} from "#/lib/api-session";
+} from "./session";
 
 const BASE_URL = "https://api.test/api";
 const A = address("11111111111111111111111111111111");
@@ -27,7 +27,7 @@ function sessionBody(token: string, expiresAt: number) {
 function paramsFor(user: Address, idToken = `id-${user}`) {
   return {
     address: user,
-    web3Auth: { getAuthTokenInfo: () => Promise.resolve({ idToken }) },
+    identity: { getIdToken: () => Promise.resolve(idToken) },
   } satisfies ApiSessionParams;
 }
 
@@ -47,7 +47,10 @@ function advance(ms: number) {
   vi.setSystemTime(Date.now() + ms);
 }
 
-function setup(handler: (request: Request) => Response | Promise<Response>) {
+function setup(
+  handler: (request: Request) => Response | Promise<Response>,
+  kind: SessionKind = "wallet",
+) {
   const requests: Request[] = [];
   const fetch = vi.fn<Fetcher>((input, init) => {
     const request = new Request(input, init);
@@ -55,7 +58,11 @@ function setup(handler: (request: Request) => Response | Promise<Response>) {
     return Promise.resolve(handler(request));
   });
   vi.stubGlobal("fetch", fetch);
-  return { ...createApiSessions(BASE_URL), fetch, requests };
+  return {
+    ...createApiSessions({ baseUrl: BASE_URL, kind }),
+    fetch,
+    requests,
+  };
 }
 
 describe("getApiSession", () => {
@@ -183,7 +190,7 @@ describe("getApiSession", () => {
     const error = await t
       .getApiSession({
         address: A,
-        web3Auth: { getAuthTokenInfo: () => Promise.reject(cause) },
+        identity: { getIdToken: () => Promise.reject(cause) },
       })
       .catch((e: unknown) => e);
 
@@ -319,5 +326,127 @@ describe("apiClient", () => {
     expect(error?.value).toBeInstanceOf(ApiSessionError);
     expect(error?.value).toMatchObject({ status: 401, code: "invalid_token" });
     expect(requestsTo(t, "/wallet/me")).toHaveLength(0);
+  });
+});
+
+/** A merchant-kind client: the session endpoint and `GET /merchant/me`. */
+function merchantSetup(
+  onSession: () => Response,
+  onMe: (request: Request) => Response = () =>
+    json({ name: "Cafetería Central", address: A }),
+) {
+  return setup(
+    (request) =>
+      new URL(request.url).pathname.endsWith("/auth/merchant-session")
+        ? onSession()
+        : onMe(request),
+    "merchant",
+  );
+}
+
+describe("merchant sessions", () => {
+  it("opens the session at /auth/merchant-session, with the identity token", async () => {
+    const t = merchantSetup(() => json(sessionBody("m-1", START + 600_000)));
+    const session = await t.getApiSession(paramsFor(A, "my-id-token"));
+
+    expect(session.token).toBe("m-1");
+    const [request] = t.requests;
+    expect(request?.url).toBe("https://api.test/api/auth/merchant-session");
+    expect(request?.method).toBe("POST");
+    expect(request?.headers.get("authorization")).toBe("Bearer my-id-token");
+    expect(await request?.json()).toEqual({ address: A });
+  });
+
+  it("reports an unregistered merchant, once, without caching it", async () => {
+    const t = merchantSetup(() => json({ error: "not_a_merchant" }, 403));
+
+    await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
+      name: "ApiSessionError",
+      status: 403,
+      code: "not_a_merchant",
+    });
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+
+    await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
+      code: "not_a_merchant",
+    });
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the registry being unreadable from the API being unreachable", async () => {
+    const down = merchantSetup(() => json({ error: "rpc_unavailable" }, 503));
+    await expect(down.getApiSession(paramsFor(A))).rejects.toMatchObject({
+      status: 503,
+      code: "rpc_unavailable",
+    });
+
+    const unreachable = merchantSetup(() => {
+      throw new TypeError("network down");
+    });
+    await expect(unreachable.getApiSession(paramsFor(A))).rejects.toMatchObject(
+      { status: undefined, code: undefined },
+    );
+  });
+
+  it("doesn't read a merchant code from the wallet's endpoint", async () => {
+    const t = setup(() => json({ error: "not_a_merchant" }, 403));
+    await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
+      status: 403,
+      code: undefined,
+    });
+  });
+
+  it("sends the merchant session and types GET /merchant/me", async () => {
+    const t = merchantSetup(() => json(sessionBody("m-1", START + 600_000)));
+    const { data } = await t.apiClient(paramsFor(A)).merchant.me.get();
+
+    expect(data).toEqual({ name: "Cafetería Central", address: A });
+    expect(t.requests.at(-1)?.headers.get("authorization")).toBe("Bearer m-1");
+  });
+
+  it("returns a 403 from a request as a value, without a new session", async () => {
+    const t = merchantSetup(
+      () => json(sessionBody("m-1", START + 600_000)),
+      () => json({ error: "not_a_merchant" }, 403),
+    );
+    const { error, response } = await t
+      .apiClient(paramsFor(A))
+      .merchant.me.get();
+
+    expect(response?.status).toBe(403);
+    expect(error?.status).toBe(403);
+    expect(error?.value).toEqual({ error: "not_a_merchant" });
+    expect(requestsTo(t, "/auth/merchant-session")).toHaveLength(1);
+    expect(requestsTo(t, "/merchant/me")).toHaveLength(1);
+  });
+
+  it("reports a merchant removed since its session as the session error", async () => {
+    let opened = 0;
+    const t = merchantSetup(
+      () =>
+        ++opened === 1
+          ? json(sessionBody("m-1", START + 600_000))
+          : json({ error: "not_a_merchant" }, 403),
+      () => json({ error: "invalid_session" }, 401),
+    );
+    const { error, response } = await t
+      .apiClient(paramsFor(A))
+      .merchant.me.get();
+
+    expect(response).toBeUndefined();
+    expect(error?.value).toBeInstanceOf(ApiSessionError);
+    expect(error?.value).toMatchObject({ status: 403, code: "not_a_merchant" });
+  });
+
+  it("keeps wallet and merchant sessions of one address apart", async () => {
+    // Each setup stubs `fetch`, so open the wallet's session first.
+    const wallet = setup(() => json(sessionBody("w-1", START + 600_000)));
+    await wallet.getApiSession(paramsFor(A));
+    const merchant = merchantSetup(() =>
+      json(sessionBody("m-1", START + 600_000)),
+    );
+
+    expect((await merchant.getApiSession(paramsFor(A))).token).toBe("m-1");
+    expect(requestsTo(merchant, "/auth/merchant-session")).toHaveLength(1);
   });
 });

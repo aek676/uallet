@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  createApiClient,
-  resolveApiBaseUrl,
-  type Fetcher,
-} from "#/lib/api-client";
+import { createApiClient, resolveApiBaseUrl, type Fetcher } from "./client";
 
 describe("resolveApiBaseUrl", () => {
   it("resolves a relative path against the origin, keeping the prefix", () => {

@@ -29,7 +29,7 @@ settings: {
 
 Apps that use the `@repo/ui` design system have their own entry point, `src/styles.css`, which imports it (`@import "@repo/ui/globals.css";`), so the path stays local to the workspace.
 
-- `@repo/oxlint-config/react-app`: `bulletproofBoundaries()` for React apps organized like [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) (`src/app`, `src/features`, shared folders). Enforces shared → features → app, forbids `../` imports and requires kebab-case folders in `src` (except `__tests__`, via `eslint-plugin-check-file` as an oxlint JS plugin). Add it to the app's `extends`:
+- `@repo/oxlint-config/react-app`: `bulletproofBoundaries()` for React apps organized like [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) (`src/app`, `src/features`, shared folders). Enforces shared → features → app, forbids `../` imports, imports of the `api` workspace, `elysia` and Eden (the apps call the API through `@repo/api-client`) and the `Bun` global (Elysia's types bring Bun's into the type-checker, but the apps run in a browser), and requires kebab-case folders in `src` (except `__tests__`, via `eslint-plugin-check-file` as an oxlint JS plugin). Add it to the app's `extends`:
 
 ```ts
 import { defineConfig } from "oxlint";
@@ -46,6 +46,7 @@ export default defineConfig({
 });
 ```
 
+- `@repo/oxlint-config/api-client`: [`@repo/api-client`](../api-client/README.md). Extends `base`: only its `src/client.ts` imports Eden and the `api` workspace (`api/app`, `elysia`), and those only for their types (`import type`); no `../` imports, no `Bun` global.
 - `@repo/oxlint-config/api`: the Elysia API on Bun ([`apps/api`](../../apps/api/README.md)). Its default export extends `base` with stricter rules: `correctness`, `suspicious` and `perf` are errors, plus the `promise` and `node` plugins and extra type-aware rules (`strict-boolean-expressions`, `no-unnecessary-condition`, `switch-exhaustiveness-check`, no `!`, ...). In `src`, no `export default` and no `console` (the API logs with pino), and `Bun` only in `src/index.ts`. `oxc/no-async-endpoint-handlers` is off: it's for Express. `apiBoundaries()` adds the folder boundaries: shared (`config`, `lib`, `plugins`) → `src/routes/<name>` → `src/app.ts` → `src/index.ts`, services and `src/lib` import only types from Elysia, no `t` in a route's `index.ts` (schemas go in its `model.ts`), `bun` / `bun:*` only in `src/index.ts`, `varlock/env` only in `src/config/env.ts`, no `@sinclair/typebox`, no `../`, kebab-case folders. Add both to the API's `extends`, and add `--deny-warnings --report-unused-disable-directives-severity=error` to its `lint` and `lint:fix` scripts:
 
 ```ts

@@ -13,8 +13,9 @@ Monorepo ([Turborepo](https://turborepo.dev) + [aube](https://aube.jdx.dev)) for
 
 - `wallet`: the student wallet app ([Vite](https://vite.dev) + React). See its [README](apps/wallet/README.md) for setup
 - `merchant`: the shop app, which shows the Solana Pay QR code to charge ([Vite](https://vite.dev) + React). See its [README](apps/merchant/README.md) for setup
-- `api`: the backend ([Elysia](https://elysiajs.com) on [Bun](https://bun.com)), for now a health check and the wallet's sessions (Web3Auth identity token in, our session out); it will sponsor the fees of the wallet's payments. See its [README](apps/api/README.md)
+- `api`: the backend ([Elysia](https://elysiajs.com) on [Bun](https://bun.com)): sessions for the wallet and for registered merchants (Web3Auth identity token in, our session out) and the payment transactions of charges; it will sponsor their fees. See its [README](apps/api/README.md)
 - `registry`: command-line tools to register merchants on-chain (the merchant registry, on the Solana Attestation Service), run with Bun. See its [README](tools/registry/README.md)
+- `@repo/api-client`: the apps' typed client for the API ([Eden Treaty](https://elysiajs.com/eden/treaty/overview)) and their API sessions. See its [README](packages/api-client/README.md)
 - `@repo/payments`: shared payment logic (payment token config, amounts and their formatting, token accounts, Solana Pay links, reading the merchant registry)
 - `@repo/i18n`: the apps' texts in English and Spanish ([Paraglide JS](https://paraglidejs.com) project; each app compiles it)
 - `@repo/ui`: design system: [shadcn/ui](https://ui.shadcn.com) components (Base UI primitives) + Tailwind CSS v4 design tokens

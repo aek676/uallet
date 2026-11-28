@@ -1,13 +1,40 @@
 import type { Address } from "@solana/kit";
 
-import { ENV } from "#/config/env";
-import { createApiClient, type ApiClient } from "#/lib/api-client";
+import { createApiClient, type ApiClient, type SessionKind } from "./client";
 
+/**
+ * Where the user's identity token comes from: the embedded wallet's login
+ * today (Web3Auth), whatever proves the user's address later.
+ */
 export type IdTokenSource = {
-  getAuthTokenInfo(): Promise<{ idToken: string }>;
+  getIdToken(): Promise<string>;
 };
 
-export type ApiSessionParams = { web3Auth: IdTokenSource; address: Address };
+export type ApiSessionParams = { identity: IdTokenSource; address: Address };
+
+/**
+ * The `/auth` route that opens each kind of session, and the statuses it
+ * declares with an error code. A missing kind or an unknown route fails
+ * type-checking; the statuses don't: keep them in sync with the API.
+ */
+const SESSION_ENDPOINTS = {
+  wallet: { route: "session", errors: [400, 401] },
+  merchant: { route: "merchant-session", errors: [400, 401, 403, 503] },
+} satisfies Record<
+  SessionKind,
+  { route: keyof ApiClient["auth"]; errors: readonly number[] }
+>;
+
+type SessionRoute = (typeof SESSION_ENDPOINTS)[SessionKind]["route"];
+type SessionFailure = NonNullable<
+  Awaited<ReturnType<ApiClient["auth"][SessionRoute]["post"]>>["error"]
+>;
+
+export type ApiSessionsOptions = {
+  /** The API's base URL: absolute, or a path resolved against the page. */
+  baseUrl: string;
+  kind: SessionKind;
+};
 
 export type ApiSession = {
   token: string;
@@ -15,9 +42,6 @@ export type ApiSession = {
 };
 
 export const SESSION_REFRESH_MARGIN_MS = 60_000;
-
-type SessionResult = Awaited<ReturnType<ApiClient["auth"]["session"]["post"]>>;
-type SessionFailure = NonNullable<SessionResult["error"]>;
 
 export type ApiSessionErrorCode = Extract<
   SessionFailure["value"],
@@ -45,20 +69,28 @@ export class ApiSessionError extends Error {
 
 type CacheEntry = { promise: Promise<ApiSession>; expiresAt?: number };
 
-export function createApiSessions(baseUrl: string) {
+/**
+ * Opens and caches sessions of `kind`, and builds clients that send them.
+ * A client opens a new session and retries once on a 401, and only then.
+ */
+export function createApiSessions({ baseUrl, kind }: ApiSessionsOptions) {
   const cache = new Map<Address, CacheEntry>();
 
   let anonymous: ApiClient | undefined;
 
   async function requestSession({
-    web3Auth,
+    identity,
     address,
   }: ApiSessionParams): Promise<ApiSession> {
-    const { idToken } = await web3Auth.getAuthTokenInfo();
+    const idToken = await identity.getIdToken();
     anonymous ??= createApiClient({ baseUrl });
-    const { data, error, response, status } = await anonymous.auth.session.post(
+    const request = [
       { address },
       { headers: { authorization: `Bearer ${idToken}` } },
+    ] as const;
+    const { route, errors } = SESSION_ENDPOINTS[kind];
+    const { data, error, response, status } = await anonymous.auth[route].post(
+      ...request,
     );
 
     if (error) {
@@ -68,8 +100,10 @@ export function createApiSessions(baseUrl: string) {
         });
       }
 
+      // Only a status this endpoint declares carries one of its codes: a
+      // proxy's 502 or 404 doesn't.
       const code =
-        error.status === 400 || error.status === 401
+        errors.includes(error.status) && "error" in error.value
           ? error.value.error
           : undefined;
       throw new ApiSessionError(
@@ -152,9 +186,3 @@ export function createApiSessions(baseUrl: string) {
 
   return { getApiSession, apiClient };
 }
-
-const apiSessions = createApiSessions(ENV.apiUrl);
-
-export const getApiSession = apiSessions.getApiSession;
-
-export const apiClient = apiSessions.apiClient;

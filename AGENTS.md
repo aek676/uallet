@@ -33,9 +33,9 @@ the rest.
 - CI runs format, lint, boundaries, build and test. Before finishing:
   `aube run format:fix && aube run lint && aube run test`.
 - Workspaces: `wallet`, `merchant`, `api`, `registry` (`tools/registry`),
-  `@repo/payments`, `@repo/i18n`, `@repo/ui`, `@repo/oxlint-config`,
-  `@repo/typescript-config`. Packages have no
-  build step: apps import their TypeScript source. The wallet also imports the
+  `@repo/api-client`, `@repo/payments`, `@repo/i18n`, `@repo/ui`,
+  `@repo/oxlint-config`, `@repo/typescript-config`. Packages have no build
+  step: apps import their TypeScript source. `@repo/api-client` imports the
   `App` type of `api` (`api/app`), types only.
 
 ## Environment (Varlock)
@@ -90,7 +90,8 @@ the rest.
   naming it and saying why. Every route declares a `response` schema
   (`src/app.test.ts` checks it).
 - No barrel files. Import modules by path: `@repo/payments/<module>`,
-  `@repo/ui/components/<name>`, `@repo/i18n/locales`.
+  `@repo/api-client/<module>`, `@repo/ui/components/<name>`,
+  `@repo/i18n/locales`.
 - File and folder names are kebab-case.
 - oxfmt sorts imports and Tailwind classes: run `format:fix`, don't hand-sort.
 - Oxlint `extends` inherits only `rules`, `categories`, `plugins` and
@@ -130,18 +131,21 @@ the rest.
   `packages/ui` with aube activated (root README, "Adding shadcn/ui
   components").
 
-## Wallet to API
+## Apps to API
 
-- Call the API through `api` from `useConnectedAccount()` (an `apiClient` from
-  `#/lib/api-session` that the login gate builds: Eden Treaty typed from
-  `api/app`, session and 401 retry included), never with a bare `fetch`.
-  Treaty returns `{ data, error }`. A session or network failure is a 503
-  `error` with the cause in `error.value` (wallet README, "API").
-- Only `#/lib/api-client` imports `@elysiajs/eden` and `api/app`, and `api/app`
-  only with `import type`: `api` exports it under the `types` condition, so a
-  value import doesn't resolve.
-- Elysia's types import from `bun`, so Bun globals type-check in the wallet.
-  Its lint config forbids `Bun`.
+- The client and the sessions live in `@repo/api-client` (Eden Treaty typed
+  from `api/app`, session cache, one retry on a 401). Each app builds its own
+  in `#/lib/api-client` with `createApiSessions({ baseUrl: ENV.apiUrl, kind })`
+  (`wallet` or `merchant`). Never call the API with a bare `fetch`.
+- In the wallet, call it through `api` from `useConnectedAccount()`, which the
+  login gate builds. Treaty returns `{ data, error }`. A session or network
+  failure is a 503 `error` with the cause in `error.value` and `response`
+  undefined (package README, "Requests").
+- Only `@repo/api-client/client` imports `@elysiajs/eden` and the `api`
+  workspace, the latter with `import type`; the React apps can't import
+  either (lint). `api` also exports `./app` under the `types` condition only.
+- Elysia's types import from `bun`, so Bun globals type-check in the package
+  and the apps. Lint forbids `Bun` in both.
 
 ## Dependencies
 
@@ -150,7 +154,8 @@ the rest.
   `oxfmt`, `turbo`) is pinned in the root `package.json`, and the dependencies
   shadcn added to `@repo/ui` keep their own ranges. Commit `package.json`,
   `aube-workspace.yaml` and `aube-lock.yaml` together.
-- Bump `@elysiajs/eden` together with `elysia`.
+- Bump `@elysiajs/eden` together with `elysia` (both in `@repo/api-client`,
+  `elysia` also in `api`).
 - Bump `oxlint-tsgolint` together with `typescript`. `zxing-wasm` must match
   the version `barcode-detector` pins.
 - The aube version is pinned twice: `devEngines` in `package.json` and

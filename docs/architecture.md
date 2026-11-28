@@ -50,6 +50,7 @@ aube exec turbo run transit --graph   # the whole graph, as Graphviz DOT
 | `apps/merchant`              | The charge form, the QR, detecting and validating the payment.              |
 | `apps/api`                   | Wallet and merchant sessions, building the payment transaction of a charge. |
 | `tools/registry`             | Commands to register merchants on-chain (the merchant registry).            |
+| `packages/api-client`        | The apps' typed API client and API sessions (wallet or merchant kind).      |
 | `packages/payments`          | Token config, amounts, Solana Pay links, payment transactions, validation.  |
 | `packages/i18n`              | English and Spanish texts as one Paraglide project; each app compiles it.   |
 | `packages/ui`                | shadcn/ui components on Base UI, Tailwind v4 tokens.                        |
@@ -173,10 +174,12 @@ sequenceDiagram
   with `API_SESSION_KEY` (Infisical), so they survive restarts and every
   instance accepts them; changing the key ends them all.
 
-The wallet calls the API through `apiClient`, an Eden Treaty client typed from
-the API's `App` type (a type-only import, so no server code reaches the
-bundle). It sends the session as bearer and, on a 401, opens a new one and
-retries once. A route change in the API shows up as a type error in the wallet.
+The apps call the API through `@repo/api-client`: an Eden Treaty client typed
+from the API's `App` type (a type-only import, so no server code reaches a
+bundle) and the session cache, built per app with its kind of session. It
+sends the session as bearer and, on a 401, opens a new one and retries once;
+a 403 (a merchant no longer registered) is never retried. A route change in
+the API shows up as a type error in the apps.
 
 ### Merchant sessions
 
@@ -351,6 +354,6 @@ Details and numbers: the _Known issues_ sections of the
 | Wallet and chain setup          | `apps/wallet/src/lib/web3auth.ts`, `solana-client.ts`                                 |
 | API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                   |
 | Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
-| API session (wallet)            | `apps/wallet/src/lib/api-session.ts`                                                  |
-| API client (wallet)             | `apps/wallet/src/lib/api-client.ts`                                                   |
+| API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
+| The wallet's API sessions       | `apps/wallet/src/lib/api-client.ts`                                                   |
 | Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |
