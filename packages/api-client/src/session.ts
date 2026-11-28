@@ -1,10 +1,6 @@
-/**
- * Sessions with the API: an app trades the user's identity token for a
- * session of ours, keeps it in memory per address and sends it as bearer.
- */
 import type { Address } from "@solana/kit";
 
-import { createApiClient, type ApiClient } from "./client";
+import { createApiClient, type ApiClient, type SessionKind } from "./client";
 
 /**
  * Where the user's identity token comes from: the embedded wallet's login
@@ -17,17 +13,22 @@ export type IdTokenSource = {
 export type ApiSessionParams = { identity: IdTokenSource; address: Address };
 
 /**
- * The kind of session the API opens, and so the endpoint that opens it:
- * `wallet` (`POST /auth/session`) or `merchant` (`POST
- * /auth/merchant-session`, only for a registered merchant).
+ * The `/auth` route that opens each kind of session, and the statuses it
+ * declares with an error code. A missing kind or an unknown route fails
+ * type-checking; the statuses don't: keep them in sync with the API.
  */
-export type SessionKind = "wallet" | "merchant";
+const SESSION_ENDPOINTS = {
+  wallet: { route: "session", errors: [400, 401] },
+  merchant: { route: "merchant-session", errors: [400, 401, 403, 503] },
+} satisfies Record<
+  SessionKind,
+  { route: keyof ApiClient["auth"]; errors: readonly number[] }
+>;
 
-/** The statuses each session endpoint declares, with an error code. */
-const DECLARED_ERRORS: Record<SessionKind, readonly number[]> = {
-  wallet: [400, 401],
-  merchant: [400, 401, 403, 503],
-};
+type SessionRoute = (typeof SESSION_ENDPOINTS)[SessionKind]["route"];
+type SessionFailure = NonNullable<
+  Awaited<ReturnType<ApiClient["auth"][SessionRoute]["post"]>>["error"]
+>;
 
 export type ApiSessionsOptions = {
   /** The API's base URL: absolute, or a path resolved against the page. */
@@ -41,11 +42,6 @@ export type ApiSession = {
 };
 
 export const SESSION_REFRESH_MARGIN_MS = 60_000;
-
-type SessionPost =
-  | ApiClient["auth"]["session"]["post"]
-  | ApiClient["auth"]["merchant-session"]["post"];
-type SessionFailure = NonNullable<Awaited<ReturnType<SessionPost>>["error"]>;
 
 export type ApiSessionErrorCode = Extract<
   SessionFailure["value"],
@@ -92,10 +88,10 @@ export function createApiSessions({ baseUrl, kind }: ApiSessionsOptions) {
       { address },
       { headers: { authorization: `Bearer ${idToken}` } },
     ] as const;
-    const { data, error, response, status } =
-      kind === "wallet"
-        ? await anonymous.auth.session.post(...request)
-        : await anonymous.auth["merchant-session"].post(...request);
+    const { route, errors } = SESSION_ENDPOINTS[kind];
+    const { data, error, response, status } = await anonymous.auth[route].post(
+      ...request,
+    );
 
     if (error) {
       if (!response) {
@@ -107,7 +103,7 @@ export function createApiSessions({ baseUrl, kind }: ApiSessionsOptions) {
       // Only a status this endpoint declares carries one of its codes: a
       // proxy's 502 or 404 doesn't.
       const code =
-        DECLARED_ERRORS[kind].includes(error.status) && "error" in error.value
+        errors.includes(error.status) && "error" in error.value
           ? error.value.error
           : undefined;
       throw new ApiSessionError(

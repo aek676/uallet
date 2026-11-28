@@ -1,5 +1,5 @@
 import { treaty, type Treaty } from "@elysiajs/eden/treaty2";
-import type { App } from "api/app";
+import type { App, SessionKind } from "api/app";
 
 export function resolveApiBaseUrl(
   baseUrl: string,
@@ -19,6 +19,8 @@ export type ApiClientOptions = {
 };
 
 export type ApiClient = Treaty.Create<App>;
+
+export type { SessionKind };
 
 export function createApiClient({
   baseUrl,

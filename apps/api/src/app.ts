@@ -63,3 +63,5 @@ export const app = new Elysia()
   );
 
 export type App = typeof app;
+
+export type { SessionKind } from "#/lib/session-token";

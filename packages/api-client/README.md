@@ -50,7 +50,7 @@ A 503 can mean two things: the route's own 503 (`rpc_unavailable`, with a `respo
 
 ## The API's types
 
-`client.ts` imports `App` from `api/app` with `import type`: only types reach a bundle, no server code. The API exports `./app` under the `types` condition only, so a value import type-checks but fails to resolve. Lint (`@repo/oxlint-config/api-client`) lets only `client.ts` import Eden and the API, the API only for its types, and the apps' lint (`react-app`) forbids importing either. Changing a route in the API changes these types, so the apps' `lint` fails where they no longer match. `turbo boundaries` accepts this package depending on the `api` app, but doesn't check "types only": the export and lint do.
+`client.ts` imports `App` and `SessionKind` from `api/app` with `import type`: only types reach a bundle, no server code. `SessionKind` is the API's own list of session kinds, so a kind it adds fails `lint` in `session.ts` until it has an endpoint there. The API exports `./app` under the `types` condition only, so a value import type-checks but fails to resolve. Lint (`@repo/oxlint-config/api-client`) lets only `client.ts` import Eden and the API, the API only for its types, and the apps' lint (`react-app`) forbids importing either. Changing a route in the API changes these types, so the apps' `lint` fails where they no longer match. `turbo boundaries` accepts this package depending on the `api` app, but doesn't check "types only": the export and lint do.
 
 `client.ts` resolves a relative `baseUrl` (`/api`) against the page origin (Treaty would prefix `https://`) and sets `parseDate: false`, so dates stay strings, as the API's schemas type them.
 

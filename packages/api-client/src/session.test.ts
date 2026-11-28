@@ -1,13 +1,12 @@
 import { address, type Address } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Fetcher } from "./client";
+import type { Fetcher, SessionKind } from "./client";
 import {
   ApiSessionError,
   createApiSessions,
   SESSION_REFRESH_MARGIN_MS,
   type ApiSessionParams,
-  type SessionKind,
 } from "./session";
 
 const BASE_URL = "https://api.test/api";
