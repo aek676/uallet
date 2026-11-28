@@ -10,14 +10,6 @@ export type MerchantAuthDeps = {
   findMerchant: FindMerchant;
 };
 
-/**
- * The `merchantAuth` macro: `{ merchantAuth: true }` on a route resolves
- * `merchant` (`address`, `name`) from `Authorization: Bearer <merchant
- * session>`. The session must be a merchant one (401 `invalid_session`) and
- * its address still registered (403 `not_a_merchant`), checked through the
- * cached lookup, so a removed merchant loses access within a minute. If the
- * registry can't be read, 503 `rpc_unavailable`.
- */
 export function merchantAuth({ sessions, findMerchant }: MerchantAuthDeps) {
   return new Elysia().use(requestLogging).macro({
     merchantAuth: {

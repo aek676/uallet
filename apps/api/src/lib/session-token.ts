@@ -3,14 +3,8 @@ import { jwtVerify, SignJWT } from "jose";
 
 const SESSION_ISSUER = "uallet-api";
 
-/**
- * Each kind has its own audience, so a token of one kind never verifies as
- * another even though they share the key.
- */
 const SESSION_KINDS = {
-  /** The wallet's user (`POST /auth/session`). */
   wallet: { audience: "uallet-wallet", ttlSeconds: 60 * 60 },
-  /** A registered merchant (`POST /auth/merchant-session`). */
   merchant: { audience: "uallet-merchant", ttlSeconds: 12 * 60 * 60 },
 } as const;
 

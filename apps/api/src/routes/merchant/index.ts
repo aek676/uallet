@@ -7,7 +7,6 @@ export type MerchantRoutesDeps = {
   merchantAuth: MerchantAuth;
 };
 
-/** Routes for a logged-in merchant (`merchantAuth`). */
 export function merchantRoutes({ merchantAuth }: MerchantRoutesDeps) {
   return new Elysia({ prefix: "/merchant" })
     .use(merchantAuth)

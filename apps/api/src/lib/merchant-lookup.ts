@@ -40,16 +40,6 @@ export type MerchantLookupDeps = {
 
 type CacheEntry = { result: MerchantLookup; expiresAt: number };
 
-/**
- * Whether `address` is a registered merchant, read from its attestation in
- * the on-chain registry (`readMerchantAttestation`), and its name.
- *
- * Answers are reused for `cacheTtlMs` (never past the attestation's own
- * expiry), so routes don't read the chain on every request; RPC failures
- * never are. `fresh: true` always reads the chain, so opening a session sees
- * a merchant registered a second ago, and it only caches a registered
- * merchant, so callers can't grow the cache with addresses that aren't one.
- */
 export function createMerchantLookup({
   fetchAccount,
   cacheTtlMs = MERCHANT_CACHE_TTL_MS,
@@ -104,7 +94,6 @@ export function createMerchantLookup({
         expiresAt: Math.min(now + cacheTtlMs, validUntil ?? Infinity),
       });
     } else if (result.error === "not_a_merchant") {
-      // A fresh read saw it removed: don't let the cache say otherwise.
       cache.delete(address);
     }
     return result;

@@ -22,7 +22,6 @@ export function createLatestBlockhashSource(
   };
 }
 
-/** An account at `confirmed`, or `{ exists: false }`. Rejects if the RPC fails. */
 export type FetchAccount = (address: Address) => Promise<MaybeEncodedAccount>;
 
 export function createAccountSource(rpcUrl: string): FetchAccount {
