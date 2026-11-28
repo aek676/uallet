@@ -14,7 +14,7 @@ import { health } from "#/routes/health/index";
 import { payRoutes } from "#/routes/pay/index";
 import { createPaymentBuilder } from "#/routes/pay/service";
 
-const sessions = createSessionTokens({ key: ENV.sessionKey });
+const sessions = createSessionTokens({ key: ENV.sessionKey, kind: "wallet" });
 const sessionAuth = createSessionAuth(sessions);
 
 export const app = new Elysia()

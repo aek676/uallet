@@ -80,6 +80,7 @@ function seconds(date: Date) {
 function makeApp() {
   const sessions = createSessionTokens({
     key: crypto.getRandomValues(new Uint8Array(32)),
+    kind: "wallet",
   });
   return authRoutes({
     verifyIdToken: createIdTokenVerifier({

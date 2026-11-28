@@ -14,7 +14,7 @@ import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
 
 import { spyOnRequestLogs } from "#/lib/log-spy";
-import { createSessionTokens } from "#/lib/session-token";
+import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
@@ -49,9 +49,8 @@ afterEach(() => {
 function makeApp(
   getLatestBlockhash: GetLatestBlockhash = () => Promise.resolve(LIFETIME),
 ) {
-  const sessions = createSessionTokens({
-    key: crypto.getRandomValues(new Uint8Array(32)),
-  });
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const sessions = createSessionTokens({ key, kind: "wallet" });
   const app = payRoutes({
     buildPayment: createPaymentBuilder({
       getLatestBlockhash,
@@ -59,7 +58,7 @@ function makeApp(
     }),
     sessionAuth: sessionAuth(sessions),
   });
-  return { app, sessions };
+  return { app, sessions, key };
 }
 
 /** The query string of `request`, encoded as Eden encodes the wallet's. */
@@ -80,11 +79,17 @@ async function post(
     query = queryOf(charge),
     account = PAYER,
     session = PAYER,
-  }: { query?: string; account?: string; session?: Address | null } = {},
+    signer = sessions,
+  }: {
+    query?: string;
+    account?: string;
+    session?: Address | null;
+    signer?: SessionTokens;
+  } = {},
 ) {
   const headers = new Headers({ "content-type": "application/json" });
   if (session !== null) {
-    const { token } = await sessions.sign(session);
+    const { token } = await signer.sign(session);
     headers.set("authorization", `Bearer ${token}`);
   }
   const response = await app.handle(
@@ -138,6 +143,15 @@ describe("POST /pay", () => {
 
   it("needs a session", async () => {
     expect(await post(makeApp(), { session: null })).toEqual({
+      status: 401,
+      body: { error: "invalid_session" },
+    });
+  });
+
+  it("doesn't take a merchant session, though it's signed with the same key", async () => {
+    const app = makeApp();
+    const signer = createSessionTokens({ key: app.key, kind: "merchant" });
+    expect(await post(app, { signer })).toEqual({
       status: 401,
       body: { error: "invalid_session" },
     });

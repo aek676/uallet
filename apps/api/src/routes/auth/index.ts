@@ -11,7 +11,7 @@ import type { VerifyIdToken } from "#/routes/auth/service";
 
 export type AuthRoutesDeps = {
   verifyIdToken: VerifyIdToken;
-  sessions: SessionTokens;
+  sessions: SessionTokens<"wallet">;
   sessionAuth: SessionAuth;
 };
 
