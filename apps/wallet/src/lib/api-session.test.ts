@@ -1,7 +1,8 @@
 import { address, type Address } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Fetcher } from "#/lib/api-client";
+import type { Fetcher } from "@repo/api-client/client";
+
 import {
   ApiSessionError,
   createApiSessions,

@@ -1,7 +1,8 @@
 import type { Address } from "@solana/kit";
 
+import { createApiClient, type ApiClient } from "@repo/api-client/client";
+
 import { ENV } from "#/config/env";
-import { createApiClient, type ApiClient } from "#/lib/api-client";
 
 export type IdTokenSource = {
   getAuthTokenInfo(): Promise<{ idToken: string }>;

@@ -1,7 +1,8 @@
 import type { Address, TransactionSigner } from "@solana/kit";
 import { createContext, type ReactNode, use, useMemo } from "react";
 
-import type { ApiClient } from "#/lib/api-client";
+import type { ApiClient } from "@repo/api-client/client";
+
 import { apiClient, type IdTokenSource } from "#/lib/api-session";
 
 type ConnectedAccount = {

@@ -8,6 +8,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 
+import type { ApiClient } from "@repo/api-client/client";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
@@ -18,7 +19,6 @@ import {
   type PaymentTransactionResponse,
   signPaymentTransaction,
 } from "#/features/pay/utils/payment-transaction";
-import type { ApiClient } from "#/lib/api-client";
 
 /** The API didn't give us the transaction: nothing was signed. */
 export class PaymentRequestError extends Error {
