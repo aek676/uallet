@@ -108,6 +108,10 @@ the rest.
   Read it only through `readMerchantAttestation`
   (`@repo/payments/merchant-registry`), which validates the on-chain data;
   write it only with `tools/registry`.
+- The API has two kinds of session, signed with one key: `wallet` (the
+  `auth` macro, `POST /auth/session`) and `merchant` (the `merchantAuth`
+  macro, `POST /auth/merchant-session`, which checks the registry). Both apps
+  log in with the same Web3Auth project. A route takes exactly one kind.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
 - Charge links are Solana Pay transaction requests to the API's `POST /pay`
   (`VITE_PAYMENT_REQUEST_URL`). The API builds the transaction with

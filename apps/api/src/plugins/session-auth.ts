@@ -3,7 +3,7 @@ import { Elysia } from "elysia";
 import { bearerToken } from "#/lib/bearer";
 import type { SessionTokens } from "#/lib/session-token";
 
-export function sessionAuth(sessions: SessionTokens) {
+export function sessionAuth(sessions: SessionTokens<"wallet">) {
   return new Elysia().macro({
     auth: {
       async resolve({ headers, status }) {

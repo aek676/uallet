@@ -2,7 +2,6 @@ import {
   CLOSE_ATTESTATION_DISCRIMINATOR,
   CREATE_ATTESTATION_DISCRIMINATOR,
   findAttestationPda,
-  getAttestationEncoder,
   getCreateAttestationInstructionDataDecoder,
   SOLANA_ATTESTATION_SERVICE_PROGRAM_ADDRESS,
 } from "@solana/attestation";
@@ -26,6 +25,10 @@ import {
   readMerchantAttestation,
 } from "./merchant-registry";
 import {
+  type ExistingAccount,
+  merchantAttestationAccount,
+} from "./testing/merchant-attestation";
+import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
   getAssociatedTokenAddress,
 } from "./token-account";
@@ -39,8 +42,6 @@ const MERCHANT = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
 const OTHER = address("FB4F7rai1R7f6BUWWaZvdeni2Uses1Tz1Sm5yWEfYP5o");
 const NOW = new Date("2026-11-26T12:00:00Z");
 const SYSTEM_DEFAULT = address("11111111111111111111111111111111");
-
-type ExistingAccount = Extract<MaybeEncodedAccount, { exists: true }>;
 
 interface AttestationFields {
   discriminator?: number;
@@ -56,26 +57,13 @@ function attestationAccount(
   fields: AttestationFields = {},
   owner: Address = SOLANA_ATTESTATION_SERVICE_PROGRAM_ADDRESS,
 ): ExistingAccount {
-  const encoded = getAttestationEncoder().encode({
-    discriminator: fields.discriminator ?? 2,
-    nonce: fields.nonce ?? MERCHANT,
-    credential: fields.credential ?? REGISTRY.credential,
-    schema: fields.schema ?? REGISTRY.schema,
-    data: fields.data ?? encodeMerchantAttestationData("Cafetería Central"),
-    signer: REGISTRY.authority,
-    expiry: fields.expiry ?? 0n,
-    tokenAccount: fields.tokenAccount ?? SYSTEM_DEFAULT,
-  });
-  const data = new Uint8Array(encoded);
-  return {
-    exists: true,
+  return merchantAttestationAccount({
+    ...fields,
+    merchant: MERCHANT,
     address: OTHER,
-    data,
-    executable: false,
-    lamports: lamports(2_000_000n),
-    programAddress: owner,
-    space: BigInt(data.length),
-  };
+    registry: REGISTRY,
+    owner,
+  });
 }
 
 const read = (account: MaybeEncodedAccount) =>

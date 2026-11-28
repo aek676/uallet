@@ -1,4 +1,3 @@
-// Test helper: only test files import it.
 import type { pino } from "pino";
 import { type MockInstance, vi } from "vitest";
 

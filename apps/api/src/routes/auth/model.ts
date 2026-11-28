@@ -11,9 +11,8 @@ export const AuthModel = {
     "address_mismatch",
     "no_solana_key",
   ]),
-
-  meResponse: t.Object({ address: t.String() }),
-  meUnauthorized: errorResponse(["invalid_session"]),
+  merchantSessionForbidden: errorResponse(["not_a_merchant"]),
+  merchantSessionUnavailable: errorResponse(["rpc_unavailable"]),
 };
 
 export type AuthModel = {
