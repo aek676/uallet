@@ -138,8 +138,9 @@ the rest.
   Treaty returns `{ data, error }`. A session or network failure is a 503
   `error` with the cause in `error.value` (wallet README, "API").
 - Only `#/lib/api-client` imports `@elysiajs/eden` and `api/app`, and `api/app`
-  only with `import type`: `api` exports it under the `types` condition, so a
-  value import doesn't resolve.
+  only with `import type`. Lint rejects value imports of `api` in the React
+  apps; `api` also exports `./app` under the `types` condition only, so a value
+  import type-checks but Vite can't resolve it.
 - Elysia's types import from `bun`, so Bun globals type-check in the wallet.
   Its lint config forbids `Bun`.
 
