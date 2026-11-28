@@ -4,8 +4,12 @@ import { createRemoteJWKSet } from "jose";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
+import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
-import { createLatestBlockhashSource } from "#/lib/solana-rpc";
+import {
+  createAccountSource,
+  createLatestBlockhashSource,
+} from "#/lib/solana-rpc";
 import { requestLogging } from "#/plugins/request-logging";
 import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
@@ -16,6 +20,13 @@ import { createPaymentBuilder } from "#/routes/pay/service";
 
 const sessions = createSessionTokens({ key: ENV.sessionKey, kind: "wallet" });
 const sessionAuth = createSessionAuth(sessions);
+const merchantSessions = createSessionTokens({
+  key: ENV.sessionKey,
+  kind: "merchant",
+});
+const findMerchant = createMerchantLookup({
+  fetchAccount: createAccountSource(ENV.solanaRpcUrl),
+});
 
 export const app = new Elysia()
   .use(requestLogging)
@@ -28,6 +39,8 @@ export const app = new Elysia()
         issuer: ENV.web3Auth.issuer,
       }),
       sessions,
+      merchantSessions,
+      findMerchant,
       sessionAuth,
     }),
   )

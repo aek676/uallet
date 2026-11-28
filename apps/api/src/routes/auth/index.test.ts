@@ -1,4 +1,8 @@
-import { type Address, getAddressDecoder } from "@solana/kit";
+import {
+  type Address,
+  getAddressDecoder,
+  type MaybeEncodedAccount,
+} from "@solana/kit";
 import {
   createLocalJWKSet,
   exportJWK,
@@ -9,8 +13,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { merchantAttestationAccount } from "@repo/payments/merchant-attestation-fixture";
+import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
+
 import { spyOnRequestLogs } from "#/lib/log-spy";
+import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
+import type { FetchAccount } from "#/lib/solana-rpc";
 import { sessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
@@ -76,12 +85,30 @@ function seconds(date: Date) {
   return Math.floor(date.getTime() / 1000);
 }
 
-/** The feature as `src/app.ts` builds it, with a new session key each time. */
-function makeApp() {
-  const sessions = createSessionTokens({
-    key: crypto.getRandomValues(new Uint8Array(32)),
-    kind: "wallet",
-  });
+/** "Cafetería Central", registered for `APP_KEY_ADDRESS`. */
+const APP_KEY_ATTESTATION =
+  await getMerchantAttestationAddress(APP_KEY_ADDRESS);
+const registeredMerchant = merchantAttestationAccount({
+  merchant: APP_KEY_ADDRESS,
+  address: APP_KEY_ATTESTATION,
+});
+
+/** What the registry holds: by default, `APP_KEY_ADDRESS` is a merchant. */
+function registryFake(account: MaybeEncodedAccount = registeredMerchant) {
+  return vi.fn<FetchAccount>((address) =>
+    Promise.resolve(
+      address === account.address ? account : { exists: false, address },
+    ),
+  );
+}
+
+/**
+ * The feature as `src/app.ts` builds it, with a new session key each time
+ * and the registry read through `fetchAccount`.
+ */
+function makeApp(fetchAccount: FetchAccount = registryFake()) {
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const sessions = createSessionTokens({ key, kind: "wallet" });
   return authRoutes({
     verifyIdToken: createIdTokenVerifier({
       jwks,
@@ -89,6 +116,8 @@ function makeApp() {
       issuer: ISSUER,
     }),
     sessions,
+    merchantSessions: createSessionTokens({ key, kind: "merchant" }),
+    findMerchant: createMerchantLookup({ fetchAccount }),
     sessionAuth: sessionAuth(sessions),
   });
 }
@@ -126,10 +155,11 @@ function postSession(
   {
     authorization,
     body,
-  }: { authorization?: string | undefined; body: unknown },
+    path = "/auth/session",
+  }: { authorization?: string | undefined; body: unknown; path?: string },
 ) {
   return app.handle(
-    new Request("http://localhost/auth/session", {
+    new Request(`http://localhost${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -331,4 +361,183 @@ describe("GET /auth/me", () => {
 
     expect(response.status).toBe(401);
   });
+});
+
+function postMerchantSession(
+  app: ReturnType<typeof makeApp>,
+  options: { authorization?: string | undefined; body: unknown },
+) {
+  return postSession(app, { ...options, path: "/auth/merchant-session" });
+}
+
+async function openMerchantSession(app: ReturnType<typeof makeApp>) {
+  const response = await postMerchantSession(app, {
+    authorization: `Bearer ${await idToken()}`,
+    body: { address: APP_KEY_ADDRESS },
+  });
+  expect(response.status).toBe(200);
+  return sessionSchema.parse(await response.json());
+}
+
+describe("POST /auth/merchant-session", () => {
+  it("opens a 12-hour session for a registered merchant, and logs it", async () => {
+    const response = await postMerchantSession(makeApp(), {
+      authorization: `Bearer ${await idToken()}`,
+      body: { address: APP_KEY_ADDRESS },
+    });
+
+    expect(response.status).toBe(200);
+    const session = sessionSchema.parse(await response.json());
+    expect(session.expiresAt).toBe("2026-11-22T00:00:00.000Z");
+    expect(logs.info).toHaveBeenCalledExactlyOnceWith(
+      {
+        address: APP_KEY_ADDRESS,
+        walletType: "web3auth_app_key",
+        name: "Cafetería Central",
+      },
+      "Merchant session created",
+    );
+  });
+
+  it("reads the merchant's attestation from the registry", async () => {
+    const fetchAccount = registryFake();
+    await openMerchantSession(makeApp(fetchAccount));
+    expect(fetchAccount).toHaveBeenCalledExactlyOnceWith(APP_KEY_ATTESTATION);
+  });
+
+  it("opens a session that isn't a wallet session", async () => {
+    const app = makeApp();
+    const { token } = await openMerchantSession(app);
+
+    const response = await getMe(app, `Bearer ${token}`);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
+  });
+
+  it("refuses an address without an attestation, and logs why", async () => {
+    const response = await postMerchantSession(
+      makeApp(registryFake({ exists: false, address: APP_KEY_ATTESTATION })),
+      {
+        authorization: `Bearer ${await idToken()}`,
+        body: { address: APP_KEY_ADDRESS },
+      },
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toStrictEqual({ error: "not_a_merchant" });
+    expect(logs.info).toHaveBeenCalledExactlyOnceWith(
+      { address: APP_KEY_ADDRESS, reason: "missing" },
+      "Not a merchant",
+    );
+  });
+
+  it("refuses the user's other address, which isn't the registered one", async () => {
+    const response = await postMerchantSession(makeApp(), {
+      authorization: `Bearer ${await idToken()}`,
+      body: { address: THRESHOLD_KEY_ADDRESS },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toStrictEqual({ error: "not_a_merchant" });
+  });
+
+  it("lets a merchant registered a moment ago in at once", async () => {
+    const fetchAccount = registryFake({
+      exists: false,
+      address: APP_KEY_ATTESTATION,
+    });
+    const app = makeApp(fetchAccount);
+    const request = async () =>
+      postMerchantSession(app, {
+        authorization: `Bearer ${await idToken()}`,
+        body: { address: APP_KEY_ADDRESS },
+      });
+
+    expect((await request()).status).toBe(403);
+    fetchAccount.mockResolvedValue(registeredMerchant);
+    expect((await request()).status).toBe(200);
+  });
+
+  it("answers 503 when it can't read the registry", async () => {
+    const cause = new Error("RPC down");
+    const response = await postMerchantSession(
+      makeApp(() => Promise.reject(cause)),
+      {
+        authorization: `Bearer ${await idToken()}`,
+        body: { address: APP_KEY_ADDRESS },
+      },
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toStrictEqual({ error: "rpc_unavailable" });
+    expect(logs.warn).toHaveBeenCalledWith(
+      { address: APP_KEY_ADDRESS, err: cause },
+      "Couldn't read the merchant registry",
+    );
+  });
+
+  it("never logs the email or the person's name", async () => {
+    await openMerchantSession(makeApp());
+
+    const logged = JSON.stringify(logs.info.mock.calls);
+    expect(logged).not.toContain("ual.es");
+    expect(logged).not.toContain("Student");
+  });
+
+  it.each<[string, () => Promise<string | undefined>, unknown, string]>([
+    [
+      "an identity token of another project",
+      async () => `Bearer ${await idToken({ audience: "another-project" })}`,
+      { address: APP_KEY_ADDRESS },
+      "invalid_token",
+    ],
+    [
+      "an expired identity token",
+      async () =>
+        `Bearer ${await idToken({ expiresAt: new Date(NOW.getTime() - 1000) })}`,
+      { address: APP_KEY_ADDRESS },
+      "invalid_token",
+    ],
+    [
+      "no identity token",
+      () => Promise.resolve(undefined),
+      { address: APP_KEY_ADDRESS },
+      "invalid_token",
+    ],
+    [
+      "an address that isn't in the token",
+      async () => `Bearer ${await idToken()}`,
+      { address: OTHER_ADDRESS },
+      "address_mismatch",
+    ],
+    [
+      "a token without ed25519 keys",
+      async () =>
+        `Bearer ${await idToken({
+          claims: { wallets: WALLETS.filter((w) => w.curve !== "ed25519") },
+        })}`,
+      { address: APP_KEY_ADDRESS },
+      "no_solana_key",
+    ],
+    [
+      "an address that isn't a Solana address",
+      async () => `Bearer ${await idToken()}`,
+      { address: "0x1234" },
+      "invalid_body",
+    ],
+  ])(
+    "rejects %s before reading the registry",
+    async (_, authorization, body, error) => {
+      const fetchAccount = registryFake();
+      const response = await postMerchantSession(makeApp(fetchAccount), {
+        authorization: await authorization(),
+        body,
+      });
+
+      expect(response.status).toBe(error === "invalid_body" ? 400 : 401);
+      expect(await response.json()).toStrictEqual({ error });
+      expect(fetchAccount).not.toHaveBeenCalled();
+    },
+  );
 });
