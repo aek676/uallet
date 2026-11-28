@@ -2,8 +2,9 @@ import type { Address, TransactionSigner } from "@solana/kit";
 import { createContext, type ReactNode, use, useMemo } from "react";
 
 import type { ApiClient } from "@repo/api-client/client";
+import type { IdTokenSource } from "@repo/api-client/session";
 
-import { apiClient, type IdTokenSource } from "#/lib/api-session";
+import { apiClient } from "#/lib/api-client";
 
 type ConnectedAccount = {
   address: Address;
@@ -16,8 +17,8 @@ const ConnectedAccountContext = createContext<ConnectedAccount | null>(null);
 type ConnectedAccountProviderProps = {
   address: Address;
   signer: TransactionSigner;
-  /** The Web3Auth instance, whose identity token opens the API session. */
-  web3Auth: IdTokenSource;
+  /** The user's identity token, which opens the API session. */
+  identity: IdTokenSource;
   children: ReactNode;
 };
 
@@ -25,12 +26,12 @@ type ConnectedAccountProviderProps = {
 export function ConnectedAccountProvider({
   address,
   signer,
-  web3Auth,
+  identity,
   children,
 }: ConnectedAccountProviderProps) {
   const account = useMemo(
-    () => ({ address, signer, api: apiClient({ web3Auth, address }) }),
-    [address, signer, web3Auth],
+    () => ({ address, signer, api: apiClient({ identity, address }) }),
+    [address, signer, identity],
   );
   return (
     <ConnectedAccountContext value={account}>

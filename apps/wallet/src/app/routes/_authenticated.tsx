@@ -1,5 +1,8 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useWeb3Auth } from "@web3auth/no-modal/react";
+import { useMemo } from "react";
+
+import type { IdTokenSource } from "@repo/api-client/session";
 
 import { LoadErrorScreen } from "#/components/load-error-screen";
 import { LoadingScreen } from "#/components/loading-screen";
@@ -7,7 +10,6 @@ import { LoginForm } from "#/features/auth/components/login-form";
 import { ConnectedAccountProvider } from "#/hooks/use-connected-account";
 import { useSolanaAccount } from "#/hooks/use-solana-account";
 import { useWarmApiSession } from "#/hooks/use-warm-api-session";
-import type { IdTokenSource } from "#/lib/api-session";
 
 /**
  * The login gate of every screen. It renders the login form in place of the
@@ -40,10 +42,20 @@ function AuthenticatedLayout() {
   return <ConnectedLayout web3Auth={web3Auth} />;
 }
 
-function ConnectedLayout({ web3Auth }: { web3Auth: IdTokenSource }) {
+type Web3Auth = NonNullable<ReturnType<typeof useWeb3Auth>["web3Auth"]>;
+
+function ConnectedLayout({ web3Auth }: { web3Auth: Web3Auth }) {
   const account = useSolanaAccount();
+  // Stable, since it keys the API client and the session warm-up. The
+  // embedded wallet adapter will provide it (#16).
+  const identity = useMemo<IdTokenSource>(
+    () => ({
+      getIdToken: async () => (await web3Auth.getAuthTokenInfo()).idToken,
+    }),
+    [web3Auth],
+  );
   useWarmApiSession(
-    web3Auth,
+    identity,
     account.status === "connected" ? account.address : undefined,
   );
 
@@ -59,7 +71,7 @@ function ConnectedLayout({ web3Auth }: { web3Auth: IdTokenSource }) {
     <ConnectedAccountProvider
       address={account.address}
       signer={account.signer}
-      web3Auth={web3Auth}
+      identity={identity}
     >
       <div className="flex w-full max-w-sm flex-col gap-4">
         <Outlet />

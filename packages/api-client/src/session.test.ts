@@ -1,14 +1,13 @@
 import { address, type Address } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Fetcher } from "@repo/api-client/client";
-
+import type { Fetcher } from "./client";
 import {
   ApiSessionError,
   createApiSessions,
   SESSION_REFRESH_MARGIN_MS,
   type ApiSessionParams,
-} from "#/lib/api-session";
+} from "./session";
 
 const BASE_URL = "https://api.test/api";
 const A = address("11111111111111111111111111111111");
@@ -28,7 +27,7 @@ function sessionBody(token: string, expiresAt: number) {
 function paramsFor(user: Address, idToken = `id-${user}`) {
   return {
     address: user,
-    web3Auth: { getAuthTokenInfo: () => Promise.resolve({ idToken }) },
+    identity: { getIdToken: () => Promise.resolve(idToken) },
   } satisfies ApiSessionParams;
 }
 
@@ -56,7 +55,11 @@ function setup(handler: (request: Request) => Response | Promise<Response>) {
     return Promise.resolve(handler(request));
   });
   vi.stubGlobal("fetch", fetch);
-  return { ...createApiSessions(BASE_URL), fetch, requests };
+  return {
+    ...createApiSessions({ baseUrl: BASE_URL, kind: "wallet" }),
+    fetch,
+    requests,
+  };
 }
 
 describe("getApiSession", () => {
@@ -184,7 +187,7 @@ describe("getApiSession", () => {
     const error = await t
       .getApiSession({
         address: A,
-        web3Auth: { getAuthTokenInfo: () => Promise.reject(cause) },
+        identity: { getIdToken: () => Promise.reject(cause) },
       })
       .catch((e: unknown) => e);
 

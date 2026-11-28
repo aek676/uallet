@@ -1,14 +1,29 @@
+/**
+ * Sessions with the API: an app trades the user's identity token for a
+ * session of ours, keeps it in memory per address and sends it as bearer.
+ */
 import type { Address } from "@solana/kit";
 
-import { createApiClient, type ApiClient } from "@repo/api-client/client";
+import { createApiClient, type ApiClient } from "./client";
 
-import { ENV } from "#/config/env";
-
+/**
+ * Where the user's identity token comes from: the embedded wallet's login
+ * today (Web3Auth), whatever proves the user's address later.
+ */
 export type IdTokenSource = {
-  getAuthTokenInfo(): Promise<{ idToken: string }>;
+  getIdToken(): Promise<string>;
 };
 
-export type ApiSessionParams = { web3Auth: IdTokenSource; address: Address };
+export type ApiSessionParams = { identity: IdTokenSource; address: Address };
+
+/** The kind of session the API opens, and so the endpoint that opens it. */
+export type SessionKind = "wallet";
+
+export type ApiSessionsOptions = {
+  /** The API's base URL: absolute, or a path resolved against the page. */
+  baseUrl: string;
+  kind: SessionKind;
+};
 
 export type ApiSession = {
   token: string;
@@ -46,16 +61,23 @@ export class ApiSessionError extends Error {
 
 type CacheEntry = { promise: Promise<ApiSession>; expiresAt?: number };
 
-export function createApiSessions(baseUrl: string) {
+/**
+ * Opens and caches sessions of `kind`, and builds clients that send them.
+ * A client opens a new session and retries once on a 401, and only then.
+ */
+export function createApiSessions({
+  baseUrl,
+  kind: _kind,
+}: ApiSessionsOptions) {
   const cache = new Map<Address, CacheEntry>();
 
   let anonymous: ApiClient | undefined;
 
   async function requestSession({
-    web3Auth,
+    identity,
     address,
   }: ApiSessionParams): Promise<ApiSession> {
-    const { idToken } = await web3Auth.getAuthTokenInfo();
+    const idToken = await identity.getIdToken();
     anonymous ??= createApiClient({ baseUrl });
     const { data, error, response, status } = await anonymous.auth.session.post(
       { address },
@@ -153,9 +175,3 @@ export function createApiSessions(baseUrl: string) {
 
   return { getApiSession, apiClient };
 }
-
-const apiSessions = createApiSessions(ENV.apiUrl);
-
-export const getApiSession = apiSessions.getApiSession;
-
-export const apiClient = apiSessions.apiClient;
