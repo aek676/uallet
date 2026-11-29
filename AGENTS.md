@@ -116,6 +116,11 @@ the rest.
   `auth` macro, `POST /auth/session`) and `merchant` (the `merchantAuth`
   macro, `POST /auth/merchant-session`, which checks the registry). Both apps
   log in with the same Web3Auth project. A route takes exactly one kind.
+- A route that costs an RPC call or a signature per request names its
+  limits with the `rateLimit` macro (`#/plugins/rate-limit`, injected from
+  `src/app.ts`; numbers and key in `#/config/rate-limits`), next to the macro
+  that verifies `address` (`auth` or `identity`): never key by unverified
+  input. Declare 429 `rate_limited` in its `response`.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
 - The apps log in through `@repo/embedded-wallet` (`useEmbeddedWallet()`:
   session, `login`, `logout`), never a provider's SDK: `@web3auth/*` is

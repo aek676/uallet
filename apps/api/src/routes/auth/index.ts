@@ -5,6 +5,7 @@ import { bearerToken } from "#/lib/bearer";
 import type { FindMerchant } from "#/lib/merchant-lookup";
 import type { SessionTokens } from "#/lib/session-token";
 import { errorResponses } from "#/plugins/error-responses";
+import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { AuthModel } from "#/routes/auth/model";
 import type { VerifyIdToken } from "#/routes/auth/service";
@@ -14,6 +15,7 @@ export type AuthRoutesDeps = {
   sessions: SessionTokens<"wallet">;
   merchantSessions: SessionTokens<"merchant">;
   findMerchant: FindMerchant;
+  rateLimit: RateLimitPlugin;
 };
 
 export function authRoutes({
@@ -21,10 +23,12 @@ export function authRoutes({
   sessions,
   merchantSessions,
   findMerchant,
+  rateLimit,
 }: AuthRoutesDeps) {
   return new Elysia({ prefix: "/auth" })
     .use(requestLogging)
     .use(errorResponses)
+    .use(rateLimit)
     .macro("identity", {
       body: AuthModel.sessionBody,
       async resolve({ body, headers, status }) {
@@ -40,17 +44,14 @@ export function authRoutes({
           return status(401, { error: result.error });
         }
         const { address, walletType } = result;
-        return { identity: { address, walletType } };
+        return { address, walletType };
       },
     })
     .post(
       "/session",
-      async ({ identity, log }) => {
-        const session = await sessions.sign(identity.address);
-        log.info(
-          { address: identity.address, walletType: identity.walletType },
-          "Session created",
-        );
+      async ({ address, walletType, log }) => {
+        const session = await sessions.sign(address);
+        log.info({ address, walletType }, "Session created");
         return {
           token: session.token,
           expiresAt: session.expiresAt.toISOString(),
@@ -58,16 +59,18 @@ export function authRoutes({
       },
       {
         identity: true,
+        rateLimit: ["session"],
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
           401: AuthModel.sessionUnauthorized,
+          429: AuthModel.sessionRateLimited,
         },
       },
     )
     .post(
       "/merchant-session",
-      async ({ identity: { address, walletType }, log, status }) => {
+      async ({ address, walletType, log, status }) => {
         const lookup = await findMerchant(address, { fresh: true });
         if (!lookup.ok) {
           switch (lookup.error) {
@@ -95,11 +98,13 @@ export function authRoutes({
       },
       {
         identity: true,
+        rateLimit: ["merchantSession", "registryReads"],
         response: {
           200: AuthModel.sessionResponse,
           400: AuthModel.sessionInvalid,
           401: AuthModel.sessionUnauthorized,
           403: AuthModel.merchantSessionForbidden,
+          429: AuthModel.sessionRateLimited,
           503: AuthModel.merchantSessionUnavailable,
         },
       },

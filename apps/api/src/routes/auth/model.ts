@@ -11,6 +11,7 @@ export const AuthModel = {
     "address_mismatch",
     "no_solana_key",
   ]),
+  sessionRateLimited: errorResponse(["rate_limited"]),
   merchantSessionForbidden: errorResponse(["not_a_merchant"]),
   merchantSessionUnavailable: errorResponse(["rpc_unavailable"]),
 };

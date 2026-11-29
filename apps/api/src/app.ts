@@ -11,6 +11,10 @@ import {
   createLatestBlockhashSource,
 } from "#/lib/solana-rpc";
 import { merchantAuth } from "#/plugins/merchant-auth";
+import {
+  createRateLimiters,
+  rateLimit as createRateLimit,
+} from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
@@ -27,6 +31,7 @@ const merchantSessions = createSessionTokens({
   key: ENV.sessionKey,
   kind: "merchant",
 });
+const rateLimit = createRateLimit(createRateLimiters());
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -44,6 +49,7 @@ export const app = new Elysia()
       sessions,
       merchantSessions,
       findMerchant,
+      rateLimit,
     }),
   )
   .use(walletRoutes({ sessionAuth }))
@@ -54,6 +60,7 @@ export const app = new Elysia()
         token: PAYMENT_TOKEN,
       }),
       sessionAuth,
+      rateLimit,
     }),
   )
   .use(

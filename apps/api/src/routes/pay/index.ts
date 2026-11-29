@@ -2,6 +2,7 @@ import { isAddress } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { errorResponses } from "#/plugins/error-responses";
+import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
 import { PayModel } from "#/routes/pay/model";
@@ -10,13 +11,19 @@ import type { BuildPayment } from "#/routes/pay/service";
 export type PayRoutesDeps = {
   buildPayment: BuildPayment;
   sessionAuth: SessionAuth;
+  rateLimit: RateLimitPlugin;
 };
 
-export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
+export function payRoutes({
+  buildPayment,
+  sessionAuth,
+  rateLimit,
+}: PayRoutesDeps) {
   return new Elysia()
     .use(requestLogging)
     .use(errorResponses)
     .use(sessionAuth)
+    .use(rateLimit)
     .post(
       "/pay",
       async ({ address, body, log, request, status }) => {
@@ -60,6 +67,7 @@ export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
       },
       {
         auth: true,
+        rateLimit: ["pay"],
         query: PayModel.payQuery,
         body: PayModel.payBody,
         response: {
@@ -67,6 +75,7 @@ export function payRoutes({ buildPayment, sessionAuth }: PayRoutesDeps) {
           400: PayModel.payInvalid,
           401: PayModel.payUnauthorized,
           403: PayModel.payForbidden,
+          429: PayModel.payRateLimited,
           503: PayModel.payUnavailable,
         },
       },

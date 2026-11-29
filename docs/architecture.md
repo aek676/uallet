@@ -174,6 +174,8 @@ sequenceDiagram
   get a new session. The wallet keeps it in memory. The API signs sessions
   with `API_SESSION_KEY` (Infisical), so they survive restarts and every
   instance accepts them; changing the key ends them all.
+- `POST /auth/session` is rate-limited per verified address (20 at once, one
+  more every 3 s), loose enough for reloads and a retry on a 401.
 
 The apps call the API through `@repo/api-client`: an Eden Treaty client typed
 from the API's `App` type (a type-only import, so no server code reaches a
@@ -211,6 +213,9 @@ sequenceDiagram
   a 60-second cache: a removed merchant loses access within a minute, with a
   403 rather than a 401 so the app doesn't open a new session.
 - The RPC down means 503: no session from stale data.
+- Every call reads the registry, so the route is rate-limited before that read:
+  per verified address (10 at once, one more every 10 s) and for all addresses
+  together (20 at once, one per second). Over either, 429 `rate_limited`.
 - The identity check is one injected function, the only piece the smart
   wallet replaces. Merchants will need registering again then: the registry
   attests addresses, and theirs change.
@@ -280,6 +285,14 @@ Details: [`tools/registry`](../tools/registry/README.md).
   must be HTTPS, except to `localhost` in dev.
 - **Paying needs the API.** If it's down or its RPC fails, the payment fails
   before anything is signed, and paying again is safe.
+- **Rate limits are per verified address and per process.** The routes that
+  cost an RPC request or a signature (`/auth/session`,
+  `/auth/merchant-session`, `/pay`) answer 429 past their limit, keyed by the
+  address the token or session proves, never by IP or unverified input: a
+  student can't lock out someone else, but many accounts can still add up,
+  hence the global limit on registry reads. They live in memory and reset on
+  restart; several instances would need a shared store. Volumetric protection
+  belongs to a reverse proxy.
 
 Details and numbers: the _Known issues_ sections of the
 [wallet](../apps/wallet/README.md#known-issues) and
@@ -306,7 +319,8 @@ Details and numbers: the _Known issues_ sections of the
   - The API must sign as fee payer. It already builds the transaction (`POST
     /pay`) and only for the session's account; what's left is setting the
     university's key as fee payer in `buildPaymentTransaction`, signing in the
-    route, and rate-limiting, or anyone could drain the university's SOL. The
+    route, and a global limit on what it sponsors (`POST /pay` is already
+    rate-limited per account), or anyone could drain the university's SOL. The
     wallet already checks the transaction byte for byte; it would then keep
     the API's blockhash and signature instead of setting its own blockhash,
     as Solana Pay asks of a signed transaction.
@@ -363,4 +377,5 @@ Details and numbers: the _Known issues_ sections of the
 | Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
 | API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
 | The wallet's API sessions       | `apps/wallet/src/lib/api-client.ts`                                                   |
+| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`    |
 | Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |

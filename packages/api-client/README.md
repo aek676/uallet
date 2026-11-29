@@ -21,14 +21,14 @@ export const { getApiSession, apiClient } = createApiSessions({
 
 The app trades the user's identity token for a session of ours (see the API's [sessions](../../apps/api/README.md#sessions)):
 
-| `kind`     | Opens it at                   | The API also answers                                  |
-| ---------- | ----------------------------- | ----------------------------------------------------- |
-| `wallet`   | `POST /auth/session`          | 400, 401                                              |
-| `merchant` | `POST /auth/merchant-session` | 400, 401, 403 `not_a_merchant`, 503 `rpc_unavailable` |
+| `kind`     | Opens it at                   | The API also answers                                                      |
+| ---------- | ----------------------------- | ------------------------------------------------------------------------- |
+| `wallet`   | `POST /auth/session`          | 400, 401, 429 `rate_limited`                                              |
+| `merchant` | `POST /auth/merchant-session` | 400, 401, 403 `not_a_merchant`, 429 `rate_limited`, 503 `rpc_unavailable` |
 
 - **Identity.** `getApiSession({ identity, address })`, where `identity` is an `IdTokenSource`: `{ getIdToken(): Promise<string> }`. It names no wallet provider: the session of [`@repo/embedded-wallet`](../embedded-wallet/README.md) has one (`identity`), with the same shape, and this package doesn't depend on that one.
 - **Cache.** In memory only (never `localStorage`), one session per address and per `createApiSessions`, renewed a minute before it expires. Concurrent calls share one request; a failure isn't cached.
-- **Refused.** `getApiSession` rejects with `ApiSessionError`: `status`, and `code` when the status is one the endpoint declares (so a proxy's 502 or a 403 from the wallet's endpoint carries none). An unregistered merchant is `{ status: 403, code: "not_a_merchant" }`. Without a response (the API unreachable, the identity token unavailable), `status` and `code` are undefined and the cause is in `cause`.
+- **Refused.** `getApiSession` rejects with `ApiSessionError`: `status`, and `code` when the status is one the endpoint declares (so a proxy's 502 or a 403 from the wallet's endpoint carries none). An unregistered merchant is `{ status: 403, code: "not_a_merchant" }`. Too many sessions opened for one address (or, for merchants, too many registry reads overall) is `{ status: 429, code: "rate_limited", retryAfterMs }`, from the API's `Retry-After` (see its [rate limits](../../apps/api/README.md#rate-limits)); nothing retries it on its own. Without a response (the API unreachable, the identity token unavailable), `status` and `code` are undefined and the cause is in `cause`.
 
 ## Requests
 
@@ -46,7 +46,7 @@ if (error) {
 data.name; // typed
 ```
 
-A 503 can mean two things: the route's own 503 (`rpc_unavailable`, with a `response`), or Treaty's for a request that never got one (`response` undefined, the cause in `error.value`). For a merchant, a session refused because it's no longer registered is `error.value instanceof ApiSessionError` with `code: "not_a_merchant"`; a 403 from the route itself is `response.status` 403. Either way, don't open sessions in a loop: each attempt reads the registry on-chain.
+A 503 can mean two things: the route's own 503 (`rpc_unavailable`, with a `response`), or Treaty's for a request that never got one (`response` undefined, the cause in `error.value`). For a merchant, a session refused because it's no longer registered is `error.value instanceof ApiSessionError` with `code: "not_a_merchant"`; a 403 from the route itself is `response.status` 403. Either way, don't open sessions in a loop: each attempt reads the registry on-chain, and the API answers 429 past its limit; wait `retryAfterMs` before trying again.
 
 ## The API's types
 

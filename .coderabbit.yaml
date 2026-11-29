@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  path_filters:
+    - "!**/route-tree.gen.ts"
+    - "!aube-lock.yaml"
+    - "!skills-lock.json"
+  auto_review:
+    drafts: false
+chat:
+  auto_reply: true
