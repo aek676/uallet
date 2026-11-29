@@ -39,9 +39,9 @@ catalogs:
   wallet:
     "@web3auth/no-modal": 11.4.3
     "@wallet-standard/features": 1.1.1
-    barcode-detector: 3.2.3
+    barcode-detector: 3.2.5
     # Exactly the version barcode-detector pins: we serve its .wasm from the app.
-    zxing-wasm: 3.1.6
+    zxing-wasm: 3.1.8
   i18n:
     "@inlang/paraglide-js": 3.2.2
     "@inlang/plugin-message-format": 4.6.0
