@@ -22,7 +22,7 @@
     "api": "workspace:*",
     "elysia": "catalog:api",
     "oxlint": "catalog:lint",
-    "oxlint-tsgolint": "catalog:lint",
+    "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
     "vitest": "catalog:test"

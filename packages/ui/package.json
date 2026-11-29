@@ -36,10 +36,10 @@
     "@types/react": "catalog:react",
     "@types/react-dom": "catalog:react",
     "oxlint": "catalog:lint",
-    "oxlint-tsgolint": "catalog:lint",
     "react": "catalog:react",
     "react-dom": "catalog:react",
     "tailwindcss": "catalog:styles",
+    "tsrs": "catalog:lint",
     "typescript": "catalog:build"
   },
   "peerDependencies": {

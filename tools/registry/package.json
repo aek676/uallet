@@ -31,7 +31,7 @@
     "@types/bun": "catalog:api",
     "@varlock/infisical-plugin": "catalog:env",
     "oxlint": "catalog:lint",
-    "oxlint-tsgolint": "catalog:lint",
+    "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
     "vitest": "catalog:test"
