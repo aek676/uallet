@@ -1,5 +1,26 @@
 import { type Address, address } from "@solana/kit";
 
+export interface SolanaNetwork {
+  /** The chain as Wallet Standard names it, e.g. for a wallet's signer. */
+  chain: `solana:${string}`;
+  /** Shown to users, e.g. "Your address on Solana Devnet". */
+  name: string;
+  /** The Solana Explorer's `?cluster=`. */
+  cluster: string;
+}
+
+/**
+ * The network both apps and the API run on. The RPC URLs come from each
+ * app's env; this is what doesn't change between deployments of a network.
+ * `as const`, so a wallet adapter can check at type level that it supports
+ * the chain.
+ */
+export const SOLANA_NETWORK = {
+  chain: "solana:devnet",
+  name: "Solana Devnet",
+  cluster: "devnet",
+} as const satisfies SolanaNetwork;
+
 /** Classic SPL Token program. */
 export const TOKEN_PROGRAM_ADDRESS = address(
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
