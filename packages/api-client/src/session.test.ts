@@ -13,10 +13,14 @@ const BASE_URL = "https://api.test/api";
 const A = address("11111111111111111111111111111111");
 const B = address("SysvarRent111111111111111111111111111111111");
 
-function json(body: unknown, status = 200) {
+function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
   });
 }
 
@@ -176,12 +180,55 @@ describe("getApiSession", () => {
   });
 
   it("ignores an error code the route doesn't declare", async () => {
-    const t = setup(() => json({ error: "rate_limited" }, 429));
+    const t = setup(() => json({ error: "not_found" }, 404));
     await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
       name: "ApiSessionError",
-      status: 429,
+      status: 404,
       code: undefined,
     });
+  });
+
+  it.each<SessionKind>(["wallet", "merchant"])(
+    "reports a %s session that is rate-limited, with how long to wait",
+    async (kind) => {
+      const t = setup(
+        () => json({ error: "rate_limited" }, 429, { "retry-after": "10" }),
+        kind,
+      );
+      await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
+        name: "ApiSessionError",
+        status: 429,
+        code: "rate_limited",
+        retryAfterMs: 10_000,
+      });
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("doesn't cache a rate-limited session, nor retry it on its own", async () => {
+    let limited = true;
+    const t = setup(() =>
+      limited
+        ? json({ error: "rate_limited" }, 429, { "retry-after": "3" })
+        : json(sessionBody("tok", 2_000_000)),
+    );
+    await expect(t.getApiSession(paramsFor(A))).rejects.toMatchObject({
+      code: "rate_limited",
+    });
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+
+    limited = false;
+    expect((await t.getApiSession(paramsFor(A))).token).toBe("tok");
+  });
+
+  it.each([
+    ["no Retry-After", {}],
+    ["a Retry-After that isn't whole seconds", { "retry-after": "soon" }],
+  ])("leaves retryAfterMs undefined with %s", async (_, headers) => {
+    const t = setup(() => json({ error: "rate_limited" }, 429, headers));
+    const error = await t.getApiSession(paramsFor(A)).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "rate_limited" });
+    expect(error).toHaveProperty("retryAfterMs", undefined);
   });
 
   it("wraps a failure to get the identity token", async () => {

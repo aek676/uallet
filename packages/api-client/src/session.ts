@@ -18,8 +18,8 @@ export type ApiSessionParams = { identity: IdTokenSource; address: Address };
  * type-checking; the statuses don't: keep them in sync with the API.
  */
 const SESSION_ENDPOINTS = {
-  wallet: { route: "session", errors: [400, 401] },
-  merchant: { route: "merchant-session", errors: [400, 401, 403, 503] },
+  wallet: { route: "session", errors: [400, 401, 429] },
+  merchant: { route: "merchant-session", errors: [400, 401, 403, 429, 503] },
 } satisfies Record<
   SessionKind,
   { route: keyof ApiClient["auth"]; errors: readonly number[] }
@@ -51,20 +51,35 @@ export type ApiSessionErrorCode = Extract<
 export class ApiSessionError extends Error {
   readonly status: number | undefined;
   readonly code: ApiSessionErrorCode | undefined;
+  readonly retryAfterMs: number | undefined;
 
   constructor(
     message: string,
     {
       status,
       code,
+      retryAfterMs,
       cause,
-    }: { status?: number; code?: ApiSessionErrorCode; cause?: unknown } = {},
+    }: {
+      status?: number;
+      code?: ApiSessionErrorCode;
+      retryAfterMs?: number;
+      cause?: unknown;
+    } = {},
   ) {
     super(message, { cause });
     this.name = "ApiSessionError";
     this.status = status;
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+function retryAfterMsOf(response: Response): number | undefined {
+  const header = response.headers.get("retry-after");
+  return header !== null && /^\d+$/.test(header)
+    ? Number(header) * 1000
+    : undefined;
 }
 
 type CacheEntry = { promise: Promise<ApiSession>; expiresAt?: number };
@@ -106,9 +121,14 @@ export function createApiSessions({ baseUrl, kind }: ApiSessionsOptions) {
         errors.includes(error.status) && "error" in error.value
           ? error.value.error
           : undefined;
+      const retryAfterMs = retryAfterMsOf(response);
       throw new ApiSessionError(
         `The API refused the session (${status}${code ? `, ${code}` : ""})`,
-        { status, code },
+        {
+          status,
+          code,
+          ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+        },
       );
     }
 

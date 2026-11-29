@@ -20,6 +20,7 @@ export const PayModel = {
   ]),
   payUnauthorized: errorResponse(["invalid_session"]),
   payForbidden: errorResponse(["account_mismatch"]),
+  payRateLimited: errorResponse(["rate_limited"]),
   payUnavailable: errorResponse(["rpc_unavailable"]),
 };
 
