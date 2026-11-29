@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function Home() {
-  const { address } = useConnectedAccount();
+  const { address, user } = useConnectedAccount();
   const navigate = Route.useNavigate();
 
   return (
@@ -28,7 +28,7 @@ function Home() {
           })
         }
       />
-      <AccountCard address={address} />
+      <AccountCard address={address} user={user} />
       <MetricsCard />
     </>
   );

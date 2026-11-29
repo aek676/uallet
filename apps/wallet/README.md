@@ -1,6 +1,6 @@
 # `wallet`
 
-The student wallet app: log in with email or Google through [MetaMask Embedded Wallets](https://docs.metamask.io/embedded-wallets/) (formerly Web3Auth), which creates a Solana wallet on first login. Runs on Solana devnet.
+The student wallet app: log in with email or Google through [MetaMask Embedded Wallets](https://docs.metamask.io/embedded-wallets/) (formerly Web3Auth), which creates a Solana wallet on first login. The app reaches it only through [`@repo/embedded-wallet`](../../packages/embedded-wallet/README.md) (see [Embedded wallet](#embedded-wallet)). Runs on Solana devnet.
 
 ## Setup
 
@@ -12,7 +12,7 @@ In the [dashboard](https://developer.metamask.io/), create a project and configu
 - **Allowed origins:** `http://localhost:5173` (the dev server port is pinned in `vite.config.ts`).
 - **Login methods:** email passwordless and Google.
 
-Solana devnet doesn't need to be enabled in the dashboard: the chain is declared in `src/lib/web3auth.ts`, so the RPC comes from our env.
+Solana devnet doesn't need to be enabled in the dashboard: the chain is declared in the Web3Auth adapter of `@repo/embedded-wallet` (`src/web3auth/config.ts`), with the RPC from our env.
 
 ### 2. Environment variables
 
@@ -39,6 +39,15 @@ aube run dev --filter wallet
 
 To talk to the API, run it too (`aube run dev --filter api`), or start everything with `aube run dev`.
 
+## Embedded wallet
+
+The login, the account and its signer come from [`@repo/embedded-wallet`](../../packages/embedded-wallet/README.md); the app never imports `@web3auth/*` (lint forbids it).
+
+- [`src/lib/embedded-wallet.ts`](src/lib/embedded-wallet.ts) is the one place that chooses the provider (Web3Auth) and passes it its config: `VITE_WEB3AUTH_CLIENT_ID`, the RPC URLs, the chain (`SOLANA_NETWORK` from `@repo/payments/config`) and the app's language. The adapter is imported statically: loading it with `import()` made the screens wait longer for the SDK (see the [package README](../../packages/embedded-wallet/README.md#choosing-a-provider)).
+- `AppProvider` (`src/app/provider.tsx`) mounts its provider above the router.
+- The login gate ([`src/app/routes/_authenticated.tsx`](src/app/routes/_authenticated.tsx)) reads `useEmbeddedWallet().session`: the loading screen, the load error screen (the SDK or the account failed to load), the login form, or the screen with the account. Behind it, `useConnectedAccount()` gives the address, the signer, the user and the API client.
+- The login form (`features/auth`) calls `login()` straight from the click or submit; the account card logs out with `logout()`. The university email check and the texts are the app's.
+
 ## API
 
 The wallet calls our [API](../api/README.md) at `VITE_API_URL`, derived from `API_PUBLIC_URL` (root schema):
@@ -46,9 +55,9 @@ The wallet calls our [API](../api/README.md) at `VITE_API_URL`, derived from `AP
 - **In dev, `VITE_API_URL` is `/api`, which Vite proxies** to `API_PUBLIC_URL` (`http://localhost:5177`), without the `/api` prefix (`server.proxy` in [`vite.config.ts`](vite.config.ts); `preview` reuses it). No CORS needed, and it also works through the phone tunnel.
 - **Outside `localhost`, `VITE_API_URL` is `API_PUBLIC_URL`.** Serve the API under the wallet's origin (a reverse proxy, e.g. `https://<wallet>/api`), or add CORS to the API for the wallet's origin.
 
-**Session.** The client and the session live in [`@repo/api-client`](../../packages/api-client/README.md), shared with the merchant app. [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the wallet's (`kind: "wallet"`, `VITE_API_URL`): `getApiSession({ identity, address })` trades the identity token for the API's own session, which lasts an hour. `identity` is an `IdTokenSource` (`getIdToken()`), which the login gate adapts from Web3Auth (`web3Auth.getAuthTokenInfo()`). The session stays in memory only, one per address, and is renewed a minute before it expires. `getApiSession` rejects with `ApiSessionError` (`status`, and `code`, typed from the API's error codes).
+**Session.** The client and the session live in [`@repo/api-client`](../../packages/api-client/README.md), shared with the merchant app. [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the wallet's (`kind: "wallet"`, `VITE_API_URL`): `getApiSession({ identity, address })` trades the identity token for the API's own session, which lasts an hour. `identity` is an `IdTokenSource` (`getIdToken()`), which comes with the embedded wallet's session (Web3Auth's `getAuthTokenInfo()`). The session stays in memory only, one per address, and is renewed a minute before it expires. `getApiSession` rejects with `ApiSessionError` (`status`, and `code`, typed from the API's error codes).
 
-**Requests.** Behind the login, call the API through `api` from `useConnectedAccount()` (`#/hooks/use-connected-account`), never with a bare `fetch`. The login gate (`src/app/routes/_authenticated.tsx`) builds it once per account with `apiClient({ identity, address })` from `#/lib/api-client`, so features don't touch Web3Auth. It is an [Eden Treaty](https://elysiajs.com/eden/treaty/overview) client typed from the API's `App` type, which sends the session as bearer and, on a 401 (the API's session key changed, or the clocks disagree), opens a new one and retries once. Paths, bodies, responses and status codes are checked against the API's routes. Treaty returns HTTP errors as values, `{ data, error }`:
+**Requests.** Behind the login, call the API through `api` from `useConnectedAccount()` (`#/hooks/use-connected-account`), never with a bare `fetch`. The login gate (`src/app/routes/_authenticated.tsx`) builds it once per account with `apiClient({ identity, address })` from `#/lib/api-client`, so features don't touch the embedded wallet. It is an [Eden Treaty](https://elysiajs.com/eden/treaty/overview) client typed from the API's `App` type, which sends the session as bearer and, on a 401 (the API's session key changed, or the clocks disagree), opens a new one and retries once. Paths, bodies, responses and status codes are checked against the API's routes. Treaty returns HTTP errors as values, `{ data, error }`:
 
 ```ts
 const { api } = useConnectedAccount();
@@ -103,7 +112,7 @@ English by default, Spanish as an option. The language is the one picked in the 
 - Texts built outside a render (Zod errors, lookup tables) are functions, so they come out in the language at the time they're used.
 - Tests run outside a browser, so they get English.
 - Paraglide also saves the detected language on the first visit (`localStorage`, `uallet:locale`): a device keeps the language it first opened with until someone picks another.
-- Web3Auth's own screens (the email code) get the app's language through `uiConfig.defaultLanguage`.
+- Web3Auth's own screens (the email code) get the app's language: `src/lib/embedded-wallet.ts` passes it to the adapter (`language`).
 
 ## Paying
 
@@ -114,7 +123,7 @@ English by default, Spanish as an option. The language is the one picked in the 
    1. Asks the API for the transaction (`POST /pay` with the charge as query and `{ account }`, through `apiClient`) and, at the same time, our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)). The query it sends is the charge it read, so a parameter it doesn't know is dropped.
    2. **Checks it**: it builds the same payment itself (`buildPaymentTransaction` from `@repo/payments`, with the API's blockhash) and compares the bytes. Web3Auth signs without asking, so this is what stops a wrong or compromised API from getting anything else signed. A wallet that changes the transaction while signing is rejected too.
    3. Builds it again with its own blockhash: the API's transaction comes unsigned, and Solana Pay then has the wallet set the latest blockhash itself. Once the API signs as fee payer, the wallet will have to keep the API's instead.
-   4. Signs it with the Web3Auth wallet and sends it through our RPC (`sendAndConfirmTransaction`, with the preflight simulation), waiting for `confirmed`. The success screen says how long it took.
+   4. Signs it with the embedded wallet and sends it through our RPC (`sendAndConfirmTransaction`, with the preflight simulation), waiting for `confirmed`. The success screen says how long it took.
 
 The check needs the API and the wallet to build the transaction the same way: deploy them with the same `@repo/payments`. If they differ, every payment fails ("not paid") until both match.
 
@@ -158,7 +167,7 @@ Each payment records how long it took from the tap, by stage, and the last 50 st
 | Stage   | What it covers                                                                |
 | ------- | ----------------------------------------------------------------------------- |
 | Prepare | Asking the API for the transaction and the RPC for the blockhash, checking it |
-| Sign    | The Web3Auth wallet signing                                                   |
+| Sign    | The embedded wallet (Web3Auth) signing                                        |
 | Confirm | Sending it and waiting for `confirmed`                                        |
 
 Measured on devnet's public RPC (39 payments of 0.01 EURC, in two runs, from a desktop browser), **before the API built the transactions**: then Prepare was building the transaction in the wallet, fetching the blockhash and simulating it, and the simulation now happens as the preflight of sending, in Confirm. They need measuring again with the API:
@@ -174,8 +183,5 @@ Measured on devnet's public RPC (39 payments of 0.01 EURC, in two runs, from a d
 
 - **Web3Auth signs without asking.** The confirmation screen is the student's only check, so it shows the full address and warns that the merchant name isn't verified: whoever creates the link writes it. Verified merchants come with the merchant registry (phase 2).
 - **The "already paid" check is best effort.** It answers about 1.3 s after the confirmation shows up and doesn't wait for it, so a fast tap can still pay twice, and so can two devices paying at the same time. A failed check doesn't block paying. Payments sent from this device don't depend on it (`sentPayments`), except one whose page was reloaded or closed mid-payment despite the browser's prompt: it isn't recorded until it ends. Anyone can mention a reference in a transaction, so someone else can make a charge look paid: the message tells the student to ask for a new one.
-- Web3Auth's wallet only signs `legacy` and v0 transactions, so payments can't use v1 yet.
-
 - Only the email form checks for a university address (`@ual.es`, `@inlumine.ual.es`), and only client-side. Google accepts any account. The real restriction belongs in the dashboard (a Google connection limited to the university domain).
-- Logging out reloads the page: in `@web3auth/no-modal` 11.4.3, logging in again in the same page after a logout never emits `CONNECTED`. It reloads only if the logout worked, else it shows an error: the session would survive the reload.
-- While an API session is being opened, `getAuthTokenInfo()` holds Web3Auth in `authorizing` for a network request, and `logout()` throws "No wallet is connected" meanwhile. Logging out waits for it to finish, up to 10 s: a request that fails halfway leaves the status there for good, and logging out then fails until the page is reloaded.
+- Web3Auth's own issues are in the [`@repo/embedded-wallet` README](../../packages/embedded-wallet/README.md#known-issues): it only signs `legacy` and v0 transactions (so payments can't use v1 yet), logging out reloads the page, and waits up to 10 s for an API session being opened.

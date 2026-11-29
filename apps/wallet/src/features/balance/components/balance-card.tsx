@@ -1,7 +1,7 @@
 import type { Address } from "@solana/kit";
 import { RefreshCwIcon } from "lucide-react";
 
-import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -15,7 +15,6 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { usePaymentTokenBalance } from "#/features/balance/hooks/use-payment-token-balance";
 import { useSolBalance } from "#/features/balance/hooks/use-sol-balance";
 import { formatEuros, formatSol } from "#/lib/format";
-import { solanaDevnet } from "#/lib/web3auth";
 import { m } from "#/paraglide/messages.js";
 
 /**
@@ -110,7 +109,7 @@ export function BalanceCard({ owner }: { owner: Address }) {
         <CardDescription>
           {m.wallet_token_on_network({
             token: PAYMENT_TOKEN.symbol,
-            network: solanaDevnet.displayName,
+            network: SOLANA_NETWORK.name,
           })}
         </CardDescription>
       </CardHeader>

@@ -3,6 +3,7 @@ import { createContext, type ReactNode, use, useMemo } from "react";
 
 import type { ApiClient } from "@repo/api-client/client";
 import type { IdTokenSource } from "@repo/api-client/session";
+import type { WalletUser } from "@repo/embedded-wallet/types";
 
 import { apiClient } from "#/lib/api-client";
 
@@ -10,6 +11,7 @@ type ConnectedAccount = {
   address: Address;
   signer: TransactionSigner;
   api: ApiClient;
+  user: WalletUser;
 };
 
 const ConnectedAccountContext = createContext<ConnectedAccount | null>(null);
@@ -19,6 +21,7 @@ type ConnectedAccountProviderProps = {
   signer: TransactionSigner;
   /** The user's identity token, which opens the API session. */
   identity: IdTokenSource;
+  user: WalletUser;
   children: ReactNode;
 };
 
@@ -27,11 +30,16 @@ export function ConnectedAccountProvider({
   address,
   signer,
   identity,
+  user,
   children,
 }: ConnectedAccountProviderProps) {
+  const api = useMemo(
+    () => apiClient({ identity, address }),
+    [identity, address],
+  );
   const account = useMemo(
-    () => ({ address, signer, api: apiClient({ identity, address }) }),
-    [address, signer, identity],
+    () => ({ address, signer, api, user }),
+    [address, signer, api, user],
   );
   return (
     <ConnectedAccountContext value={account}>
