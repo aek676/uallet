@@ -56,8 +56,8 @@
     "@varlock/vite-integration": "catalog:env",
     "@vitejs/plugin-react": "catalog:build",
     "oxlint": "catalog:lint",
-    "oxlint-tsgolint": "catalog:lint",
     "tailwindcss": "catalog:styles",
+    "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
     "vitest": "catalog:test"
