@@ -26,7 +26,7 @@ The app trades the user's identity token for a session of ours (see the API's [s
 | `wallet`   | `POST /auth/session`          | 400, 401                                              |
 | `merchant` | `POST /auth/merchant-session` | 400, 401, 403 `not_a_merchant`, 503 `rpc_unavailable` |
 
-- **Identity.** `getApiSession({ identity, address })`, where `identity` is an `IdTokenSource`: `{ getIdToken(): Promise<string> }`. It names no wallet provider: the app adapts its own (Web3Auth's `getAuthTokenInfo()` today).
+- **Identity.** `getApiSession({ identity, address })`, where `identity` is an `IdTokenSource`: `{ getIdToken(): Promise<string> }`. It names no wallet provider: the session of [`@repo/embedded-wallet`](../embedded-wallet/README.md) has one (`identity`), with the same shape, and this package doesn't depend on that one.
 - **Cache.** In memory only (never `localStorage`), one session per address and per `createApiSessions`, renewed a minute before it expires. Concurrent calls share one request; a failure isn't cached.
 - **Refused.** `getApiSession` rejects with `ApiSessionError`: `status`, and `code` when the status is one the endpoint declares (so a proxy's 502 or a 403 from the wallet's endpoint carries none). An unregistered merchant is `{ status: 403, code: "not_a_merchant" }`. Without a response (the API unreachable, the identity token unavailable), `status` and `code` are undefined and the cause is in `cause`.
 

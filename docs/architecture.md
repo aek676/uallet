@@ -51,6 +51,7 @@ aube exec turbo run transit --graph   # the whole graph, as Graphviz DOT
 | `apps/api`                   | Wallet and merchant sessions, building the payment transaction of a charge. |
 | `tools/registry`             | Commands to register merchants on-chain (the merchant registry).            |
 | `packages/api-client`        | The apps' typed API client and API sessions (wallet or merchant kind).      |
+| `packages/embedded-wallet`   | The apps' embedded wallet behind one interface, an adapter per provider.    |
 | `packages/payments`          | Token config, amounts, Solana Pay links, payment transactions, validation.  |
 | `packages/i18n`              | English and Spanish texts as one Paraglide project; each app compiles it.   |
 | `packages/ui`                | shadcn/ui components on Base UI, Tailwind v4 tokens.                        |
@@ -219,19 +220,20 @@ Details: the [api](../apps/api/README.md#sessions) and
 
 ## Design decisions
 
-| Decision                                                                         | Why                                                                                                                                                                                    |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                               |
-| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge travels in the link's query, so the API stores nothing.          |
-| The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.        |
-| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same. |
-| Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.       |
-| Validate by token balance change, not by decoding the instruction.               | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.   |
-| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                   | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                          |
-| The charge lives in the URL (merchant) and the payment link in the URL (wallet). | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't.                                                                                  |
-| No automatic payment retry.                                                      | A signed transaction may have landed: paying again could charge twice.                                                                                                                 |
-| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps nothing; the wallet also uses it to recognise payments it already sent.                                                                                                  |
-| Env values are validated at build time (Varlock) and end up in the bundle.       | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                  |
+| Decision                                                                         | Why                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                |
+| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge travels in the link's query, so the API stores nothing.                                                           |
+| The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                         |
+| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                  |
+| Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                        |
+| Validate by token balance change, not by decoding the instruction.               | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                    |
+| The apps reach the embedded wallet only through `@repo/embedded-wallet`.         | Changing provider (the smart wallet, #52) means one folder in the package and one file per app, not the screens. Lint keeps each SDK in its adapter folder. The adapter is imported statically: loading it lazily delayed every screen. |
+| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                   | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                           |
+| The charge lives in the URL (merchant) and the payment link in the URL (wallet). | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't.                                                                                                                                   |
+| No automatic payment retry.                                                      | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                  |
+| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps nothing; the wallet also uses it to recognise payments it already sent.                                                                                                                                                   |
+| Env values are validated at build time (Varlock) and end up in the bundle.       | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                   |
 
 ## Merchant registry
 
@@ -291,9 +293,11 @@ Details and numbers: the _Known issues_ sections of the
   and the transfer would fail until the issuer thaws it, so merchants'
   accounts must be set up beforehand (ties into the merchant registry). A
   _permanent delegate_ means holders trust the issuer not to move their balance.
-- **Non-custodial smart wallet.** Replaces Web3Auth. Find what it touches with
-  `grep -rli web3auth apps/wallet/src`: the login, the providers, the signer
-  and the payment client, plus the screens that read the account. v1
+- **Non-custodial smart wallet.** Replaces Web3Auth. It becomes another
+  adapter of `@repo/embedded-wallet` (a folder in the package, an entry in
+  each app's `src/lib/embedded-wallet.ts`): the login gate, the login form and
+  the screens that read the account don't change. What changes beyond it is
+  the payment flow: sponsoring and the transaction's shape. v1
   transactions may become possible. `validatePayment` already copes with smart-wallet
   transaction shapes.
 - **Sponsored network fees.** The goal is that users never see SOL or fees: the
@@ -351,7 +355,10 @@ Details and numbers: the _Known issues_ sections of the
 | Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                  |
 | Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`          |
 | Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                           |
-| Wallet and chain setup          | `apps/wallet/src/lib/web3auth.ts`, `solana-client.ts`                                 |
+| Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                  |
+| Embedded wallet (Web3Auth)      | `packages/embedded-wallet/src/web3auth/`                                              |
+| Wallet and chain setup          | `apps/wallet/src/lib/embedded-wallet.ts`, `solana-client.ts`                          |
+| Network (chain, name, Explorer) | `packages/payments/src/config.ts` (`SOLANA_NETWORK`)                                  |
 | API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                   |
 | Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
 | API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
