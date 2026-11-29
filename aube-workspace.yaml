@@ -5,10 +5,12 @@ packages:
 
 catalogs:
   lint:
-    oxlint: 1.93.0
-    oxlint-tsgolint: 7.0.2006
+    # Not 1.95.0 (nor oxfmt 0.80.0 in package.json): their Linux x64 binaries
+    # crash with SIGILL on CPUs without BMI2/AVX2 (oxc-project/oxc#30164).
+    oxlint: 1.94.0
+    oxlint-tsgolint: 7.0.2009
     eslint-plugin-check-file: 3.3.2
-    oxlint-tailwindcss: 1.17.1
+    oxlint-tailwindcss: 1.17.2
   build:
     typescript: 7.0.2
     vite: 8.4.0
