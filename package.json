@@ -17,7 +17,7 @@
     "oxfmt": "0.78.0",
     "oxlint": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
-    "turbo": "^2.11.10",
+    "turbo": "^2.11.13",
     "varlock": "catalog:env"
   },
   "devEngines": {
