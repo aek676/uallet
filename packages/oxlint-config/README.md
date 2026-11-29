@@ -4,7 +4,7 @@ Shared [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) configuration for t
 
 ## Usage
 
-Add `@repo/oxlint-config`, `oxlint` and `oxlint-tsgolint` as dev dependencies of the workspace, set its `lint` script to `oxlint --type-aware --type-check` and its `lint:fix` script to `oxlint --type-aware --type-check --fix`, and create an `oxlint.config.ts` (use `oxlint.config.mts` if the package has no `"type": "module"`):
+Add `@repo/oxlint-config`, `oxlint` and `tsrs` as dev dependencies of the workspace, set its `lint` script to `oxlint --type-aware --type-check` and its `lint:fix` script to `oxlint --type-aware --type-check --fix`, and create an `oxlint.config.ts` (use `oxlint.config.mts` if the package has no `"type": "module"`):
 
 ```ts
 import { defineConfig } from "oxlint";
@@ -67,5 +67,6 @@ export default defineConfig({
 
 - TypeScript config files require Node.js >= 22.18.
 - Type-aware rules (`typescript/no-floating-promises`, ...) only run with `--type-aware`. `--type-check` also reports TypeScript compiler errors, [replacing a separate `tsc --noEmit` step](https://oxc.rs/docs/guide/usage/linter/type-aware.html#type-checking-diagnostics). Use the CLI flags instead of `options.typeAware` / `options.typeCheck`: those options are only allowed in the root config, and these workspace configs are nested when Oxlint runs from the repo root (as editors do).
-- `oxlint-tsgolint` bundles its own TypeScript, so bump it together with `typescript` (`7.0.2` ↔ `7.0.2xxx`).
+- The type-aware backend is [tsrs](https://oxc.rs/blog/2026-11-17-faster-type-aware-linting-with-tsrs), the Rust port of TypeScript: Oxlint uses it when it's installed. It replaces `oxlint-tsgolint`: our rules give the same diagnostics, and `wallet` lints about 3.5× faster with a third less memory. To go back, swap `tsrs` for `oxlint-tsgolint` in the `lint` catalog and the workspaces; nothing else changes.
+- tsrs bundles its own TypeScript, so `--type-check` checks with the version in its name (`7.1.0-beta.tsrs6` is TypeScript 7.1 beta), not with the `typescript` package (7.0.2) that editors use. It's in beta: pin an exact version and bump it on purpose.
 - Only `rules`, `categories`, `plugins` and `overrides` are inherited through `extends` ([docs](https://oxc.rs/docs/guide/usage/linter/nested-config.html#extending-configuration-files)). Top-level fields such as `ignorePatterns` must be redeclared in the workspace config.

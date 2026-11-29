@@ -36,7 +36,7 @@ export default defineConfig({
     "typescript/no-unsafe-function-type": "error",
 
     // Type-aware rules from typescript-eslint's `recommended-type-checked`.
-    // They only run with `oxlint --type-aware`, which requires `oxlint-tsgolint`.
+    // They only run with `oxlint --type-aware`, which requires `tsrs`.
     // In `suspicious` (warn); promoted to errors.
     "typescript/no-implied-eval": "error",
     "typescript/no-unnecessary-type-assertion": "error",

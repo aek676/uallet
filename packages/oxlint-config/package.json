@@ -26,7 +26,7 @@
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:build",
     "oxlint": "catalog:lint",
-    "oxlint-tsgolint": "catalog:lint",
+    "tsrs": "catalog:lint",
     "typescript": "catalog:build"
   },
   "peerDependencies": {

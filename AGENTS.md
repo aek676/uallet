@@ -171,8 +171,10 @@ the rest.
   `aube-workspace.yaml` and `aube-lock.yaml` together.
 - Bump `@elysiajs/eden` together with `elysia` (both in `@repo/api-client`,
   `elysia` also in `api`).
-- Bump `oxlint-tsgolint` together with `typescript`. `zxing-wasm` must match
-  the version `barcode-detector` pins.
+- Type-aware linting runs on `tsrs` (beta, pinned exactly), which bundles
+  its own TypeScript: `--type-check` uses the version in its name, not the
+  `typescript` package (`@repo/oxlint-config` README). `zxing-wasm` must
+  match the version `barcode-detector` pins.
 - The aube version is pinned twice: `devEngines` in `package.json` and
   `.github/actions/setup/action.yml`.
 
