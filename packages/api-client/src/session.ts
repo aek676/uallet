@@ -3,8 +3,8 @@ import type { Address } from "@solana/kit";
 import { createApiClient, type ApiClient, type SessionKind } from "./client";
 
 /**
- * Where the user's identity token comes from: the embedded wallet's login
- * today (Web3Auth), whatever proves the user's address later.
+ * Where the user's identity token comes from: the embedded wallet's session
+ * (`identity` in `@repo/embedded-wallet`), whatever proves the user's address.
  */
 export type IdTokenSource = {
   getIdToken(): Promise<string>;

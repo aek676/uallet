@@ -1,0 +1,45 @@
+{
+  "name": "@repo/embedded-wallet",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#/*": [
+      "./src/*",
+      "./src/*.ts",
+      "./src/*.tsx"
+    ]
+  },
+  "exports": {
+    "./types": "./src/types.ts",
+    "./react": "./src/react.tsx",
+    "./web3auth": "./src/web3auth/adapter.tsx"
+  },
+  "scripts": {
+    "lint": "oxlint --type-aware --type-check",
+    "lint:fix": "oxlint --type-aware --type-check --fix",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@solana/kit": "catalog:solana",
+    "@solana/wallet-account-signer": "catalog:solana",
+    "@wallet-standard/features": "catalog:wallet",
+    "@wallet-standard/ui-registry": "catalog:solana",
+    "@web3auth/no-modal": "catalog:wallet"
+  },
+  "devDependencies": {
+    "@repo/oxlint-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/react": "catalog:react",
+    "oxlint": "catalog:lint",
+    "react": "catalog:react",
+    "tsrs": "catalog:lint",
+    "typescript": "catalog:build",
+    "vite": "catalog:build",
+    "vitest": "catalog:test"
+  },
+  "peerDependencies": {
+    "react": "catalog:react"
+  }
+}

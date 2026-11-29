@@ -33,8 +33,9 @@ the rest.
 - CI runs format, lint, boundaries, build and test. Before finishing:
   `aube run format:fix && aube run lint && aube run test`.
 - Workspaces: `wallet`, `merchant`, `api`, `registry` (`tools/registry`),
-  `@repo/api-client`, `@repo/payments`, `@repo/i18n`, `@repo/ui`,
-  `@repo/oxlint-config`, `@repo/typescript-config`. Packages have no build
+  `@repo/api-client`, `@repo/embedded-wallet`, `@repo/payments`,
+  `@repo/i18n`, `@repo/ui`, `@repo/oxlint-config`,
+  `@repo/typescript-config`. Packages have no build
   step: apps import their TypeScript source. `@repo/api-client` imports the
   `App` type of `api` (`api/app`), types only.
 
@@ -72,9 +73,11 @@ the rest.
   `src/features/<name>` -> `src/app`. Shared code can't import features; a
   feature can't import another feature or `src/app`. Compose features in
   `src/app`.
-- No `../` imports. `wallet`, `merchant` and `api` use `#/…`; `@repo/ui`
-  uses `#components/*`, `#lib/*`, `#hooks/*`. Only `wallet`, `merchant` and
-  `api` lint this; elsewhere it's a convention. `api` declares `#/*` twice:
+- No `../` imports. `wallet`, `merchant`, `api` and `@repo/embedded-wallet`
+  use `#/…`; `@repo/ui` uses `#components/*`, `#lib/*`, `#hooks/*`. Only
+  `wallet`, `merchant`, `api`, `@repo/api-client` and `@repo/embedded-wallet`
+  lint this; elsewhere it's a convention. A `#/*` map in `package.json#imports` lists
+  `./src/*` first: Vite only takes the first target. `api` declares `#/*` twice:
   `package.json#imports` (TypeScript, Vitest) and tsconfig `paths` (Bun 1.4
   doesn't resolve `#/` imports). Keep them in sync.
 - `api` has its own layering (`@repo/oxlint-config/api`): shared folders
@@ -119,6 +122,13 @@ the rest.
   that verifies `address` (`auth` or `identity`): never key by unverified
   input. Declare 429 `rate_limited` in its `response`.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
+- The apps log in through `@repo/embedded-wallet` (`useEmbeddedWallet()`:
+  session, `login`, `logout`), never a provider's SDK: `@web3auth/*` is
+  imported only in `packages/embedded-wallet/src/web3auth/`. Lint enforces
+  it in the apps and in the package; elsewhere it's a convention. Each app
+  chooses and configures its adapter in `#/lib/embedded-wallet` only. The
+  package reads no env and has no texts. The network's chain, name and
+  Explorer cluster are `SOLANA_NETWORK` (`@repo/payments/config`).
 - Charge links are Solana Pay transaction requests to the API's `POST /pay`
   (`VITE_PAYMENT_REQUEST_URL`). The API builds the transaction with
   `buildPaymentTransaction` and the wallet rebuilds it and compares the bytes

@@ -1,7 +1,7 @@
 import type { Signature } from "@solana/kit";
 import { LoaderCircleIcon } from "lucide-react";
 
-import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 import { Button } from "@repo/ui/components/button";
@@ -18,7 +18,6 @@ import {
   paymentFailureMessage,
 } from "#/features/pay/utils/payment-failure";
 import { formatEuros } from "#/lib/format";
-import { solanaDevnet } from "#/lib/web3auth";
 import { m } from "#/paraglide/messages.js";
 
 type PaymentConfirmationProps = {
@@ -75,7 +74,7 @@ export function PaymentConfirmation({
             <dd>
               {m.wallet_token_on_network({
                 token: PAYMENT_TOKEN.symbol,
-                network: solanaDevnet.displayName,
+                network: SOLANA_NETWORK.name,
               })}
             </dd>
           </div>

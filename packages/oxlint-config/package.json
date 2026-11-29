@@ -7,6 +7,7 @@
     "./api": "./api.ts",
     "./api-client": "./api-client.ts",
     "./base": "./base.ts",
+    "./embedded-wallet": "./embedded-wallet.ts",
     "./react": "./react.ts",
     "./react-app": "./react-app.ts"
   },

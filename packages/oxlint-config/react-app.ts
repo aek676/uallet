@@ -8,6 +8,7 @@ import {
   restrict,
   subfolders,
 } from "./lib/boundaries.ts";
+import { noWalletProviderSdks } from "./lib/wallet-providers.ts";
 
 const SHARED_DIRS = [
   "assets",
@@ -35,6 +36,10 @@ const NO_API_IMPORTS: Pattern = {
     "Call the API through @repo/api-client: the API is server code, and only the package imports its types and Eden.",
 };
 
+const NO_WALLET_SDK_IMPORTS = noWalletProviderSdks(
+  "Use @repo/embedded-wallet: only its adapters import a wallet provider's SDK.",
+);
+
 const NO_BUN = {
   name: "Bun",
   message: "The app runs in a browser: there is no Bun.",
@@ -48,6 +53,8 @@ const NO_BUN = {
  * - No `../` imports anywhere, so relative paths can't bypass the rules.
  * - No imports of the `api` workspace, `elysia` or Eden: the API is server
  *   code, and the apps call it through `@repo/api-client`.
+ * - No wallet provider SDKs (`@web3auth/*`...): the apps log in through
+ *   `@repo/embedded-wallet`.
  * - No `Bun` global: Elysia's types bring Bun's into the type-checker, but
  *   the apps run in a browser.
  * - Folders in `src` are kebab-case, except `__tests__`.
@@ -65,7 +72,11 @@ export function bulletproofBoundaries(configUrl: string): OxlintConfig {
       {
         files: ["src/**"],
         rules: {
-          ...restrict([NO_PARENT_IMPORTS, NO_API_IMPORTS]),
+          ...restrict([
+            NO_PARENT_IMPORTS,
+            NO_API_IMPORTS,
+            ...NO_WALLET_SDK_IMPORTS,
+          ]),
           "no-restricted-globals": ["error", NO_BUN],
         },
       },
@@ -74,6 +85,7 @@ export function bulletproofBoundaries(configUrl: string): OxlintConfig {
         rules: restrict([
           NO_PARENT_IMPORTS,
           NO_API_IMPORTS,
+          ...NO_WALLET_SDK_IMPORTS,
           NO_APP_IMPORTS,
           NO_FEATURE_IMPORTS,
         ]),
@@ -83,6 +95,7 @@ export function bulletproofBoundaries(configUrl: string): OxlintConfig {
         rules: restrict([
           NO_PARENT_IMPORTS,
           NO_API_IMPORTS,
+          ...NO_WALLET_SDK_IMPORTS,
           NO_APP_IMPORTS,
           ...noSiblingImports(
             "features",

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTHORIZATION_WAIT_MS,
   waitForAuthorization,
-} from "#/features/account/utils/wait-for-authorization";
+} from "#/web3auth/wait-for-authorization";
 
 class FakeWeb3Auth extends EventEmitter {
   constructor(public status: string) {
