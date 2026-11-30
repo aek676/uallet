@@ -1,14 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { merchant } from "#/config/merchant";
 import { ChargeForm } from "#/features/charge/components/charge-form";
 import { toChargeSearch } from "#/features/charge/utils/charge-search";
+import { useMerchant } from "#/hooks/use-merchant-access";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   component: NewCharge,
 });
 
 function NewCharge() {
+  const merchant = useMerchant();
   const navigate = Route.useNavigate();
 
   return (
