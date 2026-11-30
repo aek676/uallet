@@ -1,11 +1,5 @@
-import type { Address } from "@solana/kit";
-
 import { ENV } from "#/config/env";
-
-export interface Merchant {
-  address: Address;
-  name: string;
-}
+import type { Merchant } from "#/types/merchant";
 
 /**
  * The merchant this device charges for. The rest of the app reads it only

@@ -5,7 +5,6 @@ import {
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import type { Merchant } from "#/config/merchant";
 import {
   toChargeDetails,
   toChargeSearch,
@@ -13,6 +12,7 @@ import {
 } from "#/features/charge/utils/charge-search";
 import { MAX_CONCEPT_LENGTH } from "#/features/charge/utils/concept";
 import { createCharge } from "#/features/charge/utils/create-charge";
+import type { Merchant } from "#/types/merchant";
 
 const merchant: Merchant = {
   address: address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99"),

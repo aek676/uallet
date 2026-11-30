@@ -18,7 +18,6 @@ import {
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 
-import { merchant } from "#/config/merchant";
 import { conceptSchema } from "#/features/charge/utils/concept";
 import {
   type Charge,
@@ -26,6 +25,7 @@ import {
 } from "#/features/charge/utils/create-charge";
 import { euroAmountSchema } from "#/features/charge/utils/euro-amount";
 import { m } from "#/paraglide/messages.js";
+import type { Merchant } from "#/types/merchant";
 
 const chargeFormSchema = z.object({
   amount: euroAmountSchema,
@@ -33,10 +33,12 @@ const chargeFormSchema = z.object({
 });
 
 type ChargeFormProps = {
+  /** Who the charge is for: the recipient and the label the student sees. */
+  merchant: Merchant;
   onCharge: (charge: Charge) => void;
 };
 
-export function ChargeForm({ onCharge }: ChargeFormProps) {
+export function ChargeForm({ merchant, onCharge }: ChargeFormProps) {
   const amountId = useId();
   const amountErrorId = useId();
   const conceptId = useId();

@@ -8,7 +8,7 @@ import {
 } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
-import type { Merchant } from "#/config/merchant";
+import type { Merchant } from "#/types/merchant";
 
 export interface Charge {
   request: TransferRequest;

@@ -10,8 +10,8 @@ import { MAX_CHARGE_UNITS } from "#/features/charge/utils/euro-amount";
 /**
  * The search params of `/charges/$reference`: what a charge needs besides its
  * reference, so a reload rebuilds the same charge. The recipient, token and
- * label come from config, never from the URL: an edited link can't send the
- * payment elsewhere.
+ * label come from the logged-in merchant, never from the URL: an edited link
+ * can't send the payment elsewhere.
  *
  * `amount` is in base units of `PAYMENT_TOKEN` (`?amount=1200000`): the
  * router JSON-parses it into a number. Same limits as the form.

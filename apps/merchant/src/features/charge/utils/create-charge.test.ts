@@ -5,8 +5,8 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { parseTransactionRequest } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
-import type { Merchant } from "#/config/merchant";
 import { createCharge } from "#/features/charge/utils/create-charge";
+import type { Merchant } from "#/types/merchant";
 
 const merchant: Merchant = {
   address: address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99"),
