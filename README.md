@@ -56,7 +56,7 @@ aube exec varlock load
 
 Varlock prompts for the secret and writes it back encrypted for this device (Secure Enclave and Touch ID on macOS). Values from Infisical are cached for an hour: run `aube exec varlock load --clear-cache` to pick up a change right away.
 
-To override a value locally, set it in that app's `.env.local` (e.g. your own `VITE_MERCHANT_ADDRESS` in `apps/merchant/.env.local`). It takes precedence over Infisical.
+To override a value locally, set it in that app's `.env.local` (e.g. another `VITE_WEB3AUTH_CLIENT_ID` in `apps/wallet/.env.local`). It takes precedence over Infisical.
 
 Useful commands (run from the repo root or an app directory):
 

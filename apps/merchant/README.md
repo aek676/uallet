@@ -1,16 +1,14 @@
 # `merchant`
 
-The shop app: type the amount, show the Solana Pay QR code the student scans with the [wallet](../wallet/README.md) and see when it's paid. Runs on Solana devnet.
+The shop app: log in, type the amount, show the Solana Pay QR code the student scans with the [wallet](../wallet/README.md) and see when it's paid. Runs on Solana devnet.
 
-The merchant only receives payments, so there is no login: each device is configured with the merchant's address. Logins, the merchant registry and business wallets come in phase 2.
+Merchants log in with email or Google through [MetaMask Embedded Wallets](https://docs.metamask.io/embedded-wallets/) (formerly Web3Auth), with the wallet's project, through [`@repo/embedded-wallet`](../../packages/embedded-wallet/README.md). The account's address receives the payments, and only an address registered in the [merchant registry](../../tools/registry/README.md) gets past the login (see [Login](#login)).
 
 ## Setup
 
-### 1. A wallet for the merchant
+### 1. MetaMask Embedded Wallets dashboard
 
-The merchant needs its own Solana address, different from the student wallet you pay with. The easiest way: log in to the wallet app with another account and copy its address. You'll also see the merchant's balance go up there when it gets paid.
-
-It doesn't need any funds: it only receives.
+The merchant app logs in with the wallet's project (one client ID, see the [wallet's setup](../wallet/README.md#1-metamask-embedded-wallets-dashboard)). Add its origin to the project's **allowed origins**: `http://localhost:5175` (the dev server port is pinned in `vite.config.ts`), and the tunnel's URL to open it on a phone (see [On a phone or tablet](#on-a-phone-or-tablet)).
 
 ### 2. Environment variables
 
@@ -18,21 +16,34 @@ In development they come from Infisical: follow the one-time setup in the [root 
 
 | Variable                   | Notes                                                                                                                                                                                                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_MERCHANT_ADDRESS`    | Solana address that receives the payments. From Infisical; to use your own, set it in `apps/merchant/.env.local`.                                                                                                                                                |
-| `VITE_MERCHANT_NAME`       | Shown to the student when paying (Solana Pay `label`). At most 40 characters. Set in the schema.                                                                                                                                                                 |
+| `VITE_WEB3AUTH_CLIENT_ID`  | Client ID of the MetaMask Embedded Wallets project, the wallet's (Infisical's `WEB3AUTH_CLIENT_ID`). Public by design: the dashboard's allowed origins protect it.                                                                                               |
 | `VITE_SOLANA_RPC_URL`      | Solana devnet RPC, to detect payments (shared with wallet, in the root schema).                                                                                                                                                                                  |
 | `VITE_SOLANA_WS_URL`       | Solana devnet WebSocket (shared, in the root schema).                                                                                                                                                                                                            |
+| `API_PUBLIC_URL`           | Public URL of our [API](../api/README.md) (shared, in the root schema). The two below are derived from it.                                                                                                                                                       |
+| `VITE_API_URL`             | Where the app calls the API: `/api` (Vite's proxy) when `API_PUBLIC_URL` is on `localhost`, otherwise it. Don't set it.                                                                                                                                          |
 | `VITE_PAYMENT_REQUEST_URL` | The API's payment endpoint, which the QR's transaction request points to (shared with wallet, in the root schema): `API_PUBLIC_URL` + `/pay`, don't set it. HTTPS, or `http` to `localhost` in dev: the schema rejects anything else, so `dev` and `build` fail. |
 
-Varlock validates them when Vite starts. **Everything here ends up in the browser bundle.** The address and the name are public anyway (they go in the QR code). A dedicated RPC URL embeds an API key: restrict it to your domains in the provider's dashboard.
+Varlock validates them when Vite starts. **Everything here ends up in the browser bundle.** A dedicated RPC URL embeds an API key: restrict it to your domains in the provider's dashboard. The merchant's address and name aren't configured: they are the logged-in account's, and its attestation's.
 
 ### 3. Run
 
+The login needs the [API](../api/README.md), so run both (`aube run dev` alone starts every app):
+
 ```sh
-aube run dev --filter merchant
+aube run dev -- --filter merchant --filter api
 ```
 
 It runs on `http://localhost:5175`.
+
+### 4. Register the merchant
+
+Log in with an account different from the student one you pay with: a person gets the same address in both apps, and the wallet refuses to pay itself. The first time, the app shows "This account isn't a registered merchant" with the account's address. Copy it and register it with [`tools/registry`](../../tools/registry/README.md) (needs the registry's authority keypair):
+
+```sh
+aube run --filter registry merchant:add -- --address <merchant address> --name "Cafetería Central"
+```
+
+Then "Check again". The name is the one the student sees when paying (Solana Pay `label`). The account needs no funds: it only receives, and registering creates its token account.
 
 ### On a phone or tablet
 
@@ -45,9 +56,34 @@ opentunnel route add localhost:5175     # prints https://<route>.<tunnel>.opentu
 
 Use `localhost:5175`, not a bare `5175` (that means `127.0.0.1`, and Vite may listen only on `::1`). The route is saved and keeps its URL; keep the random name, since anyone with the URL reaches your dev server. Vite already accepts `*.opentunnel.xyz` hosts (`server.allowedHosts` in [`vite.config.ts`](vite.config.ts)). Remove it with `opentunnel route remove <route>`.
 
+## Login
+
+- [`src/lib/embedded-wallet.ts`](src/lib/embedded-wallet.ts) chooses the provider (Web3Auth) and passes it its config, as the wallet does: `VITE_WEB3AUTH_CLIENT_ID`, the RPC URLs, the chain (`SOLANA_NETWORK`) and the app's language. The app never imports a provider's SDK (lint enforces it).
+- The login form is the wallet's, with email or Google, and any email: what makes an account a merchant is the registry, not its email.
+- `MerchantAccessProvider` ([`src/hooks/use-merchant-access.tsx`](src/hooks/use-merchant-access.tsx)), above the router, follows `useEmbeddedWallet().session` and, once logged in, opens the merchant session and reads `GET /merchant/me` (`loadMerchant`, [`src/utils/load-merchant.ts`](src/utils/load-merchant.ts)). It does so once per login and when the user asks, never on its own: each attempt reads the registry on-chain and counts against the API's [rate limits](../api/README.md#rate-limits).
+- The login gate ([`src/app/routes/_authenticated.tsx`](src/app/routes/_authenticated.tsx)) shows, in place of the route:
+
+| Access                                                                     | Screen                                                                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| The SDK is starting, or the API is checking the account                    | Loading.                                                                                           |
+| The SDK or the account failed to load                                      | "Couldn't load the app", with "Retry" (reloads the page).                                          |
+| Logged out                                                                 | The login form.                                                                                    |
+| No attestation (a 403 `not_a_merchant` from the session or `/merchant/me`) | "This account isn't a registered merchant", with its address to copy, "Check again" and "Log out". |
+| The identity token expired (24 h after logging in)                         | "Your session has expired": log out and in again.                                                  |
+| The API, the network or the registry didn't answer, or a 429               | "Couldn't check your merchant account", with "Retry".                                              |
+| A registered merchant                                                      | The route, and the metrics.                                                                        |
+
+- Behind it, `useMerchant()` gives the merchant: its address and the name of its attestation. The header shows the name, and a logout button once logged in. Logging out reloads the page (see the [`@repo/embedded-wallet` known issues](../../packages/embedded-wallet/README.md#known-issues)).
+
+## API
+
+The app calls our [API](../api/README.md) at `VITE_API_URL`, as the wallet does: in dev it is `/api`, which Vite proxies to `API_PUBLIC_URL` without the prefix (`server.proxy` in [`vite.config.ts`](vite.config.ts)), so it also works through the tunnel; elsewhere, serve the API under the app's origin or add CORS for it.
+
+The client and the session come from [`@repo/api-client`](../../packages/api-client/README.md): [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the app's (`kind: "merchant"`). The API opens a merchant session (`POST /auth/merchant-session`, 12 h, in memory only) only for an address with a valid attestation. Today the app only reads `GET /merchant/me`; creating charges through the API comes with stored charges.
+
 ## Routes
 
-File-based routes with [TanStack Router](https://tanstack.com/router), in `src/app/routes`. The Vite plugin regenerates `src/app/route-tree.gen.ts` on `dev` and `build`; it's committed, so `lint` type-checks without running Vite.
+File-based routes with [TanStack Router](https://tanstack.com/router), in `src/app/routes`. The Vite plugin regenerates `src/app/route-tree.gen.ts` on `dev` and `build`; it's committed, so `lint` type-checks without running Vite. Every screen is behind the login gate (`_authenticated`, a layout without a path), so the URL is still there after logging in.
 
 | Path                                                | Screen                        |
 | --------------------------------------------------- | ----------------------------- |
@@ -55,9 +91,9 @@ File-based routes with [TanStack Router](https://tanstack.com/router), in `src/a
 | `/charges/$reference?amount=<base units>&concept=…` | The QR code, until it's paid. |
 | Anything else, or an invalid `reference`            | "This page doesn't exist".    |
 
-The URL holds what a charge needs besides config: its `reference`, the `amount` in base units of `PAYMENT_TOKEN` (`1200000` is €1.20) and the optional `concept`. The recipient, token and label always come from config, so an edited link can't send the payment elsewhere. An amount or concept the form wouldn't accept shows "This charge isn't valid".
+The URL holds what a charge needs besides the merchant: its `reference`, the `amount` in base units of `PAYMENT_TOKEN` (`1200000` is €1.20) and the optional `concept`. The recipient and label always come from the logged-in merchant and the token from `PAYMENT_TOKEN`, so an edited link can't send the payment elsewhere. An amount or concept the form wouldn't accept shows "This charge isn't valid".
 
-So reloading the QR page shows the same charge and keeps watching for its payment, and finds one that landed meanwhile (the watcher looks back). A reloaded paid charge shows "Paid" again, without counting it twice in the metrics. Back from the QR is like "Cancel"; "Cancel" and "New charge" replace the history entry, so back or forward never bring a closed charge back.
+So reloading the QR page shows the same charge (once the login gate lets the merchant through again) and keeps watching for its payment, and finds one that landed meanwhile (the watcher looks back). A reloaded paid charge shows "Paid" again, without counting it twice in the metrics. Back from the QR is like "Cancel"; "Cancel" and "New charge" replace the history entry, so back or forward never bring a closed charge back.
 
 `vite dev` and `vite preview` serve `index.html` for every path. A static deploy needs the same SPA fallback, or reloading `/charges/…` gives a 404.
 
@@ -77,7 +113,7 @@ English by default, Spanish as an option. The language is the one picked in the 
 - Amount: up to 2 decimals, at most €100 (`MAX_CHARGE_EUROS`), so a typo can't become a big charge.
 - Concept: optional, at most 60 characters. It goes in the charge's `message`: the student sees it, but it isn't stored on-chain.
 - Every charge gets a new `reference`, the address the merchant uses to find the payment.
-- The QR is a Solana Pay [transaction request](https://solana.com/docs/tools/solana-pay/specification/version1#specification-transaction-request) to the API's payment endpoint (`VITE_PAYMENT_REQUEST_URL`), with the charge in its query: `solana:` and the URL-encoded `<endpoint>?recipient=…&amount=…&spl-token=…&reference=…&label=…&message=…` (`createCharge`). The wallet asks the API for the transaction; the merchant never talks to the API, and still finds and validates the payment on-chain by its `reference`. Encoding the URL makes the link longer than a transfer request's (~340 characters instead of ~250 with a short concept), so the QR is a bit denser.
+- The QR is a Solana Pay [transaction request](https://solana.com/docs/tools/solana-pay/specification/version1#specification-transaction-request) to the API's payment endpoint (`VITE_PAYMENT_REQUEST_URL`), with the charge in its query: `solana:` and the URL-encoded `<endpoint>?recipient=…&amount=…&spl-token=…&reference=…&label=…&message=…` (`createCharge`). The wallet asks the API for the transaction; the merchant app creates the charge itself, and finds and validates the payment on-chain by its `reference`. Encoding the URL makes the link longer than a transfer request's (~340 characters instead of ~250 with a short concept), so the QR is a bit denser.
 
 The QR code is always black on white, even in dark mode: many phone cameras can't read an inverted QR. "Copy link" copies the `solana:` link, in case a camera fails.
 
@@ -124,7 +160,8 @@ Validating takes ~70 ms (p95 82 ms). With a notification, the merchant knows wit
 
 ## Known issues
 
-- Anyone with access to the device can change the merchant's address in `.env.local`. Fine for a controlled demo; phase 2 moves it to the merchant registry.
+- **Charges are created in the browser.** The registry is checked when the merchant logs in (and the API's session checks it again within a minute for its own routes), but a merchant removed from the registry while the app is open keeps charging until it reloads. Stored charges, created through the API, fix it.
+- **A reloaded charge is rebuilt for whoever is logged in.** Opening a charge's URL with another merchant account shows the same reference with that merchant as recipient. It can't send the payment to anyone else than the merchant using the app.
 - **Devnet's public RPC drops notifications.** 6 of 39 payments were found by looking back, about 1.2-1.5 s later than by notification. To measure with a dedicated RPC.
 - **Devnet's public RPC limits per IP**: 5 WebSocket connections (a closed one keeps counting for ~60 s), and 10 `getSignaturesForAddress` or `getTransaction` requests per 10 s. One merchant looking back every second uses most of the latter. Every device behind the campus network shares one public IP, so a real deployment needs a dedicated RPC.
 - A payment of any other amount is never accepted: the charge keeps waiting and the money stays with the merchant, to refund by hand.

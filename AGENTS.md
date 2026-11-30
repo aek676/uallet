@@ -156,6 +156,10 @@ the rest.
   login gate builds. Treaty returns `{ data, error }`. A session or network
   failure is a 503 `error` with the cause in `error.value` and `response`
   undefined (package README, "Requests").
+- The merchant app checks the account once per login in
+  `MerchantAccessProvider` (`#/hooks/use-merchant-access`), above the router:
+  behind its login gate, `useMerchant()` gives the merchant (address and
+  attested name). Never read the merchant from env.
 - Only `@repo/api-client/client` imports `@elysiajs/eden` and the `api`
   workspace, the latter with `import type`; the React apps can't import
   either (lint). `api` also exports `./app` under the `types` condition only.
