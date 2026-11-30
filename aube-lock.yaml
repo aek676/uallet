@@ -248,6 +248,12 @@ importers:
 
   apps/merchant:
     dependencies:
+      '@repo/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@repo/embedded-wallet':
+        specifier: workspace:*
+        version: link:../../packages/embedded-wallet
       '@repo/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
