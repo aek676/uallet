@@ -1,6 +1,7 @@
 import type { Address } from "@solana/kit";
 
 import { PAYMENT_TOKEN, type Token } from "@repo/payments/config";
+import type { Merchant } from "@repo/payments/merchant-registry";
 import { createReference } from "@repo/payments/reference";
 import {
   encodeTransactionRequest,
@@ -8,7 +9,6 @@ import {
 } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
-import type { Merchant } from "#/config/merchant";
 
 export interface Charge {
   request: TransferRequest;

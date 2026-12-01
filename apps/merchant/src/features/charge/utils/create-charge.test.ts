@@ -2,10 +2,10 @@ import { address, isAddress } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
+import type { Merchant } from "@repo/payments/merchant-registry";
 import { parseTransactionRequest } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
-import type { Merchant } from "#/config/merchant";
 import { createCharge } from "#/features/charge/utils/create-charge";
 
 const merchant: Merchant = {

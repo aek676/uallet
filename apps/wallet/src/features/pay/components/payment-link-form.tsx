@@ -58,7 +58,7 @@ export function PaymentLinkForm({
         </Button>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <Separator className="flex-1" />
-          {m.wallet_or()}
+          {m.or()}
           <Separator className="flex-1" />
         </div>
         <form
@@ -100,7 +100,7 @@ export function PaymentLinkForm({
             }}
           </form.Field>
           <Button type="submit" variant="outline">
-            {m.wallet_continue()}
+            {m.continue()}
           </Button>
         </form>
       </CardContent>

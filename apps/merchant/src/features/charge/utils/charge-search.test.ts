@@ -5,7 +5,8 @@ import {
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import type { Merchant } from "#/config/merchant";
+import type { Merchant } from "@repo/payments/merchant-registry";
+
 import {
   toChargeDetails,
   toChargeSearch,

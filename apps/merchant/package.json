@@ -20,6 +20,8 @@
     "test": "APP_ENV=test vitest run"
   },
   "dependencies": {
+    "@repo/api-client": "workspace:*",
+    "@repo/embedded-wallet": "workspace:*",
     "@repo/i18n": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/ui": "workspace:*",

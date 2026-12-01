@@ -5,8 +5,8 @@ import { LanguageMenu } from "@repo/ui/components/language-menu";
 import { ThemeToggle } from "@repo/ui/components/theme-toggle";
 
 import { DeadEndCard } from "#/components/dead-end-card";
-import { merchant } from "#/config/merchant";
-import { MetricsCard } from "#/features/metrics/components/metrics-card";
+import { LogoutButton } from "#/features/auth/components/logout-button";
+import { useMerchantAccess } from "#/hooks/use-merchant-access";
 import { LANGUAGES } from "#/lib/i18n";
 import { m } from "#/paraglide/messages.js";
 import { getLocale, setLocale } from "#/paraglide/runtime.js";
@@ -31,13 +31,20 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
+  const access = useMerchantAccess();
+  const loggedIn = "address" in access;
+
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex h-14 items-center justify-between border-b px-6">
-        <span className="font-semibold">
-          {merchant.name}
-          <span className="font-normal text-muted-foreground"> · Uallet</span>
-        </span>
+        {access.status === "merchant" ? (
+          <span className="font-semibold">
+            {access.merchant.name}
+            <span className="font-normal text-muted-foreground"> · Uallet</span>
+          </span>
+        ) : (
+          <span className="font-semibold">Uallet</span>
+        )}
         <div className="flex items-center gap-1">
           <LanguageMenu
             languages={LANGUAGES}
@@ -49,11 +56,11 @@ function RootLayout() {
           <ThemeToggle
             labels={{ toLight: m.theme_to_light(), toDark: m.theme_to_dark() }}
           />
+          {loggedIn && <LogoutButton variant="icon" />}
         </div>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
         <Outlet />
-        <MetricsCard />
       </main>
       <Suspense>
         <Devtools />

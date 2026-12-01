@@ -9,7 +9,7 @@ The student wallet app: log in with email or Google through [MetaMask Embedded W
 In the [dashboard](https://developer.metamask.io/), create a project and configure it:
 
 - **Network:** Sapphire Devnet. Sapphire Mainnet doesn't allow `localhost` origins.
-- **Allowed origins:** `http://localhost:5173` (the dev server port is pinned in `vite.config.ts`).
+- **Allowed origins:** `http://localhost:5173` (the dev server port is pinned in `vite.config.ts`). The [merchant app](../merchant/README.md) logs in with the same project: add its origin too, `http://localhost:5175`.
 - **Login methods:** email passwordless and Google.
 
 Solana devnet doesn't need to be enabled in the dashboard: the chain is declared in the Web3Auth adapter of `@repo/embedded-wallet` (`src/web3auth/config.ts`), with the RPC from our env.

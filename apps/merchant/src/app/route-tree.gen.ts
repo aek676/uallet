@@ -9,68 +9,98 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from "./routes/__root";
-import { Route as IndexRouteImport } from "./routes/index";
-import { Route as ChargesReferenceRouteImport } from "./routes/charges.$reference";
+import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
+import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated.index";
+import { Route as AuthenticatedChargesReferenceRouteImport } from "./routes/_authenticated.charges.$reference";
 
-const IndexRoute = IndexRouteImport.update({
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: "/_authenticated",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: "/",
   path: "/",
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any);
-const ChargesReferenceRoute = ChargesReferenceRouteImport.update({
-  id: "/charges/$reference",
-  path: "/charges/$reference",
-  getParentRoute: () => rootRouteImport,
-} as any);
+const AuthenticatedChargesReferenceRoute =
+  AuthenticatedChargesReferenceRouteImport.update({
+    id: "/charges/$reference",
+    path: "/charges/$reference",
+    getParentRoute: () => AuthenticatedRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute;
-  "/charges/$reference": typeof ChargesReferenceRoute;
+  "/": typeof AuthenticatedIndexRoute;
+  "/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute;
-  "/charges/$reference": typeof ChargesReferenceRoute;
+  "/": typeof AuthenticatedIndexRoute;
+  "/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
-  "/": typeof IndexRoute;
-  "/charges/$reference": typeof ChargesReferenceRoute;
+  "/_authenticated": typeof AuthenticatedRouteWithChildren;
+  "/_authenticated/": typeof AuthenticatedIndexRoute;
+  "/_authenticated/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths: "/" | "/charges/$reference";
   fileRoutesByTo: FileRoutesByTo;
   to: "/" | "/charges/$reference";
-  id: "__root__" | "/" | "/charges/$reference";
+  id:
+    | "__root__"
+    | "/_authenticated"
+    | "/_authenticated/"
+    | "/_authenticated/charges/$reference";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute;
-  ChargesReferenceRoute: typeof ChargesReferenceRoute;
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren;
 }
 
 declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    "/": {
-      id: "/";
-      path: "/";
+    "/_authenticated": {
+      id: "/_authenticated";
+      path: "";
       fullPath: "/";
-      preLoaderRoute: typeof IndexRouteImport;
+      preLoaderRoute: typeof AuthenticatedRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/charges/$reference": {
-      id: "/charges/$reference";
+    "/_authenticated/": {
+      id: "/_authenticated/";
+      path: "/";
+      fullPath: "/";
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
+    };
+    "/_authenticated/charges/$reference": {
+      id: "/_authenticated/charges/$reference";
       path: "/charges/$reference";
       fullPath: "/charges/$reference";
-      preLoaderRoute: typeof ChargesReferenceRouteImport;
-      parentRoute: typeof rootRouteImport;
+      preLoaderRoute: typeof AuthenticatedChargesReferenceRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
     };
   }
 }
 
+interface AuthenticatedRouteChildren {
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute;
+  AuthenticatedChargesReferenceRoute: typeof AuthenticatedChargesReferenceRoute;
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedChargesReferenceRoute: AuthenticatedChargesReferenceRoute,
+};
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+);
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  ChargesReferenceRoute: ChargesReferenceRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

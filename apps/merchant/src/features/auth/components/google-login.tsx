@@ -1,0 +1,25 @@
+import { LoaderCircleIcon } from "lucide-react";
+
+import { Button } from "@repo/ui/components/button";
+import { GoogleIcon } from "@repo/ui/components/google-icon";
+
+import { m } from "#/paraglide/messages.js";
+
+type GoogleLoginProps = {
+  onClick: () => Promise<void>;
+  disabled: boolean;
+  pending: boolean;
+};
+
+export function GoogleLogin({ onClick, disabled, pending }: GoogleLoginProps) {
+  return (
+    <Button
+      variant="outline"
+      disabled={disabled}
+      onClick={() => void onClick()}
+    >
+      {pending ? <LoaderCircleIcon className="animate-spin" /> : <GoogleIcon />}
+      {m.login_with_google()}
+    </Button>
+  );
+}

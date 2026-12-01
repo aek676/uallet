@@ -5,7 +5,6 @@ import {
 } from "@tanstack/react-router";
 
 import { DeadEndCard } from "#/components/dead-end-card";
-import { merchant } from "#/config/merchant";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
 import {
   type ChargeSearch,
@@ -13,9 +12,10 @@ import {
   validateChargeSearch,
 } from "#/features/charge/utils/charge-search";
 import { createCharge } from "#/features/charge/utils/create-charge";
+import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
-export const Route = createFileRoute("/charges/$reference")({
+export const Route = createFileRoute("/_authenticated/charges/$reference")({
   params: {
     // An invalid reference doesn't match the route: "not found".
     parse: ({ reference }) => (isAddress(reference) ? { reference } : false),
@@ -29,6 +29,7 @@ export const Route = createFileRoute("/charges/$reference")({
 });
 
 function ChargeScreen() {
+  const merchant = useMerchant();
   const { reference } = Route.useParams();
   const { amount, concept } = Route.useSearch();
   const navigate = Route.useNavigate();

@@ -22,16 +22,19 @@ flowchart LR
     M[merchant app]
   end
   W -- session, POST /pay --> API[api]
-  API -- latest blockhash --> R
+  M -- merchant session, GET /merchant/me --> API
+  API -- latest blockhash, registry --> R
   W -- sign --> A[Web3Auth<br/>embedded wallet]
+  M -- login --> A
   W -- send tx, balances --> R[(Solana RPC + WebSocket)]
   M -- watch, fetch, validate --> R
   M -. "QR: solana: transaction request" .-> W
 ```
 
 The QR code is the only channel between the apps: the merchant shows a Solana Pay
-link, the wallet reads it. Neither app calls the other, and the merchant never
-calls the API.
+link, the wallet reads it. Neither app calls the other. The merchant app calls
+the API only to log in: which merchant it is, and its name, come from the
+merchant session.
 
 ## Monorepo
 
@@ -116,8 +119,9 @@ sequenceDiagram
    the charge (recipient, amount, token, reference, label, message) in its
    query. The merchant's own page URL
    (`/charges/<reference>?amount=…&concept=…`) holds only the reference, amount
-   and concept, and the recipient, token and label always come from config, so
-   editing that URL can't redirect the payment.
+   and concept, and the recipient and label always come from the logged-in
+   merchant (its address and attestation), so editing that URL can't redirect
+   the payment.
 2. **Pay.** The wallet checks the link (`createPaymentLinkSchema`): a request
    to our endpoint, right token, a reference, not to oneself. On **Pay** it
    asks the API for the transaction (`POST /pay`, with the session; it never
@@ -186,7 +190,7 @@ the API shows up as a type error in the apps.
 
 ### Merchant sessions
 
-The merchant app will log in with **the same Web3Auth project** as the
+The merchant app logs in with **the same Web3Auth project** as the
 wallet: one client ID, since a second project isn't worth it before the move
 to a smart wallet. So the identity token can't tell a merchant from a
 student, and a person has the same address in both apps. The registry is
@@ -257,9 +261,9 @@ merchant or a name. Registering also creates the merchant's token account for
 `PAYMENT_TOKEN`, so the sponsored fee payer never creates accounts.
 
 The API reads it to open merchant sessions (see
-[Merchant sessions](#merchant-sessions)). The merchant app still charges for
-the address in its config, and the wallet shows the link's label: logging
-merchants in and showing verified names come next.
+[Merchant sessions](#merchant-sessions)): the merchant app logs in, and charges
+for its account with the name of its attestation. The wallet still shows the
+link's label without checking it: showing verified names comes next.
 
 The transactions that write it are built in `@repo/payments/merchant-registry`
 (`planMerchantRegistration`, `planMerchantRemoval`), so a planned admin app
@@ -333,10 +337,10 @@ Details and numbers: the _Known issues_ sections of the
     links. The address is today the payer's only check, so it can go only once
     verified merchants exist (registry).
   - `validatePayment` is unaffected: it reads balance changes, not who paid.
-- **Merchant logins and backend verification.** The registry exists (see
-  [Merchant registry](#merchant-registry)). `config/merchant.ts` becomes the
-  logged-in merchant, checked against the registry by the API; the wallet
-  shows the attested name; a backend re-validates payments.
+- **Verified names and backend verification.** Merchants log in and are
+  checked against the registry (see [Merchant sessions](#merchant-sessions)).
+  Next, the wallet shows the attested name and a backend re-validates
+  payments.
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
   If Web3Auth is still in use by then, its mainnet network too.
 
@@ -363,7 +367,7 @@ Details and numbers: the _Known issues_ sections of the
 | Payment validation              | `packages/payments/src/validate-payment.ts`                                           |
 | Charge creation                 | `apps/merchant/src/features/charge/utils/create-charge.ts`                            |
 | Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                         |
-| Merchant identity               | `apps/merchant/src/config/merchant.ts`                                                |
+| Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `utils/load-merchant.ts`           |
 | Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                             |
 | Merchant registry (write)       | `tools/registry/src/commands/`                                                        |
 | Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                  |
@@ -376,6 +380,6 @@ Details and numbers: the _Known issues_ sections of the
 | API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                   |
 | Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
 | API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
-| The wallet's API sessions       | `apps/wallet/src/lib/api-client.ts`                                                   |
+| The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`            |
 | API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`    |
 | Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |

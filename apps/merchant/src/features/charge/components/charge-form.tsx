@@ -2,6 +2,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId } from "react";
 import { z } from "zod";
 
+import type { Merchant } from "@repo/payments/merchant-registry";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -18,7 +19,6 @@ import {
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 
-import { merchant } from "#/config/merchant";
 import { conceptSchema } from "#/features/charge/utils/concept";
 import {
   type Charge,
@@ -33,10 +33,11 @@ const chargeFormSchema = z.object({
 });
 
 type ChargeFormProps = {
+  merchant: Merchant;
   onCharge: (charge: Charge) => void;
 };
 
-export function ChargeForm({ onCharge }: ChargeFormProps) {
+export function ChargeForm({ merchant, onCharge }: ChargeFormProps) {
   const amountId = useId();
   const amountErrorId = useId();
   const conceptId = useId();
