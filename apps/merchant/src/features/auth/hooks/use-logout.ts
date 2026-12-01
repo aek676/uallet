@@ -17,7 +17,7 @@ export function useLogout() {
       await wallet.logout();
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);
-      toast.error(m.merchant_log_out_failed());
+      toast.error(m.log_out_failed());
       setLoggingOut(false);
     }
   }

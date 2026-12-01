@@ -16,7 +16,7 @@ type LoadErrorScreenProps = {
 
 export function LoadErrorScreen({
   title = m.merchant_load_error_title(),
-  description = m.merchant_load_error_description(),
+  description = m.load_error_description(),
 }: LoadErrorScreenProps) {
   return (
     <Card className="w-full max-w-sm">

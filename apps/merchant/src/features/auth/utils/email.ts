@@ -12,8 +12,6 @@ export const emailSchema = z
   .pipe(
     z.email({
       error: (issue) =>
-        issue.input === ""
-          ? m.merchant_email_required()
-          : m.merchant_email_invalid(),
+        issue.input === "" ? m.email_required() : m.email_invalid(),
     }),
   );

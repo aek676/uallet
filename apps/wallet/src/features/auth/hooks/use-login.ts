@@ -19,7 +19,7 @@ export function useLogin() {
       await wallet.login(request);
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log in", error);
-      toast.error(m.wallet_login_failed());
+      toast.error(m.login_failed());
     } finally {
       setPending(null);
     }

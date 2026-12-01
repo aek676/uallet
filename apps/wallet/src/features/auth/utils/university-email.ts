@@ -21,9 +21,7 @@ export const universityEmailSchema = z
     z
       .email({
         error: (issue) =>
-          issue.input === ""
-            ? m.wallet_email_required()
-            : m.wallet_email_invalid(),
+          issue.input === "" ? m.email_required() : m.email_invalid(),
         abort: true,
       })
       .refine(isUniversityEmail, {

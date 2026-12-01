@@ -23,8 +23,8 @@ export function LogoutButton({ variant = "full" }: LogoutButtonProps) {
       <Button
         variant="ghost"
         size="icon"
-        aria-label={m.merchant_log_out()}
-        title={m.merchant_log_out()}
+        aria-label={m.log_out()}
+        title={m.log_out()}
         disabled={loggingOut}
         onClick={() => void logout()}
       >
@@ -41,7 +41,7 @@ export function LogoutButton({ variant = "full" }: LogoutButtonProps) {
       onClick={() => void logout()}
     >
       {icon}
-      {m.merchant_log_out()}
+      {m.log_out()}
     </Button>
   );
 }

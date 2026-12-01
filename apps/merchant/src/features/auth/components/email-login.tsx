@@ -49,9 +49,7 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
             field.state.meta.isTouched && !field.state.meta.isValid;
           return (
             <Field data-invalid={isInvalid}>
-              <FieldLabel htmlFor={emailId}>
-                {m.merchant_login_email_label()}
-              </FieldLabel>
+              <FieldLabel htmlFor={emailId}>{m.login_email_label()}</FieldLabel>
               <Input
                 id={emailId}
                 name={field.name}
@@ -78,7 +76,7 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
       </form.Field>
       <Button type="submit" disabled={disabled}>
         {pending && <LoaderCircleIcon className="animate-spin" />}
-        {m.merchant_continue()}
+        {m.continue()}
       </Button>
     </form>
   );

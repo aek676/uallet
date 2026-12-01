@@ -31,9 +31,9 @@ export function AccountCard({ address, user }: AccountCardProps) {
   async function copyAddress() {
     try {
       await navigator.clipboard.writeText(address);
-      toast.success(m.wallet_account_address_copied());
+      toast.success(m.address_copied());
     } catch {
-      toast.error(m.wallet_account_address_copy_failed());
+      toast.error(m.address_copy_failed());
     }
   }
 
@@ -45,7 +45,7 @@ export function AccountCard({ address, user }: AccountCardProps) {
       await wallet.logout();
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);
-      toast.error(m.wallet_account_log_out_failed());
+      toast.error(m.log_out_failed());
       setLoggingOut(false);
     }
   }
@@ -60,7 +60,7 @@ export function AccountCard({ address, user }: AccountCardProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <span className="text-xs text-muted-foreground">
-          {m.wallet_account_address_on({ network: SOLANA_NETWORK.name })}
+          {m.address_on({ network: SOLANA_NETWORK.name })}
         </span>
         <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
           <span className="font-mono text-sm" title={address}>
@@ -69,7 +69,7 @@ export function AccountCard({ address, user }: AccountCardProps) {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={m.wallet_account_copy_address()}
+            aria-label={m.copy_address()}
             onClick={() => void copyAddress()}
           >
             <CopyIcon />
@@ -88,7 +88,7 @@ export function AccountCard({ address, user }: AccountCardProps) {
           ) : (
             <LogOutIcon />
           )}
-          {m.wallet_account_log_out()}
+          {m.log_out()}
         </Button>
       </CardFooter>
     </Card>

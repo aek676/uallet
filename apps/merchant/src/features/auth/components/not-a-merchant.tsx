@@ -32,9 +32,9 @@ export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
   async function copyAddress() {
     try {
       await navigator.clipboard.writeText(address);
-      toast.success(m.merchant_address_copied());
+      toast.success(m.address_copied());
     } catch {
-      toast.error(m.merchant_address_copy_failed());
+      toast.error(m.address_copy_failed());
     }
   }
 
@@ -48,14 +48,14 @@ export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <span className="text-xs text-muted-foreground">
-          {m.merchant_address_on({ network: SOLANA_NETWORK.name })}
+          {m.address_on({ network: SOLANA_NETWORK.name })}
         </span>
         <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
           <span className="font-mono text-sm break-all">{address}</span>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={m.merchant_copy_address()}
+            aria-label={m.copy_address()}
             onClick={() => void copyAddress()}
           >
             <CopyIcon />
