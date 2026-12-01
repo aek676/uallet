@@ -2,6 +2,7 @@
 language: en-US
 reviews:
   profile: chill
+  high_level_summary_in_walkthrough: true
   path_filters:
     - "!**/route-tree.gen.ts"
     - "!aube-lock.yaml"
