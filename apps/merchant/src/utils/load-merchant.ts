@@ -2,8 +2,7 @@ import type { Address } from "@solana/kit";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { ApiSessionError } from "@repo/api-client/session";
-
-import type { Merchant } from "#/types/merchant";
+import type { Merchant } from "@repo/payments/merchant-registry";
 
 /** Whether the logged-in account is a merchant, as the API answers. */
 export type MerchantCheck =

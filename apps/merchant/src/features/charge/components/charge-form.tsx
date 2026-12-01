@@ -2,6 +2,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId } from "react";
 import { z } from "zod";
 
+import type { Merchant } from "@repo/payments/merchant-registry";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -25,7 +26,6 @@ import {
 } from "#/features/charge/utils/create-charge";
 import { euroAmountSchema } from "#/features/charge/utils/euro-amount";
 import { m } from "#/paraglide/messages.js";
-import type { Merchant } from "#/types/merchant";
 
 const chargeFormSchema = z.object({
   amount: euroAmountSchema,
@@ -33,7 +33,6 @@ const chargeFormSchema = z.object({
 });
 
 type ChargeFormProps = {
-  /** Who the charge is for: the recipient and the label the student sees. */
   merchant: Merchant;
   onCharge: (charge: Charge) => void;
 };

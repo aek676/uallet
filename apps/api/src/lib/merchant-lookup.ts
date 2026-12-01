@@ -6,6 +6,7 @@ import {
 } from "@repo/payments/config";
 import {
   getMerchantAttestationAddress,
+  type Merchant,
   type MerchantRegistration,
   readMerchantAttestation,
 } from "@repo/payments/merchant-registry";
@@ -14,8 +15,6 @@ import type { FetchAccount } from "#/lib/solana-rpc";
 
 /** How long a lookup is reused: how long a removed merchant keeps access. */
 export const MERCHANT_CACHE_TTL_MS = 60_000;
-
-export type Merchant = { address: Address; name: string };
 
 export type NotAMerchantReason = Extract<
   MerchantRegistration,

@@ -103,6 +103,15 @@ function decodeName(data: ReadonlyUint8Array): string | null {
   }
 }
 
+/**
+ * A registered merchant: an address with a valid attestation in the merchant
+ * registry, and the name `readMerchantAttestation` verified in it.
+ */
+export interface Merchant {
+  address: Address;
+  name: string;
+}
+
 export type MerchantRegistration =
   | {
       registered: true;

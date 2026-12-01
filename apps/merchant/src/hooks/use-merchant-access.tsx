@@ -10,9 +10,9 @@ import {
 } from "react";
 
 import { useEmbeddedWallet } from "@repo/embedded-wallet/react";
+import type { Merchant } from "@repo/payments/merchant-registry";
 
 import { apiClient } from "#/lib/api-client";
-import type { Merchant } from "#/types/merchant";
 import { loadMerchant, type MerchantCheck } from "#/utils/load-merchant";
 
 /** Who is using the app: the embedded wallet's session, then the API's check. */
