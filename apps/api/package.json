@@ -19,7 +19,8 @@
     "test": "APP_ENV=test vitest run",
     "db": "docker compose up",
     "db:stop": "docker compose stop",
-    "db:migrate": "bun src/lib/db/migrate.ts"
+    "db:migrate": "bun src/lib/db/migrate.ts",
+    "test:integration": "APP_ENV=test vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@repo/payments": "workspace:*",

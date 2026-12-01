@@ -14,6 +14,10 @@
         "DOCKER_CONFIG",
         "XDG_RUNTIME_DIR"
       ]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"],
+      "cache": false
     }
   }
 }
