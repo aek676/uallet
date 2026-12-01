@@ -197,6 +197,12 @@ Ports are fixed: wallet 5173 and merchant 5175 (Vite `strictPort`), api 5177
   and re-stages them, runs `codegen` and lints them. Don't bypass it.
 - PRs are squash-merged and the title must follow Conventional Commits, e.g.
   `feat(wallet): …` (checked in CI).
+- The PR body becomes the squash commit's message on `main`. Follow
+  `.github/pull_request_template.md`: start with `Closes #N` for each issue
+  the PR resolves (drop the line if none), then `## Summary` and `## Checks`
+  (what you verified beyond CI). Add `## Before deploying` (manual steps:
+  Infisical, Web3Auth, registry) or `## Known limits` when they apply. No HTML
+  comments: they end up in the commit.
 - GitHub Actions are pinned to a commit SHA with a version comment; zizmor
   audits the workflows.
 
