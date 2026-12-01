@@ -20,13 +20,16 @@ type AccessErrorProps = {
   onRetry: () => void;
 };
 
-/** Couldn't tell whether the logged-in account is a merchant. */
+/**
+ * Couldn't tell whether the logged-in account is a merchant. The header is an
+ * alert: it replaces the loading screen without moving focus.
+ */
 export function AccessError({ reason, onRetry }: AccessErrorProps) {
   const expired = reason === "expired";
 
   return (
     <Card className="w-full max-w-sm">
-      <CardHeader>
+      <CardHeader role="alert">
         <CardTitle>
           {expired
             ? m.merchant_session_expired_title()

@@ -26,7 +26,8 @@ type NotAMerchantProps = {
 /**
  * The account logged in, but the API refused a merchant session for it: its
  * address isn't in the merchant registry. Shows the address in full, to give
- * to whoever registers merchants.
+ * to whoever registers merchants. The header is an alert: it replaces the
+ * loading screen without moving focus.
  */
 export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
   async function copyAddress() {
@@ -40,7 +41,7 @@ export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
 
   return (
     <Card className="w-full max-w-sm">
-      <CardHeader>
+      <CardHeader role="alert">
         <CardTitle>{m.merchant_not_registered_title()}</CardTitle>
         <CardDescription>
           {m.merchant_not_registered_description()}
