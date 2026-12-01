@@ -24,6 +24,8 @@ the rest.
 | One test file                  | `aube run test --filter wallet src/features/pay/utils/payment-link.test.ts` |
 | Package boundaries             | `aube exec turbo boundaries`                                                |
 | Build without secrets          | `APP_ENV=test aube run build`                                               |
+| API migrations                 | `aube run db:migrate --filter api` (Postgres up)                            |
+| Tests against Postgres         | `docker compose up --detach --wait && aube run test:integration`            |
 
 - There is no `tsc` or `typecheck` script. Type errors come from
   `oxlint --type-aware --type-check`, i.e. `lint`.
@@ -31,7 +33,9 @@ the rest.
   the script directly in that workspace and forwards extra args. Fine for
   `test` and `dev`; for `lint` it skips `codegen`, so use the `turbo run` form.
 - CI runs format, lint, boundaries, build and test. Before finishing:
-  `aube run format:fix && aube run lint && aube run test`.
+  `aube run format:fix && aube run lint && aube run test`. `test` must never
+  need a database: tests that do are `*.integration.test.ts` (`api`), run by
+  `test:integration`, not by CI yet.
 - Workspaces: `wallet`, `merchant`, `api`, `registry` (`tools/registry`),
   `@repo/api-client`, `@repo/embedded-wallet`, `@repo/payments`,
   `@repo/i18n`, `@repo/ui`, `@repo/oxlint-config`,
@@ -81,13 +85,25 @@ the rest.
   `package.json#imports` (TypeScript, Vitest) and tsconfig `paths` (Bun 1.4
   doesn't resolve `#/` imports). Keep them in sync.
 - `api` has its own layering (`@repo/oxlint-config/api`): shared folders
-  (`config`, `lib`, `plugins`) -> `src/routes/<name>/{index,model,service}.ts`
-  -> `src/app.ts` -> `src/index.ts`. A route feature can't import another
-  one. Services and `src/lib` import only types from Elysia: they return
+  (`config`, `lib`, `plugins`) ->
+  `src/routes/<name>/{index,model,service,repository}.ts` -> `src/app.ts` ->
+  `src/index.ts`. A route feature can't import another one. Services,
+  repositories and `src/lib` import only types from Elysia: they return
   errors as values and the route maps them to `status()`. Only
   `src/index.ts` uses Bun APIs (`Bun`, `bun:*`); only `src/config/env.ts`
-  imports `varlock/env`. No `export default` in `src`. Log with `log` from
-  `#/lib/logger` (pino) or `ctx.log` in a handler, never `console`.
+  imports `varlock/env`, and only the entry points (`src/index.ts`,
+  `src/lib/db/migrate.ts`) `varlock/auto-load`. No `export default` in `src`. Log
+  with `log` from `#/lib/logger` (pino) or `ctx.log` in a handler, never
+  `console`.
+- `api`'s database lives in `src/lib/db/`: only `index.ts` imports `pg`; the
+  rest queries the `Db` (Kysely) it creates, through a feature's
+  `repository.ts` built in `src/app.ts`. The `Database` type
+  (`src/lib/db/schema.ts`) is written by hand, in the same change as each
+  migration. Migrations are forward-only `.sql` files in
+  `apps/api/migrations/` (`YYYYMMDDHHMMSS-what-it-does.sql`, the UTC time
+  it was written: `date -u +%Y%m%d%H%M%S`, never typed by hand): never edit,
+  rename or delete an applied one, a new one must sort after every one on
+  `main`, and the server never migrates on start.
 - `api` lints strictly (`suspicious` and `perf` are errors, warnings fail,
   unused `oxlint-disable` comments fail). Disable a rule only on the line,
   naming it and saying why. Every route declares a `response` schema
@@ -105,7 +121,9 @@ the rest.
 
 - Use `PAYMENT_TOKEN` from `@repo/payments/config`, never `EURC` directly, and
   never assume the classic Token program (it will become a Token-2022 token).
-  Amounts are `bigint` base units.
+  Amounts are `bigint` base units (`int8` in Postgres, read back as `bigint`).
+- The API's database stores requests, not money: balances and transfers stay
+  on-chain, and "paid" is a copy of what was checked on-chain.
 - `@repo/payments` has no UI and makes no network calls.
 - A merchant is an address with a valid attestation in the merchant registry
   (Solana Attestation Service, `MERCHANT_REGISTRY` in `@repo/payments/config`).
@@ -190,6 +208,13 @@ Ports are fixed: wallet 5173 and merchant 5175 (Vite `strictPort`), api 5177
 `aube run dev` opens Turborepo's TUI for all apps; start one app with
 `aube run dev -- --filter wallet` (through Turborepo) or
 `aube run dev --filter wallet` (aube's filter, runs `vite` directly).
+The API's Postgres listens on `127.0.0.1:5433` (`apps/api/compose.yaml`,
+included by the root `compose.yaml`). Turborepo starts it with the API's
+`dev` (`with`) as the `db` task (`docker compose up`, attached, so its logs
+show in the TUI), so `aube run dev` and `aube run dev -- --filter api` do;
+`aube run dev --filter api` (aube's filter) doesn't: run
+`aube run db --filter api` too. Ctrl+C can leave it running (the TUI doesn't
+wait for Compose to stop it): stop it with `aube run db:stop --filter api`.
 
 ## Git and PRs
 

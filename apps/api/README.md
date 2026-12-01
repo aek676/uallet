@@ -1,6 +1,6 @@
 # `api`
 
-The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com). It has a health check, [sessions](#sessions) for the wallet and for registered merchants (the app proves who the user is with the MetaMask Embedded Wallets (Web3Auth) identity token and gets a short-lived session of ours) and the [payments](#payments): the Solana Pay transaction request the merchant's QR points to, which builds the payment transaction for the wallet to sign and send. It will sponsor those payments: sign them as the fee payer too.
+The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com). It has a health check, [sessions](#sessions) for the wallet and for registered merchants (the app proves who the user is with the MetaMask Embedded Wallets (Web3Auth) identity token and gets a short-lived session of ours) and the [payments](#payments): the Solana Pay transaction request the merchant's QR points to, which builds the payment transaction for the wallet to sign and send. It will sponsor those payments: sign them as the fee payer too. It has a [Postgres database](#database) for the requests the chain can't hold, still without tables.
 
 ## Bun is only the runtime
 
@@ -17,15 +17,16 @@ bun --version   # 1.4.x
 
 Declared in [`.env.schema`](.env.schema), with the shared setup in the [root README](../../README.md#environment-variables):
 
-| Variable             | Notes                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `API_PORT`           | Port the server listens on. `5177`, from the root schema. In dev, the API's public URL (`API_PUBLIC_URL`, root schema) is `http://localhost:${API_PORT}`.                                                           |
-| `LOG_LEVEL`          | Minimum level the [logger](#logging) writes. `info` in the schema, `silent` in `.env.test`.                                                                                                                         |
-| `API_SESSION_KEY`    | Signs our [sessions](#sessions). Secret, from Infisical; a public placeholder in `.env.test`.                                                                                                                       |
-| `WEB3AUTH_CLIENT_ID` | The client ID of the Web3Auth project both apps log in with: identity tokens must carry it as audience. Read from the Infisical secret the wallet reads too (`WEB3AUTH_CLIENT_ID`), so one value for all.           |
-| `WEB3AUTH_JWKS_URL`  | Web3Auth's signing keys. Defaults to `https://api.web3auth.io/citadel-service/.well-known/jwks.json` in the schema.                                                                                                 |
-| `WEB3AUTH_ISSUER`    | `iss` of the identity tokens. Defaults to `web3auth.io` in the schema.                                                                                                                                              |
-| `SOLANA_RPC_URL`     | Solana RPC, for the latest blockhash of each [payment](#payments) and the [merchant registry](#merchant-sessions). The same Infisical secret the wallet and merchant read. Must be the registry's cluster (devnet). |
+| Variable             | Notes                                                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `API_PORT`           | Port the server listens on. `5177`, from the root schema. In dev, the API's public URL (`API_PUBLIC_URL`, root schema) is `http://localhost:${API_PORT}`.                                                                      |
+| `LOG_LEVEL`          | Minimum level the [logger](#logging) writes. `info` in the schema, `silent` in `.env.test`.                                                                                                                                    |
+| `API_SESSION_KEY`    | Signs our [sessions](#sessions). Secret, from Infisical; a public placeholder in `.env.test`.                                                                                                                                  |
+| `WEB3AUTH_CLIENT_ID` | The client ID of the Web3Auth project both apps log in with: identity tokens must carry it as audience. Read from the Infisical secret the wallet reads too (`WEB3AUTH_CLIENT_ID`), so one value for all.                      |
+| `WEB3AUTH_JWKS_URL`  | Web3Auth's signing keys. Defaults to `https://api.web3auth.io/citadel-service/.well-known/jwks.json` in the schema.                                                                                                            |
+| `WEB3AUTH_ISSUER`    | `iss` of the identity tokens. Defaults to `web3auth.io` in the schema.                                                                                                                                                         |
+| `SOLANA_RPC_URL`     | Solana RPC, for the latest blockhash of each [payment](#payments) and the [merchant registry](#merchant-sessions). The same Infisical secret the wallet and merchant read. Must be the registry's cluster (devnet).            |
+| `DATABASE_URL`       | The [database](#database). Sensitive. Defaults to the local Postgres of `compose.yaml` (`127.0.0.1:5433`, development password); `uallet_test` in `.env.test`. Elsewhere it comes from the environment, with real credentials. |
 
 Varlock loads and validates them when the server starts: [`src/index.ts`](src/index.ts) imports `varlock/auto-load` before anything else, so an invalid value stops it before it listens. The tests load them the same way, from `.env.test` (`setupFiles` in [`vitest.config.ts`](vitest.config.ts)). Read them through `#/config/env`. [`bunfig.toml`](bunfig.toml) turns off Bun's own `.env` loading, which would otherwise inject the raw `.env.local` values before Varlock resolves them.
 
@@ -33,11 +34,17 @@ These are server-only values: they never reach a browser, so they don't use the 
 
 ## Run
 
+It needs Docker (or Podman with its Docker socket) for the [database](#database).
+
 ```sh
-aube run dev --filter api
+aube run dev -- --filter api
 ```
 
+Turborepo starts the API and, alongside it, Postgres (the `db` task: `docker compose up`, attached, through `with` in [`turbo.json`](turbo.json)), so Postgres's logs show in the TUI. Ctrl+C doesn't reliably stop Postgres: Compose starts stopping the container, but Turborepo's TUI exits without waiting for it, and the container keeps running. Stop it with `aube run db:stop --filter api` (`docker compose stop`, which keeps the data). `aube run dev --filter api`, without the `--`, is aube's filter: it runs the `dev` script directly, without Turborepo, so it starts only the API. Then start Postgres yourself with `aube run db --filter api`.
+
 It runs on `http://localhost:5177` and restarts on changes (`bun --watch`). If the port is taken, Bun fails instead of picking another. The logs go through `pino-pretty`, which makes them readable.
+
+The API doesn't wait for Postgres, and doesn't apply the migrations: after the first start, or a new migration, run `aube run db:migrate --filter api`.
 
 ## Endpoints
 
@@ -122,18 +129,41 @@ The routes that cost an RPC request or a signature per call limit how often an a
 - **In memory, per process**: limits reset on restart, and each instance counts its own. Memory is bounded (10 000 keys; idle ones go first). With several instances, swap the limiter for a shared one.
 - **Not `elysia-rate-limit`**: its hook runs before the macros' `resolve`, so it can't key by the verified address (only by IP or unverified input), and it uses a fixed window. `src/app.ts` builds the plugin from the limiters (`createRateLimiters()`) and passes it to the route features that need it, like any dependency; tests build their own.
 
+## Database
+
+Postgres, through [`pg`](https://node-postgres.com) and [Kysely](https://kysely.dev). It holds **requests, not money**: balances and transfers stay on-chain. When a charge is stored (#44) and marked paid (#51), "paid" will be a copy of what was checked on-chain at `finalized`, with the signature, so it can always be checked again without the database. There are no tables yet: each feature adds its own.
+
+**Local Postgres**: [`compose.yaml`](compose.yaml) (Postgres 19, pinned by digest), included by the root [`compose.yaml`](../../compose.yaml), so `docker compose` works from the repo root and from here, on the same container (project `uallet`). It listens on `127.0.0.1:5433` only (5433, to leave 5432 to a Postgres installed on the machine), keeps its data in the `postgres-data` volume, and its user `uallet` has a development password (`uallet`), committed with the URL: it protects nothing outside this machine. It can keep running after `dev` stops ([Run](#run)): `aube run db:stop --filter api` (or `docker compose stop`) stops it, `docker compose down` removes the container, and both keep the data. To start over, `docker compose down --volumes` and run the migrations again.
+
+**Migrations**: forward-only `.sql` files in [`migrations/`](migrations), named `YYYYMMDDHHMMSS-what-it-does.sql`: the UTC time it was written, then what it does in kebab-case. Unlike a sequence number, two branches can't pick the same one, and Kysely applies them in the order of their names, so in the order they were written. Migrating refuses a name that doesn't follow it, a timestamp that isn't a real date or two files with the same one; a test also refuses a committed one in the future. To add one:
+
+1. Write the file, named after the current UTC time (`date -u +%Y%m%d%H%M%S`), e.g. `migrations/20261202143005-create-charges.sql`. Don't type the timestamp by hand. It can hold several statements.
+2. Add its tables to the `Database` type in [`src/lib/db/schema.ts`](src/lib/db/schema.ts), written by hand.
+3. Apply it: `aube run db:migrate --filter api` ([`src/lib/db/migrate.ts`](src/lib/db/migrate.ts)).
+
+Kysely's `Migrator` applies every pending file in one transaction, under a lock, and records them in `kysely_migration`; if one fails, none is applied and the command exits with 1. So a migration can't use `create index concurrently`. Never edit an applied file: Kysely compares names, not contents, so the change never runs and nothing warns. Renaming or deleting one makes it refuse to migrate, and so does a new one that sorts before one already applied (Kysely's strict order): if `main` got a newer migration while your branch was open, give yours a new timestamp before merging. The server never migrates when it starts: each deploy will need its own step.
+
+**The connection**: `createDatabase()` ([`src/lib/db/index.ts`](src/lib/db/index.ts)) builds the pool. It connects on the first query, not when created, so the tests import the app without a database. `int8` (`bigint`, `count(*)`) is read as a JS `bigint`, since amounts are base units; `numeric` is still a string. Only `src/lib/db/index.ts` imports `pg` (lint): the rest takes the `Db` it returns and queries it with Kysely. The tables' types are in [`src/lib/db/schema.ts`](src/lib/db/schema.ts), the migrator in [`src/lib/db/migrations.ts`](src/lib/db/migrations.ts).
+
+**Repositories**: a feature that stores something gets a `src/routes/<name>/repository.ts`, a factory that takes the `Db` (`createChargesRepository(db)`). `src/app.ts` builds it from its `db` and passes it to the route feature, like any dependency; the route's tests pass an in-memory double. Like a service, it imports only types from Elysia.
+
+**Shutdown**: on SIGINT or SIGTERM, `src/index.ts` stops the server (`app.stop()`, which lets the requests in flight finish) and then closes the pool (`closeDependencies()` from `src/app.ts`). Not an `onStop` hook: Elysia 1.4 doesn't await those.
+
 ## Code
 
 ```text
-src/index.ts                  loads the env and starts listening (the only place for Bun APIs)
-src/app.ts                    builds the real dependencies and composes the route features with .use(); exported without listening
-src/routes/<name>/index.ts    the feature's Elysia instance: routes, validation, status codes
-src/routes/<name>/model.ts    one `<Name>Model` object with the schemas (`t`) and a same-named type derived from it; the route maps them to status codes
-src/routes/<name>/service.ts  business logic: plain values in, plain values or errors out
-src/plugins/                  shared Elysia behaviour (auth and merchantAuth, rateLimit, error mapping)
-src/lib/                      shared clients and helpers, without HTTP (logger.ts: the logger)
-src/config/env.ts             the env, the only module that imports varlock/env
-src/config/rate-limits.ts     the routes' rate limits (applied by plugins/rate-limit.ts)
+src/index.ts                     loads the env and starts listening (the only place for Bun APIs)
+src/app.ts                       builds the real dependencies and composes the route features with .use(); exported without listening
+src/routes/<name>/index.ts       the feature's Elysia instance: routes, validation, status codes
+src/routes/<name>/model.ts       one `<Name>Model` object with the schemas (`t`) and a same-named type derived from it; the route maps them to status codes
+src/routes/<name>/service.ts     business logic: plain values in, plain values or errors out
+src/routes/<name>/repository.ts  the feature's queries, built from the `Db`
+src/plugins/                     shared Elysia behaviour (auth and merchantAuth, rateLimit, error mapping)
+src/lib/                         shared clients and helpers, without HTTP (logger.ts: the logger; db/: the database)
+src/lib/db/                      index.ts: the connection; schema.ts: the tables' types; migrations.ts: the migrator; migrate.ts: the db:migrate entry point
+src/config/env.ts                the env, the only module that imports varlock/env
+src/config/rate-limits.ts        the routes' rate limits (applied by plugins/rate-limit.ts)
+migrations/                      the database's migrations, .sql
 ```
 
 Every feature has a `model.ts`: `index.ts` can't import `t` (lint), so its schemas live there. Add `service.ts` when it has logic: [`routes/auth`](src/routes/auth) and [`routes/pay`](src/routes/pay) have all three, [`routes/health`](src/routes/health) only `index.ts` and `model.ts`. [`routes/wallet`](src/routes/wallet) and [`routes/merchant`](src/routes/merchant) have no logic of their own: `index.ts` and `model.ts`. A feature with dependencies is a factory (`authRoutes({ verifyIdToken, sessions, merchantSessions, findMerchant, limits })`): `src/app.ts` passes the real ones, tests their own.
@@ -196,7 +226,8 @@ The tests run with `LOG_LEVEL=silent`, so nothing is serialized there. To check 
 - `suspicious` and `perf` rules are errors, and the `lint` script fails on warnings (`--deny-warnings`) and on unused `oxlint-disable` comments.
 - Extra type-aware rules: no `!`, no unnecessary conditions, `strict-boolean-expressions` (numbers and strings aren't conditions: `0n` is a valid amount), exhaustive `switch`, `??` over `||`.
 - No `process.env` (use `#/config/env`), no `console` (use the [logger](#logging)), no `Bun` outside `src/index.ts`, no `export default` in `src` (Bun would serve it on its own).
-- The folder boundaries above: shared folders can't import routes or the app, route features can't import each other, services and `src/lib` import only types from `elysia`, a route's `index.ts` doesn't import `t` (schemas go in `model.ts`), nothing imports `#/index`.
+- The folder boundaries above: shared folders can't import routes or the app, route features can't import each other, services, repositories and `src/lib` import only types from `elysia`, a route's `index.ts` doesn't import `t` (schemas go in `model.ts`), nothing imports `#/index`.
+- `pg` only in `src/lib/db/index.ts`. `varlock` only in `src/config/env.ts` and the two entry points, `src/index.ts` and `src/lib/db/migrate.ts`.
 
 `tsconfig.json` extends `@repo/typescript-config/bun.json`, which adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature` and others to `strict`.
 
@@ -211,5 +242,14 @@ To disable a rule, do it on the line, naming the rule and saying why:
 ```sh
 aube run test --filter api
 ```
+
+They need no database: `*.integration.test.ts` files are left out (`vitest.config.ts`). Those run against the local Postgres, in its `uallet_test` database (`.env.test`):
+
+```sh
+docker compose up --detach --wait
+aube run test:integration --filter api
+```
+
+Each integration file starts with `createTestDatabase()` ([`lib/testing/test-database.ts`](src/lib/testing/test-database.ts)), which drops and creates `uallet_test` again (it refuses a name without `_test`), and the files run one after another. They check that the committed migrations apply to an empty database and then have nothing to do, that a file runs all its statements, that a failing one applies nothing, and that `int8` round-trips as `bigint`. CI doesn't run them yet.
 
 Test a feature through its own instance (`health.handle(new Request(...))`) and services directly. The auth tests build `authRoutes` with their own identity tokens, signed with an ES256 key generated by jose, a local key set (`createLocalJWKSet`) instead of Web3Auth's, a fake clock and a spy on `log.info`. The pay tests fake the RPC (`getLatestBlockhash`) and check the transaction against `buildPaymentTransaction`. The wallet tests sign their own sessions. The merchant tests fake the registry's RPC (`fetchAccount`) with attestations built by `@repo/payments/testing/merchant-attestation`, and move the clock to expire the lookup's cache. The rate-limit tests build the `rateLimit` plugin per app (`createRateLimiters`, with overrides; no state shared between tests), make the calls one after another (`inOrder`, [`lib/testing/in-order.ts`](src/lib/testing/in-order.ts)) and move the clock to refill them; the limiter's own tests move it too and fill it to `MAX_KEYS` to check what it forgets, and the plugin's check that it runs after the macro that resolves `address` and fails closed without one. [`src/app.test.ts`](src/app.test.ts) checks that every route declares a `response` schema, and that each kind of session is refused on the other kind's routes in the composed app. Use Vitest, not `bun:test`: the tests run under Node.
