@@ -7,31 +7,31 @@ import { m } from "#/paraglide/messages.js";
 
 const VIAS = ["notification", "look-back"] as const;
 
+/**
+ * What announced the transaction first: the subscription (the fast path) or
+ * looking back, when the notification is late or never arrives.
+ */
+export type DetectionVia = (typeof VIAS)[number];
+
 /** How the merchant app detected a payment, and how long checking it took. */
 export interface ChargeTiming {
   signature: Signature;
-  /**
-   * What announced the transaction first: the subscription (the fast path)
-   * or looking back, when the notification is late or never arrives.
-   */
-  via: (typeof VIAS)[number];
+  via: DetectionVia;
   /** `Date.now()` when the transaction was announced. */
   noticedAt: number;
   /** Announced to "Paid": fetching the transaction and validating it. */
   validateMs: number;
 }
 
-export const VIA_LABELS: Record<ChargeTiming["via"], () => string> = {
+export const VIA_LABELS: Record<DetectionVia, () => string> = {
   notification: m.merchant_via_notification,
   "look-back": m.merchant_via_look_back,
 };
 
-export function toChargeTiming(payment: {
-  signature: Signature;
-  via: ChargeTiming["via"];
-  noticedAt: number;
-  detectedAt: number;
-}): ChargeTiming {
+/** `detectedAt`: `Date.now()` when the payment was validated. */
+export function toChargeTiming(
+  payment: Omit<ChargeTiming, "validateMs"> & { detectedAt: number },
+): ChargeTiming {
   return {
     signature: payment.signature,
     via: payment.via,

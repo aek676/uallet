@@ -15,11 +15,12 @@ import { m } from "#/paraglide/messages.js";
 import {
   type ChargeTiming,
   chargeTimings,
+  type DetectionVia,
   VIA_LABELS,
 } from "#/stores/charge-timings";
 
 const VIAS: readonly {
-  via: ChargeTiming["via"];
+  via: DetectionVia;
   label: () => string;
   hint: () => string;
 }[] = [
