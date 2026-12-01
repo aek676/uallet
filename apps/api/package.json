@@ -16,7 +16,9 @@
     "codegen": "APP_ENV=test varlock codegen",
     "lint": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error",
     "lint:fix": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error --fix",
-    "test": "APP_ENV=test vitest run"
+    "test": "APP_ENV=test vitest run",
+    "db": "docker compose up",
+    "db:stop": "docker compose stop"
   },
   "dependencies": {
     "@repo/payments": "workspace:*",

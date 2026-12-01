@@ -1,0 +1,4 @@
+name: uallet
+
+include:
+  - apps/api/compose.yaml
