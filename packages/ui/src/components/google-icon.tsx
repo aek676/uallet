@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+/** Google's "G", for the "Continue with Google" buttons. Decorative. */
 export function GoogleIcon(props: ComponentProps<"svg">) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" {...props}>
