@@ -1,7 +1,12 @@
 import { defineConfig, type OxlintConfig } from "oxlint";
 
 import baseConfig from "./base.ts";
-import { NO_PARENT_IMPORTS, type Pattern, restrict } from "./lib/boundaries.ts";
+import {
+  NO_PARENT_IMPORTS,
+  noApiImports,
+  type Pattern,
+  restrict,
+} from "./lib/boundaries.ts";
 
 const API_TYPES_ONLY: Pattern = {
   regex: "^(api|elysia)(/|$)",
@@ -10,11 +15,9 @@ const API_TYPES_ONLY: Pattern = {
     'The API is server code: import only its types (`import type { App } from "api/app"`).',
 };
 
-const NO_API_IMPORTS: Pattern = {
-  regex: "^(api|elysia|@elysiajs/[^/]+)(/|$)",
-  message:
-    "Only src/client.ts imports the API's types and Eden: build on createApiClient.",
-};
+const NO_API_IMPORTS = noApiImports(
+  "Only src/client.ts imports the API's types and Eden: build on createApiClient.",
+);
 
 /**
  * `@repo/api-client`: the one place that imports the API (`api/app`, types

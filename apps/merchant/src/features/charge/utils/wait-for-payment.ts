@@ -7,6 +7,8 @@ import {
   validatePayment,
 } from "@repo/payments/validate-payment";
 
+import type { DetectionVia } from "#/stores/charge-timings";
+
 /** A transaction that mentions the charge's reference. `err`: it failed. */
 export interface PaymentCandidate {
   signature: Signature;
@@ -34,9 +36,6 @@ export interface PaymentSource {
     abortSignal: AbortSignal,
   ): Promise<PaymentTransaction | null>;
 }
-
-/** What announced a transaction: the subscription, or looking back. */
-export type DetectionVia = "notification" | "look-back";
 
 export interface DetectedPayment {
   signature: Signature;

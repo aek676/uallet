@@ -3,8 +3,8 @@ import { defineConfig, type OxlintConfig } from "oxlint";
 import {
   KEBAB_CASE_FOLDERS,
   NO_PARENT_IMPORTS,
+  noApiImports,
   noSiblingImports,
-  type Pattern,
   restrict,
   subfolders,
 } from "./lib/boundaries.ts";
@@ -30,11 +30,9 @@ const NO_FEATURE_IMPORTS = {
   regex: "^#/features(/|$)",
   message: "Shared code can't import features. Compose them in src/app.",
 };
-const NO_API_IMPORTS: Pattern = {
-  regex: "^(api|elysia|@elysiajs/[^/]+)(/|$)",
-  message:
-    "Call the API through @repo/api-client: the API is server code, and only the package imports its types and Eden.",
-};
+const NO_API_IMPORTS = noApiImports(
+  "Call the API through @repo/api-client: the API is server code, and only the package imports its types and Eden.",
+);
 
 const NO_WALLET_SDK_IMPORTS = noWalletProviderSdks(
   "Use @repo/embedded-wallet: only its adapters import a wallet provider's SDK.",

@@ -17,6 +17,14 @@ export const NO_PARENT_IMPORTS: Pattern = {
   message: "Use `#/` imports instead of `../`.",
 };
 
+/**
+ * The API (`api`), Elysia and Eden (`@elysiajs/*`): server code, and the
+ * client only `@repo/api-client` builds on.
+ */
+export function noApiImports(message: string): Pattern {
+  return { regex: "^(api|elysia|@elysiajs/[^/]+)(/|$)", message };
+}
+
 export function restrict(patterns: Pattern[]): OxlintOverride["rules"] {
   return { "no-restricted-imports": ["error", { patterns }] };
 }
