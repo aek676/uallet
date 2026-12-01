@@ -15,7 +15,8 @@
   "dependencies": {
     "@solana-program/token": "catalog:solana",
     "@solana/attestation": "catalog:solana",
-    "@solana/kit": "catalog:solana"
+    "@solana/kit": "catalog:solana",
+    "zod": "catalog:forms"
   },
   "devDependencies": {
     "@repo/oxlint-config": "workspace:*",

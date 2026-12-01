@@ -1,7 +1,8 @@
-import { isSignature, type Signature } from "@solana/kit";
+import type { Signature } from "@solana/kit";
 import { z } from "zod";
 
 import { createSampleStore } from "@repo/payments/sample-store";
+import { signatureSchema } from "@repo/payments/schemas";
 
 /** How long each stage of a payment took, as the student lived it. */
 export interface PaymentTiming {
@@ -24,9 +25,7 @@ export function totalMs(timing: PaymentTiming): number {
 const duration = z.number().nonnegative();
 
 const paymentTimingSchema = z.object({
-  signature: z.custom<Signature>(
-    (value) => typeof value === "string" && isSignature(value),
-  ),
+  signature: signatureSchema,
   startedAt: z.number().positive(),
   prepareMs: duration,
   signMs: duration,

@@ -616,6 +616,9 @@ importers:
       '@solana/kit':
         specifier: catalog:solana
         version: 8.6.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+      zod:
+        specifier: catalog:forms
+        version: 4.6.7
     devDependencies:
       '@repo/oxlint-config':
         specifier: workspace:*

@@ -1,7 +1,8 @@
-import { isSignature, type Signature } from "@solana/kit";
+import type { Signature } from "@solana/kit";
 import { z } from "zod";
 
 import { createSampleStore } from "@repo/payments/sample-store";
+import { signatureSchema } from "@repo/payments/schemas";
 
 import { m } from "#/paraglide/messages.js";
 
@@ -42,9 +43,7 @@ export function toChargeTiming(
 }
 
 const chargeTimingSchema = z.object({
-  signature: z.custom<Signature>(
-    (value) => typeof value === "string" && isSignature(value),
-  ),
+  signature: signatureSchema,
   via: z.enum(VIAS),
   noticedAt: z.number().positive(),
   validateMs: z.number().nonnegative(),

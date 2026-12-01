@@ -1,12 +1,8 @@
-import {
-  type Address,
-  isAddress,
-  isSignature,
-  type Signature,
-} from "@solana/kit";
+import type { Address, Signature } from "@solana/kit";
 import { z } from "zod";
 
 import { createSampleStore } from "@repo/payments/sample-store";
+import { addressSchema, signatureSchema } from "@repo/payments/schemas";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
 /** A payment this device sent for a charge. */
@@ -19,12 +15,8 @@ export interface SentPayment {
 }
 
 const sentPaymentSchema = z.object({
-  reference: z.custom<Address>(
-    (value) => typeof value === "string" && isAddress(value),
-  ),
-  signature: z.custom<Signature>(
-    (value) => typeof value === "string" && isSignature(value),
-  ),
+  reference: addressSchema,
+  signature: signatureSchema,
   confirmed: z.boolean(),
 });
 
