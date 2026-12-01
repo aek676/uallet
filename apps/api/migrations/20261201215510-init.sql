@@ -1,0 +1,2 @@
+-- The first migration, empty on purpose: it proves the setup. Each feature
+-- adds its own tables in a new file.

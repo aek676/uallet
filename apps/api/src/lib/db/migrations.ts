@@ -1,0 +1,94 @@
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { sql } from "kysely";
+import {
+  type Migration,
+  type MigrationProvider,
+  type MigrationResultSet,
+  Migrator,
+} from "kysely/migration";
+
+import type { Db } from "#/lib/db/index";
+
+/** `apps/api/migrations`. */
+export const MIGRATIONS_FOLDER = path.join(
+  import.meta.dirname,
+  "../../../migrations",
+);
+
+/** `YYYYMMDDHHMMSS-what-it-does.sql` (UTC): Kysely applies them by name. */
+const MIGRATION_FILE =
+  /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-[a-z0-9]+(-[a-z0-9]+)*\.sql$/;
+
+export function migrationTimestamp(file: string): Temporal.Instant | undefined {
+  const parts = MIGRATION_FILE.exec(file)?.slice(1, 7).map(Number);
+  if (parts === undefined) return undefined;
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] =
+    parts;
+  try {
+    return Temporal.PlainDateTime.from(
+      { year, month, day, hour, minute, second },
+      { overflow: "reject" },
+    )
+      .toZonedDateTime("UTC")
+      .toInstant();
+  } catch {
+    return undefined;
+  }
+}
+
+function checkMigrationFiles(files: string[]) {
+  const invalid = files.find((file) => migrationTimestamp(file) === undefined);
+  if (invalid !== undefined) {
+    throw new Error(
+      `Invalid migration name "${invalid}": use YYYYMMDDHHMMSS-what-it-does.sql, the UTC time it was written`,
+    );
+  }
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    const timestamp = file.slice(0, 14);
+    const other = seen.get(timestamp);
+    if (other !== undefined) {
+      throw new Error(
+        `Migrations "${other}" and "${file}" share a timestamp: give one a new one`,
+      );
+    }
+    seen.set(timestamp, file);
+  }
+}
+
+export function sqlMigrations(folder: string): MigrationProvider {
+  return {
+    async getMigrations() {
+      const files = (await readdir(folder))
+        .filter((file) => file.endsWith(".sql"))
+        .toSorted();
+      checkMigrationFiles(files);
+      const migrations = await Promise.all(
+        files.map(async (file): Promise<[string, Migration]> => {
+          const statements = await readFile(path.join(folder, file), "utf8");
+          return [
+            path.basename(file, ".sql"),
+            {
+              async up(db) {
+                await sql.raw(statements).execute(db);
+              },
+            },
+          ];
+        }),
+      );
+      return Object.fromEntries(migrations);
+    },
+  };
+}
+
+export function migrateToLatest(
+  db: Db,
+  folder: string = MIGRATIONS_FOLDER,
+): Promise<MigrationResultSet> {
+  return new Migrator({
+    db,
+    provider: sqlMigrations(folder),
+  }).migrateToLatest();
+}
