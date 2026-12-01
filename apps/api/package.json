@@ -25,6 +25,8 @@
     "@solana/kit": "catalog:solana",
     "elysia": "catalog:api",
     "jose": "catalog:api",
+    "kysely": "catalog:api",
+    "pg": "catalog:api",
     "pino": "catalog:api",
     "varlock": "catalog:env",
     "zod": "catalog:forms"
@@ -33,6 +35,7 @@
     "@repo/oxlint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/bun": "catalog:api",
+    "@types/pg": "catalog:api",
     "@varlock/infisical-plugin": "catalog:env",
     "oxlint": "catalog:lint",
     "pino-pretty": "catalog:api",
