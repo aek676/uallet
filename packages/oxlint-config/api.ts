@@ -75,6 +75,21 @@ export default defineConfig({
       },
     },
     {
+      files: ["src/**", "test/**"],
+      jsPlugins: [import.meta.resolve("eslint-plugin-sql")],
+      rules: {
+        "sql/format": [
+          "error",
+          { ignoreInline: false, ignoreTagless: false },
+          {
+            language: "postgresql",
+            keywordCase: "upper",
+            dataTypeCase: "upper",
+          },
+        ],
+      },
+    },
+    {
       files: ["**/*.test.ts"],
       rules: {
         "vitest/no-conditional-in-test": "error",

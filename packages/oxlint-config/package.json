@@ -19,7 +19,9 @@
     "lint:fix": "oxlint --type-aware --type-check --fix"
   },
   "dependencies": {
+    "eslint": "catalog:lint",
     "eslint-plugin-check-file": "catalog:lint",
+    "eslint-plugin-sql": "catalog:lint",
     "oxlint-tailwindcss": "catalog:lint"
   },
   "devDependencies": {
