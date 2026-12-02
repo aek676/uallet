@@ -82,6 +82,9 @@ autoInstallPeers: true
 # GHSA-37g9-w4hg-h9qr: ethers, viem and engine.io-client still pin ws 8.21. Drop with #72.
 overrides:
   "ws@^8": ^8.23.1
+  # @types/ssh2 (via testcontainers' @types/dockerode) asks for @types/node 18,
+  # whose URLSearchParams breaks the API's type-check against Node 26's.
+  "@types/ssh2>@types/node": catalog:build
 
 # eslint-plugin-check-file runs inside oxlint (`jsPlugins`) and only uses
 # `eslint` for types. Optional, so `autoInstallPeers` doesn't install ESLint.
