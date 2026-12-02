@@ -18,11 +18,6 @@ async function committedFiles() {
     .toSorted();
 }
 
-/**
- * A folder with the committed migrations, empty (the first test applies
- * them: Kysely refuses to go on if one is missing), and then `files`. Their
- * timestamps are far in the future, so they sort after any committed one.
- */
 async function folderWith(files: Record<string, string>) {
   const folder = await mkdtemp(path.join(tmpdir(), "migrations-"));
   folders.push(folder);
