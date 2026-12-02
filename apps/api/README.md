@@ -137,7 +137,7 @@ Postgres, through [`pg`](https://node-postgres.com) and [Kysely](https://kysely.
 
 **Migrations**: forward-only `.sql` files in [`migrations/`](migrations), named `YYYYMMDDHHMMSS-what-it-does.sql`: the UTC time it was written, then what it does in kebab-case. Unlike a sequence number, two branches can't pick the same one, and Kysely applies them in the order of their names, so in the order they were written. Migrating refuses a name that doesn't follow it, a timestamp that isn't a real date or two files with the same one; a test also refuses a committed one in the future. To add one:
 
-1. Write the file, named after the current UTC time (`date -u +%Y%m%d%H%M%S`), e.g. `migrations/20261202143005-create-charges.sql`. Don't type the timestamp by hand. It can hold several statements.
+1. Create it: `aube run db:new --filter api create charges` ([`src/lib/db/new-migration.ts`](src/lib/db/new-migration.ts)) writes `migrations/20261202143005-create-charges.sql`, named after the current UTC time, and never overwrites a file. Don't type the timestamp by hand. Write its SQL: it can hold several statements.
 2. Add its tables to the `Database` type in [`src/lib/db/schema.ts`](src/lib/db/schema.ts), written by hand.
 3. Apply it: `aube run db:migrate --filter api` ([`src/lib/db/migrate.ts`](src/lib/db/migrate.ts)).
 
@@ -160,7 +160,7 @@ src/routes/<name>/service.ts     business logic: plain values in, plain values o
 src/routes/<name>/repository.ts  the feature's queries, built from the `Db`
 src/plugins/                     shared Elysia behaviour (auth and merchantAuth, rateLimit, error mapping)
 src/lib/                         shared clients and helpers, without HTTP (logger.ts: the logger; db/: the database)
-src/lib/db/                      index.ts: the connection; schema.ts: the tables' types; migrations.ts: the migrator; migrate.ts: the db:migrate entry point
+src/lib/db/                      index.ts: the connection; schema.ts: the tables' types; migrations.ts: the migrator; migrate.ts and new-migration.ts: the db:migrate and db:new entry points
 src/config/env.ts                the env, the only module that imports varlock/env
 src/config/rate-limits.ts        the routes' rate limits (applied by plugins/rate-limit.ts)
 migrations/                      the database's migrations, .sql
@@ -228,7 +228,7 @@ The tests run with `LOG_LEVEL=silent`, so nothing is serialized there. To check 
 - Extra type-aware rules: no `!`, no unnecessary conditions, `strict-boolean-expressions` (numbers and strings aren't conditions: `0n` is a valid amount), exhaustive `switch`, `??` over `||`.
 - No `process.env` (use `#/config/env`), no `console` (use the [logger](#logging)), no `Bun` outside `src/index.ts`, no `export default` in `src` (Bun would serve it on its own) nor in `test`.
 - The folder boundaries above: shared folders can't import routes or the app, route features can't import each other, services, repositories and `src/lib` import only types from `elysia`, a route's `index.ts` doesn't import `t` (schemas go in `model.ts`), nothing imports `#/index`. `test/` follows the rules for all of `src` (no `../`, no `pg`, no `varlock`) and may import anything in it.
-- `pg` only in `src/lib/db/index.ts`. `varlock` only in `src/config/env.ts` and the two entry points, `src/index.ts` and `src/lib/db/migrate.ts`.
+- `pg` only in `src/lib/db/index.ts`. `varlock` only in `src/config/env.ts` and the entry points: `src/index.ts`, `src/lib/db/migrate.ts` and `src/lib/db/new-migration.ts`.
 
 `tsconfig.json` extends `@repo/typescript-config/bun.json`, which adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature` and others to `strict`.
 

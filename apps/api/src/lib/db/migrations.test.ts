@@ -6,9 +6,33 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   MIGRATIONS_FOLDER,
+  migrationFileName,
   migrationTimestamp,
   sqlMigrations,
 } from "#/lib/db/migrations";
+
+describe("migrationFileName", () => {
+  const now = Temporal.Instant.from("2026-12-02T14:30:05.987Z");
+
+  it.each([
+    ["create-charges", "20261202143005-create-charges.sql"],
+    ["Create charges", "20261202143005-create-charges.sql"],
+    ["  add paid_at to charges! ", "20261202143005-add-paid-at-to-charges.sql"],
+    ["añadir índice", "20261202143005-anadir-indice.sql"],
+  ])("names %j after the UTC time: %s", (name, file) => {
+    expect(migrationFileName(name, now)).toBe(file);
+    expect(migrationTimestamp(file)).toStrictEqual(
+      Temporal.Instant.from("2026-12-02T14:30:05Z"),
+    );
+  });
+
+  it.each(["", "  ", "---", "¿?"])(
+    "refuses %j: nothing to name it with",
+    (name) => {
+      expect(migrationFileName(name, now)).toBeUndefined();
+    },
+  );
+});
 
 describe("migrationTimestamp", () => {
   it("reads the UTC time a migration was written from its name", () => {

@@ -38,11 +38,35 @@ export function migrationTimestamp(file: string): Temporal.Instant | undefined {
   }
 }
 
+/**
+ * The file name of a new migration written at `now`:
+ * `migrationFileName("Create charges", now)` is
+ * `20261202143005-create-charges.sql`. `undefined` if `name` has no letter or
+ * digit to name it with.
+ */
+export function migrationFileName(
+  name: string,
+  now: Temporal.Instant,
+): string | undefined {
+  const slug = name
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+  if (slug === "") return undefined;
+  // `2026-12-02T14:30:05Z` -> `20261202143005`
+  const timestamp = now
+    .toString({ smallestUnit: "second" })
+    .replaceAll(/\D/g, "");
+  return `${timestamp}-${slug}.sql`;
+}
+
 function checkMigrationFiles(files: string[]) {
   const invalid = files.find((file) => migrationTimestamp(file) === undefined);
   if (invalid !== undefined) {
     throw new Error(
-      `Invalid migration name "${invalid}": use YYYYMMDDHHMMSS-what-it-does.sql, the UTC time it was written`,
+      `Invalid migration name "${invalid}": use YYYYMMDDHHMMSS-what-it-does.sql, the UTC time it was written (aube run db:new --filter api <what-it-does>)`,
     );
   }
   const seen = new Map<string, string>();

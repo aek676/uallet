@@ -21,6 +21,7 @@
     "db": "docker compose up",
     "db:stop": "docker compose stop",
     "db:migrate": "bun src/lib/db/migrate.ts",
+    "db:new": "bash -o pipefail -c 'bun src/lib/db/new-migration.ts \"$@\" | pino-pretty' --",
     "test:integration": "APP_ENV=test vitest run --project integration"
   },
   "dependencies": {

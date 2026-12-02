@@ -25,6 +25,7 @@ the rest.
 | Package boundaries             | `aube exec turbo boundaries`                                                |
 | Build without secrets          | `APP_ENV=test aube run build`                                               |
 | API migrations                 | `aube run db:migrate --filter api` (Postgres up)                            |
+| New API migration              | `aube run db:new --filter api create charges`                               |
 | Tests against Postgres         | `aube run test:integration` (Docker; Testcontainers)                        |
 
 - There is no `tsc` or `typecheck` script. Type errors come from
@@ -95,17 +96,17 @@ the rest.
   errors as values and the route maps them to `status()`. Only
   `src/index.ts` uses Bun APIs (`Bun`, `bun:*`); only `src/config/env.ts`
   imports `varlock/env`, and only the entry points (`src/index.ts`,
-  `src/lib/db/migrate.ts`) `varlock/auto-load`. No `export default` in `src`. Log
-  with `log` from `#/lib/logger` (pino) or `ctx.log` in a handler, never
-  `console`.
+  `src/lib/db/migrate.ts`, `src/lib/db/new-migration.ts`) `varlock/auto-load`.
+  No `export default` in `src`. Log with `log` from `#/lib/logger` (pino) or
+  `ctx.log` in a handler, never `console`.
 - `api`'s database lives in `src/lib/db/`: only `index.ts` imports `pg`; the
   rest queries the `Db` (Kysely) it creates, through a feature's
   `repository.ts` built in `src/app.ts`. The `Database` type
   (`src/lib/db/schema.ts`) is written by hand, in the same change as each
   migration. Migrations are forward-only `.sql` files in
   `apps/api/migrations/` (`YYYYMMDDHHMMSS-what-it-does.sql`, the UTC time
-  it was written: `date -u +%Y%m%d%H%M%S`, never typed by hand): never edit,
-  rename or delete an applied one, a new one must sort after every one on
+  it was written: create it with `db:new`, never type it by hand): never
+  edit, rename or delete an applied one, a new one must sort after every one on
   `main`, and the server never migrates on start.
 - `api` lints strictly (`suspicious` and `perf` are errors, warnings fail,
   unused `oxlint-disable` comments fail). Disable a rule only on the line,

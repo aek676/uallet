@@ -225,9 +225,9 @@ export function apiBoundaries(configUrl: string): OxlintConfig {
         rules: restrict([NO_PARENT_IMPORTS, NO_TYPEBOX_IMPORTS, NO_PG_IMPORTS]),
       },
       {
-        // The other entry point (`db:migrate`): shared code that loads the
-        // env too.
-        files: ["src/lib/db/migrate.ts"],
+        // The other entry points (`db:migrate`, `db:new`): shared code that
+        // loads the env too.
+        files: ["src/lib/db/migrate.ts", "src/lib/db/new-migration.ts"],
         rules: restrict(
           [...shared, NO_ELYSIA_VALUES].filter(
             (pattern) => pattern !== NO_VARLOCK_IMPORTS,
