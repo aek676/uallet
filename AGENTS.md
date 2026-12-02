@@ -25,17 +25,19 @@ the rest.
 | Package boundaries             | `aube exec turbo boundaries`                                                |
 | Build without secrets          | `APP_ENV=test aube run build`                                               |
 | API migrations                 | `aube run db:migrate --filter api` (Postgres up)                            |
-| Tests against Postgres         | `docker compose up --detach --wait && aube run test:integration`            |
+| Tests against Postgres         | `aube run test:integration` (Docker; Testcontainers)                        |
 
 - There is no `tsc` or `typecheck` script. Type errors come from
   `oxlint --type-aware --type-check`, i.e. `lint`.
 - `aube run <script> --filter <pkg>` is aube's filter, not Turborepo's: it runs
   the script directly in that workspace and forwards extra args. Fine for
   `test` and `dev`; for `lint` it skips `codegen`, so use the `turbo run` form.
-- CI runs format, lint, boundaries, build and test. Before finishing:
-  `aube run format:fix && aube run lint && aube run test`. `test` must never
-  need a database: tests that do are `*.integration.test.ts` (`api`), run by
-  `test:integration`, not by CI yet.
+- CI runs format, lint, boundaries, build, test and test:integration. Before
+  finishing: `aube run format:fix && aube run lint && aube run test`. `test`
+  must never need a database: tests that do go in `apps/api/test/`, run by
+  `test:integration` on a Postgres container that Testcontainers starts
+  (Docker). Each file creates its own database with `createTestDatabase()`
+  (`#test/database`).
 - Workspaces: `wallet`, `merchant`, `api`, `registry` (`tools/registry`),
   `@repo/api-client`, `@repo/embedded-wallet`, `@repo/payments`,
   `@repo/i18n`, `@repo/ui`, `@repo/oxlint-config`,
@@ -83,7 +85,8 @@ the rest.
   lint this; elsewhere it's a convention. A `#/*` map in `package.json#imports` lists
   `./src/*` first: Vite only takes the first target. `api` declares `#/*` twice:
   `package.json#imports` (TypeScript, Vitest) and tsconfig `paths` (Bun 1.4
-  doesn't resolve `#/` imports). Keep them in sync.
+  doesn't resolve `#/` imports). Keep them in sync. Its `test/` (integration
+  tests) imports its helpers with `#test/*`, in `package.json#imports` only.
 - `api` has its own layering (`@repo/oxlint-config/api`): shared folders
   (`config`, `lib`, `plugins`) ->
   `src/routes/<name>/{index,model,service,repository}.ts` -> `src/app.ts` ->

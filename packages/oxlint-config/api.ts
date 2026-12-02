@@ -54,7 +54,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/**"],
+      files: ["src/**", "test/**"],
       rules: {
         "import/no-default-export": "error",
         "no-console": "error",
@@ -146,7 +146,18 @@ export function apiBoundaries(configUrl: string): OxlintConfig {
   return defineConfig({
     overrides: [
       KEBAB_CASE_FOLDERS,
-      { files: ["src/**"], rules: restrict(EVERYWHERE) },
+      {
+        ...KEBAB_CASE_FOLDERS,
+        files: ["test/**"],
+        rules: {
+          "check-file/folder-naming-convention": [
+            "error",
+            { "test/**/": "KEBAB_CASE" },
+          ],
+        },
+      },
+      // The integration tests (`test:integration`), with their helpers.
+      { files: ["src/**", "test/**"], rules: restrict(EVERYWHERE) },
       {
         files: SHARED_DIRS.map((dir) => `src/${dir}/**`),
         rules: restrict(shared),

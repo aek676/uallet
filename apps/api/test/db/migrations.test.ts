@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "#/lib/db/index";
 import { MIGRATIONS_FOLDER, migrateToLatest } from "#/lib/db/migrations";
-import { createTestDatabase } from "#/lib/testing/test-database";
+import { createTestDatabase } from "#test/database";
 
 let db: Db;
 const folders: string[] = [];

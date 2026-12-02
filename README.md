@@ -29,7 +29,7 @@ Each package and app is 100% [TypeScript](https://www.typescriptlang.org/).
 
 aube installs every dependency and runs every script; don't use `bun install`, `bun add` or `bunx`. Node (the version in `devEngines`, which aube provides) runs the tooling, the React apps' dev servers and all the tests. [Bun](https://bun.com) 1.4.x is only the runtime of `apps/api` and of the `tools/registry` commands: install it once (`curl -fsSL https://bun.com/install | bash`) so `bun` is on your `PATH`.
 
-The API's database is a local Postgres in Docker (or Podman with its Docker socket): [`compose.yaml`](compose.yaml) includes each workspace's own Compose file (today [`apps/api/compose.yaml`](apps/api/compose.yaml)), and `aube run dev` starts it alongside the API; Ctrl+C can leave it running: stop it with `aube run db:stop --filter api`. `aube run test` needs no database; `aube run test:integration` runs the tests that do, with Postgres up (`docker compose up --detach --wait`). See the [API README](apps/api/README.md#database).
+The API's database is a local Postgres in Docker (or Podman with its Docker socket): [`compose.yaml`](compose.yaml) includes each workspace's own Compose file (today [`apps/api/compose.yaml`](apps/api/compose.yaml)), and `aube run dev` starts it alongside the API; Ctrl+C can leave it running: stop it with `aube run db:stop --filter api`. `aube run test` needs no database; `aube run test:integration` runs the tests that do, each run on its own Postgres container (Testcontainers: it needs Docker, not the Compose database). See the [API README](apps/api/README.md#database).
 
 ### Utilities
 

@@ -17,7 +17,13 @@
     },
     "test:integration": {
       "dependsOn": ["transit"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": [
+        "DOCKER_HOST",
+        "DOCKER_CONFIG",
+        "XDG_RUNTIME_DIR",
+        "TESTCONTAINERS_*"
+      ]
     }
   }
 }

@@ -1,9 +1,17 @@
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     setupFiles: ["varlock/auto-load"],
-    // Those need a real Postgres: `test:integration`.
-    exclude: [...configDefaults.exclude, "**/*.integration.test.ts"],
+    projects: [
+      { test: { name: "unit", include: ["src/**/*.test.ts"] } },
+      {
+        test: {
+          name: "integration",
+          include: ["test/**/*.test.ts"],
+          globalSetup: ["test/global-setup.ts"],
+        },
+      },
+    ],
   },
 });
