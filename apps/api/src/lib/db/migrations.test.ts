@@ -5,11 +5,69 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  checkMigrationChanges,
   MIGRATIONS_FOLDER,
   migrationFileName,
   migrationTimestamp,
   sqlMigrations,
 } from "#/lib/db/migrations";
+
+describe("checkMigrationChanges", () => {
+  const onBase = [
+    "20261201215510-init.sql",
+    "20261202090000-create-charges.sql",
+  ];
+
+  it("accepts new migrations after the latest one on the base", () => {
+    expect(
+      checkMigrationChanges(onBase, [
+        { status: "A", file: "20261203100000-add-paid-at.sql" },
+        { status: "A", file: "20261203110000-index-paid-at.sql" },
+      ]),
+    ).toStrictEqual([]);
+  });
+
+  it("accepts anything when the base has no migrations", () => {
+    expect(
+      checkMigrationChanges(
+        [],
+        [{ status: "A", file: "20261201215510-init.sql" }],
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("ignores files that aren't migrations", () => {
+    expect(
+      checkMigrationChanges(onBase, [{ status: "M", file: "README.md" }]),
+    ).toStrictEqual([]);
+  });
+
+  it.each(["M", "D", "T"])(
+    "refuses a migration of the base that was changed (%s)",
+    (status) => {
+      expect(
+        checkMigrationChanges(onBase, [
+          { status, file: "20261201215510-init.sql" },
+        ]),
+      ).toStrictEqual([
+        `20261201215510-init.sql: changed (${status}) a migration that may be applied. Add a new one instead.`,
+      ]);
+    },
+  );
+
+  it.each([
+    ["older than the latest", "20261202080000-add-paid-at.sql"],
+    ["as old as the latest", "20261202090000-add-paid-at.sql"],
+    // Written in the same second on another machine.
+    ["as old as the latest, after it by name", "20261202090000-drop-x.sql"],
+  ])("refuses a new migration %s", (_reason, file) => {
+    expect(
+      checkMigrationChanges(onBase, [{ status: "A", file }]),
+    ).toStrictEqual([
+      `${file}: isn't newer than 20261202090000-create-charges.sql, the latest on the base. Give it a new timestamp: aube run db:new --filter api <what-it-does>, then move its SQL there.`,
+    ]);
+  });
+});
 
 describe("migrationFileName", () => {
   const now = Temporal.Instant.from("2026-12-02T14:30:05.987Z");

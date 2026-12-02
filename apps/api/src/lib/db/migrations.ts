@@ -62,6 +62,38 @@ export function migrationFileName(
   return `${timestamp}-${slug}.sql`;
 }
 
+export interface MigrationChange {
+  status: string;
+  file: string;
+}
+
+export function checkMigrationChanges(
+  onBase: string[],
+  changes: MigrationChange[],
+): string[] {
+  const latest = onBase
+    .filter((file) => file.endsWith(".sql"))
+    .toSorted()
+    .at(-1);
+  return changes
+    .filter(({ file }) => file.endsWith(".sql"))
+    .flatMap(({ status, file }) => {
+      if (status !== "A") {
+        return [
+          `${file}: changed (${status}) a migration that may be applied. Add a new one instead.`,
+        ];
+      }
+      // By timestamp, not by name: one written in the same second elsewhere
+      // sorts after it by name, but Kysely refuses two with one timestamp.
+      if (latest !== undefined && file.slice(0, 14) <= latest.slice(0, 14)) {
+        return [
+          `${file}: isn't newer than ${latest}, the latest on the base. Give it a new timestamp: aube run db:new --filter api <what-it-does>, then move its SQL there.`,
+        ];
+      }
+      return [];
+    });
+}
+
 function checkMigrationFiles(files: string[]) {
   const invalid = files.find((file) => migrationTimestamp(file) === undefined);
   if (invalid !== undefined) {

@@ -26,6 +26,7 @@ the rest.
 | Build without secrets          | `APP_ENV=test aube run build`                                               |
 | API migrations                 | `aube run db:migrate --filter api` (Postgres up)                            |
 | New API migration              | `aube run db:new --filter api create charges`                               |
+| Check migrations against main  | `aube run db:check --filter api`                                            |
 | Tests against Postgres         | `aube run test:integration` (Docker; Testcontainers)                        |
 
 - There is no `tsc` or `typecheck` script. Type errors come from
@@ -33,7 +34,8 @@ the rest.
 - `aube run <script> --filter <pkg>` is aube's filter, not Turborepo's: it runs
   the script directly in that workspace and forwards extra args. Fine for
   `test` and `dev`; for `lint` it skips `codegen`, so use the `turbo run` form.
-- CI runs format, lint, boundaries, build, test and test:integration. Before
+- CI runs format, lint, boundaries, build, test and test:integration, and on
+  PRs `db:check` (`api`'s migrations against the base branch). Before
   finishing: `aube run format:fix && aube run lint && aube run test`. `test`
   must never need a database: tests that do go in `apps/api/test/`, run by
   `test:integration` on a Postgres container that Testcontainers starts
@@ -96,7 +98,8 @@ the rest.
   errors as values and the route maps them to `status()`. Only
   `src/index.ts` uses Bun APIs (`Bun`, `bun:*`); only `src/config/env.ts`
   imports `varlock/env`, and only the entry points (`src/index.ts`,
-  `src/lib/db/migrate.ts`, `src/lib/db/new-migration.ts`) `varlock/auto-load`.
+  `src/lib/db/migrate.ts`, `src/lib/db/new-migration.ts`,
+  `src/lib/db/check-migrations.ts`) `varlock/auto-load`.
   No `export default` in `src`. Log with `log` from `#/lib/logger` (pino) or
   `ctx.log` in a handler, never `console`.
 - `api`'s database lives in `src/lib/db/`: only `index.ts` imports `pg`; the

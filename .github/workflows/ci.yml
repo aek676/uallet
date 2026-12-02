@@ -146,6 +146,29 @@ jobs:
       - name: Audit dependencies
         run: aube audit --audit-level=high
 
+  migrations:
+    name: Check migrations
+    # Compares the PR with its base branch: nothing to compare on a push.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # compares with the tip of the base branch
+          persist-credentials: false
+
+      - name: Setup
+        uses: $/.github/actions/setup
+
+      - name: Check the migrations against the base branch
+        run: aube run db:check --filter api "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   secrets:
     name: Scan for secrets
     runs-on: ubuntu-latest
@@ -170,7 +193,8 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [format, lint, build, test, test-integration, audit, secrets]
+    needs:
+      [format, lint, build, test, test-integration, audit, migrations, secrets]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
