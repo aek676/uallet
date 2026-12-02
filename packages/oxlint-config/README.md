@@ -18,7 +18,7 @@ export default defineConfig({
 
 ## Configs
 
-- `@repo/oxlint-config/base`: any TypeScript workspace.
+- `@repo/oxlint-config/base`: any TypeScript workspace. In tests, `it`, never `test` (`vitest/consistent-test-it`, also outside a `describe`).
 - `@repo/oxlint-config/react`: React workspaces. Extends `base` and the [`oxlint-tailwindcss`](https://oxlint-tailwindcss.pages.dev) recommended rules (class order is left to oxfmt). Set the CSS entry point in the workspace's own config, since oxlint drops `settings` from extended configs:
 
 ```ts
