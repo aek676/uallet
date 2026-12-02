@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#/*": "./src/*.ts"
+    "#/*": "./src/*.ts",
+    "#test/*": "./test/*.ts"
   },
   "exports": {
     "./app": {
@@ -16,13 +17,19 @@
     "codegen": "APP_ENV=test varlock codegen",
     "lint": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error",
     "lint:fix": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error --fix",
-    "test": "APP_ENV=test vitest run"
+    "test": "APP_ENV=test vitest run --project unit",
+    "db": "docker compose up",
+    "db:stop": "docker compose stop",
+    "db:migrate": "bun src/lib/db/migrate.ts",
+    "test:integration": "APP_ENV=test vitest run --project integration"
   },
   "dependencies": {
     "@repo/payments": "workspace:*",
     "@solana/kit": "catalog:solana",
     "elysia": "catalog:api",
     "jose": "catalog:api",
+    "kysely": "catalog:api",
+    "pg": "catalog:api",
     "pino": "catalog:api",
     "varlock": "catalog:env",
     "zod": "catalog:forms"
@@ -30,14 +37,17 @@
   "devDependencies": {
     "@repo/oxlint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@testcontainers/postgresql": "catalog:test",
     "@types/bun": "catalog:api",
+    "@types/pg": "catalog:api",
     "@varlock/infisical-plugin": "catalog:env",
     "oxlint": "catalog:lint",
     "pino-pretty": "catalog:api",
     "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
-    "vitest": "catalog:test"
+    "vitest": "catalog:test",
+    "yaml": "catalog:test"
   },
   "engines": {
     "bun": ">=1.4.0 <1.5.0"

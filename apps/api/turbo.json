@@ -1,0 +1,29 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "with": ["db"]
+    },
+    "db": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "DOCKER_HOST",
+        "DOCKER_CONTEXT",
+        "DOCKER_CONFIG",
+        "XDG_RUNTIME_DIR"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"],
+      "cache": false,
+      "passThroughEnv": [
+        "DOCKER_HOST",
+        "DOCKER_CONFIG",
+        "XDG_RUNTIME_DIR",
+        "TESTCONTAINERS_*"
+      ]
+    }
+  }
+}

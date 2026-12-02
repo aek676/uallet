@@ -4,6 +4,7 @@ import { createRemoteJWKSet } from "jose";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
+import { createDatabase } from "#/lib/db/index";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import {
@@ -35,6 +36,8 @@ const rateLimit = createRateLimit(createRateLimiters());
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
+
+const db = createDatabase(ENV.databaseUrl);
 
 export const app = new Elysia()
   .use(requestLogging)
@@ -68,6 +71,10 @@ export const app = new Elysia()
       merchantAuth: merchantAuth({ sessions: merchantSessions, findMerchant }),
     }),
   );
+
+export async function closeDependencies(): Promise<void> {
+  await db.destroy();
+}
 
 export type App = typeof app;
 

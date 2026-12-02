@@ -54,7 +54,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/**"],
+      files: ["src/**", "test/**"],
       rules: {
         "import/no-default-export": "error",
         "no-console": "error",
@@ -72,6 +72,21 @@ export default defineConfig({
       files: ["src/index.ts"],
       rules: {
         "no-restricted-globals": "off",
+      },
+    },
+    {
+      files: ["src/**", "test/**"],
+      jsPlugins: [import.meta.resolve("eslint-plugin-sql")],
+      rules: {
+        "sql/format": [
+          "error",
+          { ignoreInline: false, ignoreTagless: false },
+          {
+            language: "postgresql",
+            keywordCase: "upper",
+            dataTypeCase: "upper",
+          },
+        ],
       },
     },
     {
@@ -112,6 +127,11 @@ const NO_VARLOCK_IMPORTS: Pattern = {
   regex: "^varlock(/|$)",
   message: "Read variables through `#/config/env`.",
 };
+const NO_PG_IMPORTS: Pattern = {
+  regex: "^pg(/|$)",
+  message:
+    "Only src/lib/db/index.ts imports the driver. Take the `Db` it creates as a dependency and query it with Kysely.",
+};
 const NO_ELYSIA_VALUES: Pattern = {
   regex: "^(elysia|@elysiajs/[^/]+|@elysia/[^/]+)(/|$)",
   allowTypeImports: true,
@@ -131,6 +151,7 @@ const EVERYWHERE = [
   NO_BUN_IMPORTS,
   NO_TYPEBOX_IMPORTS,
   NO_VARLOCK_IMPORTS,
+  NO_PG_IMPORTS,
 ];
 
 export function apiBoundaries(configUrl: string): OxlintConfig {
@@ -140,12 +161,31 @@ export function apiBoundaries(configUrl: string): OxlintConfig {
   return defineConfig({
     overrides: [
       KEBAB_CASE_FOLDERS,
-      { files: ["src/**"], rules: restrict(EVERYWHERE) },
+      {
+        ...KEBAB_CASE_FOLDERS,
+        files: ["test/**"],
+        rules: {
+          "check-file/folder-naming-convention": [
+            "error",
+            { "test/**/": "KEBAB_CASE" },
+          ],
+        },
+      },
+      // The integration tests (`test:integration`), with their helpers.
+      { files: ["src/**", "test/**"], rules: restrict(EVERYWHERE) },
       {
         files: SHARED_DIRS.map((dir) => `src/${dir}/**`),
         rules: restrict(shared),
       },
       { files: ["src/lib/**"], rules: restrict([...shared, NO_ELYSIA_VALUES]) },
+      {
+        files: ["src/lib/db/index.ts"],
+        rules: restrict(
+          [...shared, NO_ELYSIA_VALUES].filter(
+            (pattern) => pattern !== NO_PG_IMPORTS,
+          ),
+        ),
+      },
       {
         files: ["src/config/env.ts"],
         rules: restrict(
@@ -172,14 +212,27 @@ export function apiBoundaries(configUrl: string): OxlintConfig {
             rules: restrict([...featurePatterns, NO_INLINE_SCHEMAS]),
           },
           {
-            files: [`src/routes/${feature}/service.ts`],
+            files: [
+              `src/routes/${feature}/service.ts`,
+              `src/routes/${feature}/repository.ts`,
+            ],
             rules: restrict([...featurePatterns, NO_ELYSIA_VALUES]),
           },
         ];
       }),
       {
         files: ["src/index.ts"],
-        rules: restrict([NO_PARENT_IMPORTS, NO_TYPEBOX_IMPORTS]),
+        rules: restrict([NO_PARENT_IMPORTS, NO_TYPEBOX_IMPORTS, NO_PG_IMPORTS]),
+      },
+      {
+        // The other entry point (`db:migrate`): shared code that loads the
+        // env too.
+        files: ["src/lib/db/migrate.ts"],
+        rules: restrict(
+          [...shared, NO_ELYSIA_VALUES].filter(
+            (pattern) => pattern !== NO_VARLOCK_IMPORTS,
+          ),
+        ),
       },
     ],
   });

@@ -9,9 +9,10 @@ stay in each README; this links to them instead of repeating them.
 Both apps are static single-page apps. `apps/api` (Elysia on Bun) authenticates
 wallet users and registered merchants (see [API sessions](#api-sessions)) and builds the payment
 transactions the wallet signs: the merchant's QR is a Solana Pay transaction
-request to it. It has no database: the charge travels in the link, and the
-chain is still the only state the apps share. It will sponsor the wallet's
-transaction fees.
+request to it. It has a Postgres database for requests (not money), still
+without tables: the charge travels in the link for now (stored charges, #44),
+and the chain is still the only state the apps share. It will sponsor the
+wallet's transaction fees.
 
 ```mermaid
 flowchart LR
@@ -24,6 +25,7 @@ flowchart LR
   W -- session, POST /pay --> API[api]
   M -- merchant session, GET /merchant/me --> API
   API -- latest blockhash, registry --> R
+  API --> DB[(Postgres)]
   W -- sign --> A[Web3Auth<br/>embedded wallet]
   M -- login --> A
   W -- send tx, balances --> R[(Solana RPC + WebSocket)]
@@ -232,7 +234,8 @@ Details: the [api](../apps/api/README.md#sessions) and
 | Decision                                                                         | Why                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                |
-| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge travels in the link's query, so the API stores nothing.                                                           |
+| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge travels in the link's query, so for now the API stores nothing (stored charges: #44).                             |
+| The API's Postgres stores requests, not money.                                   | Balances and transfers stay on-chain. "Paid" will be a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                    |
 | The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                         |
 | The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                  |
 | Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                        |
@@ -241,7 +244,7 @@ Details: the [api](../apps/api/README.md#sessions) and
 | `PAYMENT_TOKEN` instead of `EURC` in the apps.                                   | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                           |
 | The charge lives in the URL (merchant) and the payment link in the URL (wallet). | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't.                                                                                                                                   |
 | No automatic payment retry.                                                      | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                  |
-| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps nothing; the wallet also uses it to recognise payments it already sent.                                                                                                                                                   |
+| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps no payments; the wallet also uses it to recognise payments it already sent.                                                                                                                                               |
 | Env values are validated at build time (Varlock) and end up in the bundle.       | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                   |
 
 ## Merchant registry
@@ -382,4 +385,5 @@ Details and numbers: the _Known issues_ sections of the
 | API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
 | The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`            |
 | API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`    |
+| API database and migrations     | `apps/api/src/lib/db/`, `apps/api/migrations/`, `compose.yaml`                        |
 | Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |
