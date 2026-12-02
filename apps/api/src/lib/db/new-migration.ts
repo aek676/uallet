@@ -21,14 +21,9 @@ if (file === undefined) {
   );
   process.exitCode = 1;
 } else {
-  const header = [
-    `-- ${name}`,
-    "-- Forward-only: once applied anywhere, never edit, rename or delete it.",
-    "-- Runs in one transaction with the other pending ones (no `CONCURRENTLY`),",
-    "-- and fails if it waits more than 5 s for a lock (`lock_timeout`).",
-    "",
-  ].join("\n");
   // `wx`: never overwrite a migration.
-  await writeFile(path.join(MIGRATIONS_FOLDER, file), header, { flag: "wx" });
+  await writeFile(path.join(MIGRATIONS_FOLDER, file), `-- ${name}\n`, {
+    flag: "wx",
+  });
   log.info({ file: `migrations/${file}` }, "Migration created");
 }
