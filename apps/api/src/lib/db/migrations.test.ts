@@ -41,7 +41,7 @@ describe("sqlMigrations", () => {
     const folder = await mkdtemp(path.join(tmpdir(), "migrations-"));
     folders.push(folder);
     await Promise.all(
-      files.map((file) => writeFile(path.join(folder, file), "select 1;")),
+      files.map((file) => writeFile(path.join(folder, file), "SELECT 1;")),
     );
     return folder;
   }

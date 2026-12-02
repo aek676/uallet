@@ -40,9 +40,15 @@ async function folderWith(files: Record<string, string>) {
 
 async function tables() {
   const { rows } = await sql<{ name: string }>`
-    select table_name as name from information_schema.tables
-    where table_schema = 'public' and table_name not like 'kysely_%'
-    order by table_name
+    SELECT
+      table_name AS name
+    FROM
+      information_schema.tables
+    WHERE
+      table_schema = 'public'
+      AND table_name NOT LIKE 'kysely_%'
+    ORDER BY
+      table_name
   `.execute(db);
   return rows.map((row) => row.name);
 }
@@ -79,9 +85,9 @@ describe("a migration file", () => {
   it("runs all its statements", async () => {
     const folder = await folderWith({
       "29990101000001-two-tables.sql": `
-        create table one (id int8 primary key);
+        CREATE TABLE one (id INT8 PRIMARY KEY);
         -- a comment between statements; and a semicolon in it
-        create table two (id int8 primary key references one (id));
+        CREATE TABLE two (id INT8 PRIMARY KEY REFERENCES one (id));
       `,
     });
     const { error } = await migrateToLatest(db, folder);
@@ -92,9 +98,9 @@ describe("a migration file", () => {
   it("applies nothing when a statement fails", async () => {
     const folder = await folderWith({
       "29990101000001-two-tables.sql": "-- applied by the previous test\n",
-      "29990101000002-fine.sql": "create table three (id int8 primary key);",
+      "29990101000002-fine.sql": "CREATE TABLE three (id INT8 PRIMARY KEY);",
       "29990101000003-broken.sql":
-        "create table four (id int8 primary key); select 1 / 0;",
+        "CREATE TABLE four (id INT8 PRIMARY KEY); SELECT 1 / 0;",
     });
     const { error, results } = await migrateToLatest(db, folder);
     expect(error).toBeInstanceOf(Error);
@@ -110,7 +116,8 @@ describe("int8", () => {
   it("is read and written as bigint, beyond what a number holds", async () => {
     const amount = 9_007_199_254_740_993n;
     const { rows } = await sql<{ amount: bigint }>`
-      select ${amount}::int8 as amount
+      SELECT
+        ${amount}::INT8 AS amount
     `.execute(db);
     expect(rows).toStrictEqual([{ amount }]);
   });

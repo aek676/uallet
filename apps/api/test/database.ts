@@ -10,7 +10,9 @@ export async function createTestDatabase(): Promise<Db> {
   const name = `test_${randomBytes(8).toString("hex")}`;
   const admin = createDatabase(url.href);
   try {
-    await sql`create database ${sql.id(name)}`.execute(admin);
+    await sql`
+      CREATE DATABASE ${sql.id(name)}
+    `.execute(admin);
   } finally {
     await admin.destroy();
   }
