@@ -8,13 +8,20 @@ import { log } from "#/lib/logger";
 const db = createDatabase(ENV.databaseUrl);
 try {
   const { error, results = [] } = await migrateToLatest(db);
-  for (const { migrationName, status } of results) {
-    log.info({ migration: migrationName, status }, "Migration");
-  }
   if (error === undefined) {
+    for (const { migrationName } of results) {
+      log.info({ migration: migrationName }, "Migration applied");
+    }
     log.info({ applied: results.length }, "Database up to date");
   } else {
-    log.error({ err: error }, "Migration failed: nothing was applied");
+    // Kysely reports the ones before the failure as `Success`, but they ran in
+    // the same transaction. Not "nothing was applied": a connection lost while
+    // committing fails too, and then the commit may have happened.
+    const failed = results.find(({ status }) => status === "Error");
+    log.error(
+      { err: error, migration: failed?.migrationName },
+      "Migration failed: run db:migrate again to see what's still pending",
+    );
     process.exitCode = 1;
   }
 } finally {
