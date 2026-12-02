@@ -92,6 +92,12 @@ export default defineConfig({
       files: ["**/*.test.ts", "**/*.test.tsx"],
       plugins: ["vitest"],
       rules: {
+        // `it` everywhere, also outside a `describe` (the default asks for
+        // `test` there).
+        "vitest/consistent-test-it": [
+          "error",
+          { fn: "it", withinDescribe: "it" },
+        ],
         "vitest/no-identical-title": "error",
         "vitest/no-import-node-test": "error",
         "vitest/no-interpolation-in-snapshots": "error",

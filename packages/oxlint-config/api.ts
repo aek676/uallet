@@ -77,7 +77,6 @@ export default defineConfig({
     {
       files: ["**/*.test.ts"],
       rules: {
-        "vitest/consistent-test-it": "error",
         "vitest/no-conditional-in-test": "error",
         "vitest/prefer-strict-equal": "error",
       },
