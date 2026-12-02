@@ -82,7 +82,32 @@ function checkMigrationFiles(files: string[]) {
   }
 }
 
-export function sqlMigrations(folder: string): MigrationProvider {
+export interface MigrationOptions {
+  /** The folder of the `.sql` files. Default: `migrations/`. */
+  folder?: string;
+  /**
+   * How long a migration waits for a lock before it fails, e.g. `"5s"`
+   * (Postgres' `lock_timeout`). Default: 5 seconds.
+   */
+  lockTimeout?: string;
+}
+
+/**
+ * Waiting longer for a table's lock means queueing every query that comes
+ * after on it: better to fail and migrate again.
+ */
+const LOCK_TIMEOUT = "5s";
+
+/**
+ * The `.sql` files of a folder as forward-only migrations: each file runs
+ * whole, as written, and there is no `down`. Before each one, `lock_timeout`
+ * is set again for the transaction, so a file that changes it doesn't change
+ * the next one's.
+ */
+export function sqlMigrations({
+  folder = MIGRATIONS_FOLDER,
+  lockTimeout = LOCK_TIMEOUT,
+}: MigrationOptions = {}): MigrationProvider {
   return {
     async getMigrations() {
       const files = (await readdir(folder))
@@ -96,6 +121,11 @@ export function sqlMigrations(folder: string): MigrationProvider {
             path.basename(file, ".sql"),
             {
               async up(db) {
+                // `SET LOCAL`, but with the value as a parameter.
+                await sql`
+                  SELECT
+                    set_config('lock_timeout', ${lockTimeout}, TRUE)
+                `.execute(db);
                 await sql.raw(statements).execute(db);
               },
             },
@@ -109,10 +139,10 @@ export function sqlMigrations(folder: string): MigrationProvider {
 
 export function migrateToLatest(
   db: Db,
-  folder: string = MIGRATIONS_FOLDER,
+  options: MigrationOptions = {},
 ): Promise<MigrationResultSet> {
   return new Migrator({
     db,
-    provider: sqlMigrations(folder),
+    provider: sqlMigrations(options),
   }).migrateToLatest();
 }

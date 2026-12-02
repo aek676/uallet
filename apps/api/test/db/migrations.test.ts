@@ -89,7 +89,7 @@ describe("a migration file", () => {
         CREATE TABLE two (id INT8 PRIMARY KEY REFERENCES one (id));
       `,
     });
-    const { error } = await migrateToLatest(db, folder);
+    const { error } = await migrateToLatest(db, { folder });
     expect(error).toBeUndefined();
     expect(await tables()).toStrictEqual(["one", "two"]);
   });
@@ -98,7 +98,9 @@ describe("a migration file", () => {
     const applied = {
       "29990101000001-one.sql": "CREATE TABLE one (id INT8 PRIMARY KEY);",
     };
-    const before = await migrateToLatest(db, await folderWith(applied));
+    const before = await migrateToLatest(db, {
+      folder: await folderWith(applied),
+    });
     expect(before.error).toBeUndefined();
 
     const folder = await folderWith({
@@ -107,13 +109,68 @@ describe("a migration file", () => {
       "29990101000003-broken.sql":
         "CREATE TABLE three (id INT8 PRIMARY KEY); SELECT 1 / 0;",
     });
-    const { error, results } = await migrateToLatest(db, folder);
+    const { error, results } = await migrateToLatest(db, { folder });
     expect(error).toBeInstanceOf(Error);
     expect(results?.map((result) => result.status)).toStrictEqual([
       "Success",
       "Error",
     ]);
     expect(await tables()).toStrictEqual(["one"]);
+  });
+});
+
+describe("lock_timeout", () => {
+  it("is set again before each file, whatever the one before set", async () => {
+    const folder = await folderWith({
+      "29990101000001-wait-longer.sql": "SET LOCAL lock_timeout = '1h';",
+      "29990101000002-record-it.sql":
+        "CREATE TABLE lock_timeouts AS SELECT current_setting('lock_timeout') AS value;",
+    });
+    const { error } = await migrateToLatest(db, {
+      folder,
+      lockTimeout: "100ms",
+    });
+    expect(error).toBeUndefined();
+    const { rows } = await sql<{ value: string }>`
+      SELECT
+        value
+      FROM
+        lock_timeouts
+    `.execute(db);
+    expect(rows).toStrictEqual([{ value: "100ms" }]);
+  });
+
+  it("fails a migration that waits longer for a lock, and applies nothing", async () => {
+    const applied = {
+      "29990101000001-one.sql": "CREATE TABLE one (id INT8 PRIMARY KEY);",
+    };
+    const before = await migrateToLatest(db, {
+      folder: await folderWith(applied),
+    });
+    expect(before.error).toBeUndefined();
+
+    const folder = await folderWith({
+      ...applied,
+      "29990101000002-add-name.sql": "ALTER TABLE one ADD COLUMN name TEXT;",
+    });
+    // Another connection holds the table, like a long query would.
+    const result = await db.transaction().execute(async (trx) => {
+      await sql`
+        LOCK TABLE one IN ACCESS SHARE MODE
+      `.execute(trx);
+      return migrateToLatest(db, { folder, lockTimeout: "100ms" });
+    });
+    // 55P03: lock_not_available.
+    expect(result.error).toMatchObject({ code: "55P03" });
+    const { rows } = await sql<{ name: string }>`
+      SELECT
+        column_name AS name
+      FROM
+        information_schema.columns
+      WHERE
+        table_name = 'one'
+    `.execute(db);
+    expect(rows).toStrictEqual([{ name: "id" }]);
   });
 });
 

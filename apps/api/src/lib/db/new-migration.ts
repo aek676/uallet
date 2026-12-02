@@ -24,6 +24,8 @@ if (file === undefined) {
   const header = [
     `-- ${name}`,
     "-- Forward-only: once applied anywhere, never edit, rename or delete it.",
+    "-- Runs in one transaction with the other pending ones (no `CONCURRENTLY`),",
+    "-- and fails if it waits more than 5 s for a lock (`lock_timeout`).",
     "",
   ].join("\n");
   // `wx`: never overwrite a migration.

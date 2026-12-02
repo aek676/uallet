@@ -82,7 +82,7 @@ describe("sqlMigrations", () => {
       "20261201215510-create-charges.sql",
       "README.md",
     ]);
-    const migrations = await sqlMigrations(folder).getMigrations();
+    const migrations = await sqlMigrations({ folder }).getMigrations();
     expect(Object.keys(migrations).toSorted()).toStrictEqual([
       "20261201215510-create-charges",
       "20261202090000-add-paid-at",
@@ -91,7 +91,7 @@ describe("sqlMigrations", () => {
 
   it("has no down: migrations only go forward", async () => {
     const folder = await folderWith(["20261201215510-create-charges.sql"]);
-    const migrations = await sqlMigrations(folder).getMigrations();
+    const migrations = await sqlMigrations({ folder }).getMigrations();
     expect(migrations["20261201215510-create-charges"]).not.toHaveProperty(
       "down",
     );
@@ -104,7 +104,7 @@ describe("sqlMigrations", () => {
         "20261201215510-create-charges.sql",
         file,
       ]);
-      await expect(sqlMigrations(folder).getMigrations()).rejects.toThrow(
+      await expect(sqlMigrations({ folder }).getMigrations()).rejects.toThrow(
         `Invalid migration name "${file}"`,
       );
     },
@@ -115,13 +115,13 @@ describe("sqlMigrations", () => {
       "20261201215510-create-charges.sql",
       "20261201215510-create-refunds.sql",
     ]);
-    await expect(sqlMigrations(folder).getMigrations()).rejects.toThrow(
+    await expect(sqlMigrations({ folder }).getMigrations()).rejects.toThrow(
       'Migrations "20261201215510-create-charges.sql" and "20261201215510-create-refunds.sql" share a timestamp',
     );
   });
 
   it("reads the committed migrations, none of them written in the future", async () => {
-    const migrations = await sqlMigrations(MIGRATIONS_FOLDER).getMigrations();
+    const migrations = await sqlMigrations().getMigrations();
     const files = (await readdir(MIGRATIONS_FOLDER)).filter((file) =>
       file.endsWith(".sql"),
     );
