@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Db } from "#/lib/db/index";
 import { MIGRATIONS_FOLDER, migrateToLatest } from "#/lib/db/migrations";
@@ -48,12 +48,16 @@ async function tables() {
   return rows.map((row) => row.name);
 }
 
-beforeAll(async () => {
+// A new, empty database for each test: none depends on what another applied.
+beforeEach(async () => {
   db = await createTestDatabase();
 });
 
-afterAll(async () => {
+afterEach(async () => {
   await db.destroy();
+});
+
+afterAll(async () => {
   await Promise.all(folders.map((folder) => rm(folder, { recursive: true })));
 });
 
@@ -91,11 +95,17 @@ describe("a migration file", () => {
   });
 
   it("applies nothing when a statement fails", async () => {
+    const applied = {
+      "29990101000001-one.sql": "CREATE TABLE one (id INT8 PRIMARY KEY);",
+    };
+    const before = await migrateToLatest(db, await folderWith(applied));
+    expect(before.error).toBeUndefined();
+
     const folder = await folderWith({
-      "29990101000001-two-tables.sql": "-- applied by the previous test\n",
-      "29990101000002-fine.sql": "CREATE TABLE three (id INT8 PRIMARY KEY);",
+      ...applied,
+      "29990101000002-fine.sql": "CREATE TABLE two (id INT8 PRIMARY KEY);",
       "29990101000003-broken.sql":
-        "CREATE TABLE four (id INT8 PRIMARY KEY); SELECT 1 / 0;",
+        "CREATE TABLE three (id INT8 PRIMARY KEY); SELECT 1 / 0;",
     });
     const { error, results } = await migrateToLatest(db, folder);
     expect(error).toBeInstanceOf(Error);
@@ -103,7 +113,7 @@ describe("a migration file", () => {
       "Success",
       "Error",
     ]);
-    expect(await tables()).toStrictEqual(["one", "two"]);
+    expect(await tables()).toStrictEqual(["one"]);
   });
 });
 
