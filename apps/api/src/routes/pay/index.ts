@@ -6,16 +6,24 @@ import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
 import { PayModel } from "#/routes/pay/model";
-import type { BuildPayment } from "#/routes/pay/service";
+import type {
+  BuildPayment,
+  BuildStoredPayment,
+  ReadCharge,
+} from "#/routes/pay/service";
 
 export type PayRoutesDeps = {
   buildPayment: BuildPayment;
+  buildStoredPayment: BuildStoredPayment;
+  readCharge: ReadCharge;
   sessionAuth: SessionAuth;
   rateLimit: RateLimitPlugin;
 };
 
 export function payRoutes({
   buildPayment,
+  buildStoredPayment,
+  readCharge,
   sessionAuth,
   rateLimit,
 }: PayRoutesDeps) {
@@ -75,6 +83,115 @@ export function payRoutes({
           400: PayModel.payInvalid,
           401: PayModel.payUnauthorized,
           403: PayModel.payForbidden,
+          429: PayModel.payRateLimited,
+          503: PayModel.payUnavailable,
+        },
+      },
+    )
+    .get(
+      "/pay/:reference",
+      async ({ params, log, status }) => {
+        const result = await readCharge(params.reference);
+        if (!result.ok) return status(404, { error: result.error });
+
+        if (!result.lookup.ok) {
+          switch (result.lookup.error) {
+            case "not_a_merchant":
+              log.warn(
+                {
+                  merchant: result.charge.recipient,
+                  reason: result.lookup.reason,
+                },
+                "The charge's merchant isn't registered",
+              );
+              break;
+            case "rpc_unavailable":
+              log.warn(
+                { merchant: result.charge.recipient, err: result.lookup.cause },
+                "Couldn't read the merchant registry",
+              );
+              break;
+          }
+        }
+        return result.charge;
+      },
+      {
+        auth: true,
+        rateLimit: ["readCharge"],
+        params: PayModel.chargeParams,
+        response: {
+          200: PayModel.charge,
+          401: PayModel.payUnauthorized,
+          404: PayModel.chargeNotFound,
+          429: PayModel.payRateLimited,
+        },
+      },
+    )
+    .post(
+      "/pay/:reference",
+      async ({ address, params, body, log, status }) => {
+        if (!isAddress(body.account)) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        if (body.account !== address) {
+          log.warn({ address, account: body.account }, "Account mismatch");
+          return status(403, { error: "account_mismatch" as const });
+        }
+
+        const result = await buildStoredPayment(address, params.reference);
+        if (!result.ok) {
+          switch (result.error) {
+            case "charge_not_found":
+              return status(404, { error: result.error });
+            case "charge_not_payable":
+              log.info(
+                {
+                  address,
+                  reference: params.reference,
+                  status: result.status,
+                },
+                "Charge not payable",
+              );
+              return status(409, {
+                error: result.error,
+                status: result.status,
+              });
+            case "invalid_charge":
+              log.info({ address, reason: result.reason }, "Invalid charge");
+              return status(400, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { address, err: result.cause },
+                "Couldn't read the latest blockhash",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+
+        log.info(
+          {
+            address,
+            recipient: result.request.recipient,
+            amount: result.request.amount.toString(),
+            reference: result.request.reference,
+          },
+          "Payment transaction built",
+        );
+        return { transaction: result.transaction };
+      },
+      {
+        auth: true,
+        rateLimit: ["payCharge", "buildsPerCharge"],
+        params: PayModel.chargeParams,
+        body: PayModel.payBody,
+        response: {
+          200: PayModel.payResponse,
+          400: PayModel.storedInvalid,
+          401: PayModel.payUnauthorized,
+          403: PayModel.payForbidden,
+          404: PayModel.chargeNotFound,
+          409: PayModel.chargeNotPayable,
           429: PayModel.payRateLimited,
           503: PayModel.payUnavailable,
         },

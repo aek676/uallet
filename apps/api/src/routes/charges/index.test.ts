@@ -12,7 +12,7 @@ import { MAX_CONCEPT_LENGTH } from "@repo/payments/charge";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry";
 import { createReference } from "@repo/payments/reference";
-import { parseTransactionRequest } from "@repo/payments/solana-pay";
+import { parseChargeLink } from "@repo/payments/solana-pay";
 import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
 
 import { createMerchantLookup } from "#/lib/merchant-lookup";
@@ -164,20 +164,27 @@ describe("POST /charges", () => {
     expect(status).toBe(200);
     const { reference, link, expiresAt } = Created.parse(body);
     expect(expiresAt).toBe(new Date(NOW.getTime() + FIFTEEN_MINUTES).toJSON());
-    expect(
-      parseTransactionRequest(link, ENDPOINT, PAYMENT_TOKEN.decimals),
-    ).toStrictEqual({
-      recipient: MERCHANT,
-      amount: 1_200_000n,
-      splToken: PAYMENT_TOKEN.mint,
-      reference: [reference],
-      label: NAME,
-      message: "Café con leche",
-    });
+    expect(link).toBe(
+      `solana:${encodeURIComponent(`${ENDPOINT}/${reference}`)}`,
+    );
+    expect(parseChargeLink(link, ENDPOINT)).toBe(reference);
     expect(logs.info).toHaveBeenCalledWith(
       { address: MERCHANT, reference, amount: "1200000" },
       "Charge created",
     );
+  });
+
+  it("returns a link that names only the charge", async () => {
+    const { body } = await create(makeApp(), {
+      amount: "1200000",
+      concept: "Café con leche",
+    });
+    const { link } = Created.parse(body);
+
+    expect(link).not.toContain("recipient");
+    expect(link).not.toContain("amount");
+    expect(link).not.toContain("spl-token");
+    expect(link).not.toContain("Cafeter");
   });
 
   it("stores a blank concept as none", async () => {
@@ -185,13 +192,9 @@ describe("POST /charges", () => {
     const reference = await createdReference(setup, { concept: "   " });
     const { body } = await call(setup, "GET", `/charges/${reference}`);
     expect(body).not.toHaveProperty("concept");
-    expect(
-      parseTransactionRequest(
-        WithLink.parse(body).link,
-        ENDPOINT,
-        PAYMENT_TOKEN.decimals,
-      ),
-    ).not.toHaveProperty("message");
+    expect(parseChargeLink(WithLink.parse(body).link, ENDPOINT)).toBe(
+      reference,
+    );
   });
 
   it("makes a new reference for every charge", async () => {

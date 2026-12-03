@@ -22,7 +22,12 @@ import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
-import { createPaymentBuilder } from "#/routes/pay/service";
+import {
+  createChargeReader,
+  createPaymentBuilder,
+  createStoredPaymentBuilder,
+} from "#/routes/pay/service";
+import { createMemoryCharges } from "#/routes/pay/testing/memory-charges";
 
 const PAYER = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
@@ -56,10 +61,25 @@ function makeApp(
 ) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "wallet" });
+  const charges = createMemoryCharges();
   const app = payRoutes({
     buildPayment: createPaymentBuilder({
       getLatestBlockhash,
       token: PAYMENT_TOKEN,
+    }),
+    buildStoredPayment: createStoredPaymentBuilder({
+      charges,
+      getLatestBlockhash,
+      token: PAYMENT_TOKEN,
+    }),
+    readCharge: createChargeReader({
+      charges,
+      findMerchant: () =>
+        Promise.resolve({
+          ok: false,
+          error: "not_a_merchant",
+          reason: "missing",
+        }),
     }),
     sessionAuth: sessionAuth(sessions),
     rateLimit: rateLimit(createRateLimiters({ pay: limit })),

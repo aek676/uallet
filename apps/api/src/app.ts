@@ -26,7 +26,11 @@ import { createChargesService } from "#/routes/charges/service";
 import { health } from "#/routes/health/index";
 import { merchantRoutes } from "#/routes/merchant/index";
 import { payRoutes } from "#/routes/pay/index";
-import { createPaymentBuilder } from "#/routes/pay/service";
+import {
+  createChargeReader,
+  createPaymentBuilder,
+  createStoredPaymentBuilder,
+} from "#/routes/pay/service";
 import { walletRoutes } from "#/routes/wallet/index";
 
 const sessions = createSessionTokens({ key: ENV.sessionKey, kind: "wallet" });
@@ -46,6 +50,8 @@ const merchantAuth = createMerchantAuth({
 });
 
 const db = createDatabase(ENV.databaseUrl);
+const getLatestBlockhash = createLatestBlockhashSource(ENV.solanaRpcUrl);
+const charges = createChargesRepository(db);
 
 export const app = new Elysia()
   .use(requestLogging)
@@ -67,9 +73,15 @@ export const app = new Elysia()
   .use(
     payRoutes({
       buildPayment: createPaymentBuilder({
-        getLatestBlockhash: createLatestBlockhashSource(ENV.solanaRpcUrl),
+        getLatestBlockhash,
         token: PAYMENT_TOKEN,
       }),
+      buildStoredPayment: createStoredPaymentBuilder({
+        charges,
+        getLatestBlockhash,
+        token: PAYMENT_TOKEN,
+      }),
+      readCharge: createChargeReader({ charges, findMerchant }),
       sessionAuth,
       rateLimit,
     }),
@@ -78,7 +90,7 @@ export const app = new Elysia()
   .use(
     chargesRoutes({
       charges: createChargesService({
-        charges: createChargesRepository(db),
+        charges,
         token: PAYMENT_TOKEN,
         paymentRequestUrl: ENV.paymentRequestUrl,
       }),

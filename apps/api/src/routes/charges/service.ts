@@ -10,7 +10,7 @@ import {
 import type { Token } from "@repo/payments/config";
 import type { Merchant } from "@repo/payments/merchant-registry";
 import { createReference } from "@repo/payments/reference";
-import { encodeTransactionRequest } from "@repo/payments/solana-pay";
+import { encodeChargeLink } from "@repo/payments/solana-pay";
 
 import { chargeStatusAt } from "#/lib/charge-status";
 import type { ChargesModel } from "#/routes/charges/model";
@@ -58,7 +58,7 @@ export type ChargesService = {
 export type ChargesServiceDeps = {
   charges: ChargesRepository;
   token: Token;
-  /** The API's `POST /pay`, where the charge's link points. */
+  /** The API's `/pay`, where the charge's link points (`/pay/<reference>`). */
   paymentRequestUrl: string;
   ttlMs?: number;
   createReference?: () => Address;
@@ -71,22 +71,11 @@ export function createChargesService({
   ttlMs = CHARGE_TTL_MS,
   createReference: newReference = createReference,
 }: ChargesServiceDeps): ChargesService {
-  // The label is the merchant's current attested name, from its session: not
-  // stored, so a rename shows on every charge. Amounts and dates as JSON
-  // carries them: digits and ISO strings.
-  function toView(merchant: Merchant, charge: StoredCharge, now: Date): Charge {
-    const link = encodeTransactionRequest(
-      paymentRequestUrl,
-      {
-        recipient: merchant.address,
-        amount: charge.amount,
-        splToken: charge.mint,
-        reference: [charge.reference],
-        label: merchant.name,
-        ...(charge.message === null ? {} : { message: charge.message }),
-      },
-      token.decimals,
-    );
+  // The link names only the charge: the payer's GET serves the charge and the
+  // merchant's attested name, live. Amounts and dates as JSON carries them:
+  // digits and ISO strings.
+  function toView(charge: StoredCharge, now: Date): Charge {
+    const link = encodeChargeLink(paymentRequestUrl, charge.reference);
     return {
       reference: charge.reference,
       amount: charge.amount.toString(),
@@ -133,7 +122,7 @@ export function createChargesService({
         paid_at: null,
       };
       await charges.insert(charge);
-      return { ok: true, charge: toView(merchant, charge, createdAt) };
+      return { ok: true, charge: toView(charge, createdAt) };
     },
 
     async get(merchant, reference) {
@@ -141,7 +130,7 @@ export function createChargesService({
         return { ok: false, error: "charge_not_found" };
       const charge = await charges.find(reference, merchant.address);
       if (charge === undefined) return { ok: false, error: "charge_not_found" };
-      return { ok: true, charge: toView(merchant, charge, new Date()) };
+      return { ok: true, charge: toView(charge, new Date()) };
     },
 
     async cancel(merchant, reference) {
@@ -150,7 +139,7 @@ export function createChargesService({
       const now = new Date();
       const cancelled = await charges.cancel(reference, merchant.address, now);
       if (cancelled !== undefined) {
-        return { ok: true, charge: toView(merchant, cancelled, now) };
+        return { ok: true, charge: toView(cancelled, now) };
       }
 
       // The update decided; this read only says why it changed nothing.
