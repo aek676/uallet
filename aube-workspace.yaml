@@ -23,6 +23,7 @@ catalogs:
     "@vitest/browser-playwright": 5.1.2
     playwright: 1.65.2
     vitest-browser-react: 2.3.0
+    "@vitest/ui": 5.1.2
     "@testcontainers/postgresql": 12.2.2
     yaml: 2.9.1
   react:

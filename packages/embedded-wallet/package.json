@@ -19,7 +19,8 @@
   "scripts": {
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@solana/kit": "catalog:solana",
@@ -32,6 +33,7 @@
     "@repo/oxlint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/react": "catalog:react",
+    "@vitest/ui": "catalog:test",
     "oxlint": "catalog:lint",
     "react": "catalog:react",
     "tsrs": "catalog:lint",

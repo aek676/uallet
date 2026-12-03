@@ -10,7 +10,8 @@
   "scripts": {
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@solana-program/token": "catalog:solana",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@repo/oxlint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@vitest/ui": "catalog:test",
     "oxlint": "catalog:lint",
     "tsrs": "catalog:lint",
     "typescript": "catalog:build",

@@ -28,6 +28,7 @@ the rest.
 | New API migration              | `aube run db:new --filter api create charges`                               |
 | Check migrations against main  | `aube run db:check --filter api`                                            |
 | Tests against Postgres         | `aube run test:integration` (Docker; Testcontainers)                        |
+| Vitest UI, one package         | `aube run test:ui --filter wallet` (watch; opens it in the browser)         |
 
 - There is no `tsc` or `typecheck` script. Type errors come from
   `oxlint --type-aware --type-check`, i.e. `lint`.
