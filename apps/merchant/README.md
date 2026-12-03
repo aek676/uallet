@@ -111,7 +111,8 @@ English by default, Spanish as an option. The language is the one picked in the 
 ## Charges
 
 - Amount: up to 2 decimals, at most €100 (`MAX_CHARGE_EUROS`), so a typo can't become a big charge.
-- Concept: optional, at most 60 characters. It goes in the charge's `message`: the student sees it, but it isn't stored on-chain.
+- Concept: optional, at most 60 characters.
+- These rules live in `@repo/payments/charge`, shared with the API; the form only adds the parsing of what is typed (comma or dot) and the texts. It goes in the charge's `message`: the student sees it, but it isn't stored on-chain.
 - Every charge gets a new `reference`, the address the merchant uses to find the payment.
 - The QR is a Solana Pay [transaction request](https://solana.com/docs/tools/solana-pay/specification/version1#specification-transaction-request) to the API's payment endpoint (`VITE_PAYMENT_REQUEST_URL`), with the charge in its query: `solana:` and the URL-encoded `<endpoint>?recipient=…&amount=…&spl-token=…&reference=…&label=…&message=…` (`createCharge`). The wallet asks the API for the transaction; the merchant app creates the charge itself, and finds and validates the payment on-chain by its `reference`. Encoding the URL makes the link longer than a transfer request's (~340 characters instead of ~250 with a short concept), so the QR is a bit denser.
 

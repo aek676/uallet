@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
+import { MAX_CONCEPT_LENGTH } from "@repo/payments/charge";
 import type { Merchant } from "@repo/payments/merchant-registry";
 
 import {
@@ -12,7 +13,6 @@ import {
   toChargeSearch,
   validateChargeSearch,
 } from "#/features/charge/utils/charge-search";
-import { MAX_CONCEPT_LENGTH } from "#/features/charge/utils/concept";
 import { createCharge } from "#/features/charge/utils/create-charge";
 
 const merchant: Merchant = {
