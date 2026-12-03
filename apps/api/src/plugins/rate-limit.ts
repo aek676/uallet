@@ -22,6 +22,7 @@ export function createRateLimiters(
     merchantSession: limiter("merchantSession"),
     registryReads: limiter("registryReads"),
     pay: limiter("pay"),
+    charges: limiter("charges"),
   };
 }
 
