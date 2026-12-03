@@ -1,0 +1,85 @@
+import type { Address } from "@solana/kit";
+import type { Selectable } from "kysely";
+
+import type { Db } from "#/lib/db/index";
+import type { ChargesTable } from "#/lib/db/schema";
+
+/**
+ * A charge as stored: its row. Expired is computed from `expires_at`, not
+ * stored.
+ */
+export type StoredCharge = Selectable<ChargesTable>;
+
+/** What a new charge is given: it starts pending and unpaid. */
+export type NewCharge = Pick<
+  StoredCharge,
+  | "reference"
+  | "merchant"
+  | "amount"
+  | "mint"
+  | "message"
+  | "created_at"
+  | "expires_at"
+>;
+
+export type ChargesRepository = {
+  insert(charge: NewCharge): Promise<void>;
+  /** The merchant's charge, or `undefined`: another merchant's isn't found. */
+  find(
+    reference: Address,
+    merchant: Address,
+  ): Promise<StoredCharge | undefined>;
+  /**
+   * Cancels the merchant's charge if it's pending and not expired at `now`, in
+   * one statement, so it never overwrites a payment marked at the same time.
+   * Only this way round: marking it paid (#51) takes any status, cancelled
+   * and expired too, since the chain wins. The cancelled charge, or
+   * `undefined` if nothing changed.
+   */
+  cancel(
+    reference: Address,
+    merchant: Address,
+    now: Date,
+  ): Promise<StoredCharge | undefined>;
+};
+
+export function createChargesRepository(db: Db): ChargesRepository {
+  return {
+    async insert(charge) {
+      await db
+        .insertInto("charges")
+        .values({
+          reference: charge.reference,
+          merchant: charge.merchant,
+          amount: charge.amount,
+          mint: charge.mint,
+          message: charge.message,
+          created_at: charge.created_at,
+          expires_at: charge.expires_at,
+          status: "pending",
+        })
+        .execute();
+    },
+
+    find(reference, merchant) {
+      return db
+        .selectFrom("charges")
+        .selectAll()
+        .where("reference", "=", reference)
+        .where("merchant", "=", merchant)
+        .executeTakeFirst();
+    },
+
+    cancel(reference, merchant, now) {
+      return db
+        .updateTable("charges")
+        .set({ status: "cancelled" })
+        .where("reference", "=", reference)
+        .where("merchant", "=", merchant)
+        .where("status", "=", "pending")
+        .where("expires_at", ">", now)
+        .returningAll()
+        .executeTakeFirst();
+    },
+  };
+}
