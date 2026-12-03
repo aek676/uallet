@@ -43,7 +43,7 @@ export function rateLimit(limiters: RateLimiters) {
           if (RATE_LIMITS[name].per === "address") {
             if (address === undefined) {
               throw new Error(
-                `The ${name} rate limit needs a verified address: use it with the auth or identity macro`,
+                `The ${name} rate limit needs a verified address: use it with the auth, merchantAuth or identity macro`,
               );
             }
             key = address;
