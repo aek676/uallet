@@ -127,10 +127,11 @@ async function call(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   );
+  const responseBody: unknown = await response.json();
   return {
     status: response.status,
     headers: response.headers,
-    body: (await response.json()) as unknown,
+    body: responseBody,
   };
 }
 
