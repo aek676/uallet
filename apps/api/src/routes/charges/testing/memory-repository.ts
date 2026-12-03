@@ -46,6 +46,11 @@ export function createMemoryChargesRepository(): MemoryChargesRepository {
       return Promise.resolve(charge && { ...charge });
     },
 
+    findByReference(reference) {
+      const charge = rows.get(reference);
+      return Promise.resolve(charge && { ...charge });
+    },
+
     cancel(reference, merchant, now) {
       const charge = owned(reference, merchant);
       if (charge?.status !== "pending" || charge.expires_at <= now) {
