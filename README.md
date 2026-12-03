@@ -47,6 +47,8 @@ Each app declares its variables in a committed `.env.schema` (types, validation,
 | Development  | `development` (default) | Infisical, project `uallet`, environment `dev` |
 | Tests and CI | `test`                  | The committed `.env.test` files                |
 
+`APP_ENV` is varlock's `$VARLOCK_ENV`: a test runner is detected as `test` without passing anything, and CI sets `APP_ENV: test` in the workflow.
+
 ### Setup (once per machine)
 
 Ask the team for the Infisical client secret, then create a `.env.local` at the repo root (git-ignored):

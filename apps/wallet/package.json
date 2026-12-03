@@ -17,8 +17,8 @@
     "codegen": "APP_ENV=test varlock codegen && paraglide-js compile --project ../../packages/i18n/project.inlang",
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "APP_ENV=test vitest run",
-    "test:ui": "APP_ENV=test vitest --ui --watch"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@repo/api-client": "workspace:*",

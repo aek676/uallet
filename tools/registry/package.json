@@ -14,8 +14,8 @@
     "codegen": "APP_ENV=test varlock codegen",
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "APP_ENV=test vitest run",
-    "test:ui": "APP_ENV=test vitest --ui --watch"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@repo/payments": "workspace:*",
