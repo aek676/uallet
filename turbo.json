@@ -43,6 +43,11 @@
     },
     "test": {
       "dependsOn": ["transit"]
+    },
+    "test:ui": {
+      "env": ["BROWSER"],
+      "cache": false,
+      "persistent": true
     }
   }
 }
