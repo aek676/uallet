@@ -22,6 +22,9 @@ export function createRateLimiters(
     merchantSession: limiter("merchantSession"),
     registryReads: limiter("registryReads"),
     pay: limiter("pay"),
+    readCharge: limiter("readCharge"),
+    payCharge: limiter("payCharge"),
+    buildsPerCharge: limiter("buildsPerCharge"),
     charges: limiter("charges"),
   };
 }
@@ -31,6 +34,33 @@ function verifiedAddress(context: object): Address | undefined {
   const { address } = context;
   return typeof address === "string" && isAddress(address)
     ? address
+    : undefined;
+}
+
+/**
+ * The route's `reference` parameter, if it's an address. A route without the
+ * parameter is a configuration error; a value that isn't an address spends
+ * nothing, since the handler will answer 404 without doing any work.
+ */
+function chargeReference(context: object): Address | undefined {
+  if (!("params" in context)) {
+    throw new Error(
+      'The buildsPerCharge rate limit needs a "reference" route parameter: use it on a route with /:reference',
+    );
+  }
+  const { params } = context;
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("reference" in params)
+  ) {
+    throw new Error(
+      'The buildsPerCharge rate limit needs a "reference" route parameter: use it on a route with /:reference',
+    );
+  }
+  const { reference } = params;
+  return typeof reference === "string" && isAddress(reference)
+    ? reference
     : undefined;
 }
 
@@ -48,6 +78,10 @@ export function rateLimit(limiters: RateLimiters) {
               );
             }
             key = address;
+          } else if (RATE_LIMITS[name].per === "charge") {
+            const reference = chargeReference(context);
+            if (reference === undefined) continue;
+            key = reference;
           }
           const decision = limiters[name].take(key);
           if (!decision.ok) {
