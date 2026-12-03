@@ -42,10 +42,11 @@
       "persistent": true
     },
     "test": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "env": ["APP_ENV"]
     },
     "test:ui": {
-      "env": ["BROWSER"],
+      "env": ["APP_ENV", "BROWSER"],
       "cache": false,
       "persistent": true
     }
