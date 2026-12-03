@@ -12,6 +12,7 @@ import type { Merchant } from "@repo/payments/merchant-registry";
 import { createReference } from "@repo/payments/reference";
 import { encodeTransactionRequest } from "@repo/payments/solana-pay";
 
+import { chargeStatusAt } from "#/lib/charge-status";
 import type { ChargesModel } from "#/routes/charges/model";
 import type {
   ChargesRepository,
@@ -63,12 +64,6 @@ export type ChargesServiceDeps = {
   createReference?: () => Address;
 };
 
-function statusAt(charge: StoredCharge, now: Date): Charge["status"] {
-  return charge.status === "pending" && charge.expires_at <= now
-    ? "expired"
-    : charge.status;
-}
-
 export function createChargesService({
   charges,
   token,
@@ -97,7 +92,7 @@ export function createChargesService({
       amount: charge.amount.toString(),
       mint: charge.mint,
       ...(charge.message === null ? {} : { concept: charge.message }),
-      status: statusAt(charge, now),
+      status: chargeStatusAt(charge, now),
       createdAt: charge.created_at.toISOString(),
       expiresAt: charge.expires_at.toISOString(),
       link,
@@ -161,7 +156,7 @@ export function createChargesService({
       // The update decided; this read only says why it changed nothing.
       const charge = await charges.find(reference, merchant.address);
       if (charge === undefined) return { ok: false, error: "charge_not_found" };
-      const status = statusAt(charge, now);
+      const status = chargeStatusAt(charge, now);
       if (status === "pending") {
         throw new Error(
           `Charge ${reference} is pending, but cancelling it changed nothing`,
