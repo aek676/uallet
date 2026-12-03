@@ -75,7 +75,7 @@ How the pieces fit together, and why: [architecture.md](architecture.md).
 
 | Term            | Meaning                                                                                                                                                |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Charge          | What the merchant asks for: an amount, an optional concept and a fresh `reference`.                                                                    |
+| Charge          | What the merchant asks for: an amount, an optional concept and a fresh `reference`. The API stores it: pending, paid or cancelled.                     |
 | Reference       | A random address added to the payment transaction so the merchant can find it on-chain. One per charge.                                                |
 | Solana Pay link | The `solana:` URL shown as a QR: a transaction request to the API, with the charge (recipient, amount, token, reference, label, message) in its query. |
 | Payment token   | The token payments use: `PAYMENT_TOKEN` in `@repo/payments/config`. EURC today, the campus token later.                                                |

@@ -9,10 +9,10 @@ stay in each README; this links to them instead of repeating them.
 Both apps are static single-page apps. `apps/api` (Elysia on Bun) authenticates
 wallet users and registered merchants (see [API sessions](#api-sessions)) and builds the payment
 transactions the wallet signs: the merchant's QR is a Solana Pay transaction
-request to it. It has a Postgres database for requests (not money), still
-without tables: the charge travels in the link for now (stored charges, #44),
-and the chain is still the only state the apps share. It will sponsor the
-wallet's transaction fees.
+request to it. It has a Postgres database for requests (not money): it can
+store a merchant's charges (`/charges`, #44), but the merchant app doesn't use
+it yet (#47), so the charge still travels in the link and the chain is still
+the only state the apps share. It will sponsor the wallet's transaction fees.
 
 ```mermaid
 flowchart LR
@@ -234,8 +234,10 @@ Details: the [api](../apps/api/README.md#sessions) and
 | Decision                                                                         | Why                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                |
-| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge travels in the link's query, so for now the API stores nothing (stored charges: #44).                             |
+| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge still travels in the link's query: the API stores charges (#44), but the apps don't use them yet (#45 to #47).    |
 | The API's Postgres stores requests, not money.                                   | Balances and transfers stay on-chain. "Paid" will be a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                    |
+| A stored charge expires after 15 minutes.                                        | Enough to scan and pay; an old QR left on a screen can't be paid later. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment.                                                         |
+| A payment found on-chain makes a charge paid, even a cancelled or expired one.   | Cancelling and expiring only stop the API; a transaction that's already signed can still land, and then the merchant has the money. "Paid" copies the chain, so it wins and is final (#51).                                             |
 | The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                         |
 | The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                  |
 | Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                        |
@@ -293,13 +295,13 @@ Details: [`tools/registry`](../tools/registry/README.md).
 - **Paying needs the API.** If it's down or its RPC fails, the payment fails
   before anything is signed, and paying again is safe.
 - **Rate limits are per verified address and per process.** The routes that
-  cost an RPC request or a signature (`/auth/session`,
-  `/auth/merchant-session`, `/pay`) answer 429 past their limit, keyed by the
-  address the token or session proves, never by IP or unverified input: a
-  student can't lock out someone else, but many accounts can still add up,
-  hence the global limit on registry reads. They live in memory and reset on
-  restart; several instances would need a shared store. Volumetric protection
-  belongs to a reverse proxy.
+  cost an RPC request, a signature or a new row (`/auth/session`,
+  `/auth/merchant-session`, `/pay`, `POST /charges`) answer 429 past their
+  limit, keyed by the address the token or session proves, never by IP or
+  unverified input: a student can't lock out someone else, but many accounts
+  can still add up, hence the global limit on registry reads. They live in
+  memory and reset on restart; several instances would need a shared store.
+  Volumetric protection belongs to a reverse proxy.
 
 Details and numbers: the _Known issues_ sections of the
 [wallet](../apps/wallet/README.md#known-issues) and
@@ -369,6 +371,8 @@ Details and numbers: the _Known issues_ sections of the
 | Building payments (server)      | `apps/api/src/routes/pay/`                                                            |
 | Payment validation              | `packages/payments/src/validate-payment.ts`                                           |
 | Charge creation                 | `apps/merchant/src/features/charge/utils/create-charge.ts`                            |
+| Charge rules (amount, concept)  | `packages/payments/src/charge.ts`                                                     |
+| Stored charges (server)         | `apps/api/src/routes/charges/`                                                        |
 | Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                         |
 | Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `utils/load-merchant.ts`           |
 | Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                             |
