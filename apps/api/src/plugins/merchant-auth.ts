@@ -38,7 +38,7 @@ export function merchantAuth({ sessions, findMerchant }: MerchantAuthDeps) {
               return status(503, { error: lookup.error });
           }
         }
-        return { merchant: lookup.merchant };
+        return { merchant: lookup.merchant, address };
       },
     },
   });

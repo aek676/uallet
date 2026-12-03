@@ -11,7 +11,7 @@ import {
   createAccountSource,
   createLatestBlockhashSource,
 } from "#/lib/solana-rpc";
-import { merchantAuth } from "#/plugins/merchant-auth";
+import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createRateLimiters,
   rateLimit as createRateLimit,
@@ -20,6 +20,9 @@ import { requestLogging } from "#/plugins/request-logging";
 import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
+import { chargesRoutes } from "#/routes/charges/index";
+import { createChargesRepository } from "#/routes/charges/repository";
+import { createChargesService } from "#/routes/charges/service";
 import { health } from "#/routes/health/index";
 import { merchantRoutes } from "#/routes/merchant/index";
 import { payRoutes } from "#/routes/pay/index";
@@ -35,6 +38,11 @@ const merchantSessions = createSessionTokens({
 const rateLimit = createRateLimit(createRateLimiters());
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
+});
+
+const merchantAuth = createMerchantAuth({
+  sessions: merchantSessions,
+  findMerchant,
 });
 
 const db = createDatabase(ENV.databaseUrl);
@@ -66,9 +74,16 @@ export const app = new Elysia()
       rateLimit,
     }),
   )
+  .use(merchantRoutes({ merchantAuth }))
   .use(
-    merchantRoutes({
-      merchantAuth: merchantAuth({ sessions: merchantSessions, findMerchant }),
+    chargesRoutes({
+      charges: createChargesService({
+        charges: createChargesRepository(db),
+        token: PAYMENT_TOKEN,
+        paymentRequestUrl: ENV.paymentRequestUrl,
+      }),
+      merchantAuth,
+      rateLimit,
     }),
   );
 
