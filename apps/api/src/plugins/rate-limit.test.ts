@@ -44,7 +44,7 @@ function makeApp(limiters = createRateLimiters()) {
       rateLimit: ["buildsPerCharge"],
     })
     .post("/no-reference", handler, { rateLimit: ["buildsPerCharge"] });
-  const post = (path: string, headers?: HeadersInit) =>
+  const post = (path: string, headers?: Record<string, string>) =>
     app.handle(
       new Request(`http://localhost${path}`, {
         method: "POST",
