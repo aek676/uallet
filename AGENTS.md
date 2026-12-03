@@ -56,10 +56,12 @@ the rest.
 
 - Never read or edit `.env.local` files (root and `apps/*`). Read
   `.env.schema`, or run `aube exec varlock load` (secrets masked).
-- `APP_ENV=development` (the default) fetches values from Infisical: it needs
-  the user's client secret and network. `dev`, plain `vite build` and a bare
-  `vitest` in an app all use it. `APP_ENV=test` loads the committed `.env.test`
-  placeholders; the `test` and `codegen` scripts already set it.
+- `APP_ENV` comes from varlock's `$VARLOCK_ENV`: `test` under a test runner
+  (Vitest sets `VITEST` and `NODE_ENV=test`), which loads the committed
+  `.env.test` placeholders; anything else is `development`, which fetches values
+  from Infisical and needs the user's client secret and network. CI sets
+  `APP_ENV: test` in the workflow; `codegen` and `db:check` pass it too (no
+  runner, no signal). An explicit `APP_ENV` always wins.
 - New variable: declare it in the app's `.env.schema` and add a placeholder to
   its `.env.test`. The real value goes in Infisical (ask the user).
 - Read variables through `#/config/env`. In `src/config/env.ts` the import from
