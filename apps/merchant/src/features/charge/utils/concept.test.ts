@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  conceptSchema,
-  MAX_CONCEPT_LENGTH,
-} from "#/features/charge/utils/concept";
+import { MAX_CONCEPT_LENGTH } from "@repo/payments/charge";
+
+import { conceptSchema } from "#/features/charge/utils/concept";
 
 describe("conceptSchema", () => {
   it.each([

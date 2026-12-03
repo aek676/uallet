@@ -1,11 +1,12 @@
 import { z } from "zod";
 
+import { MAX_CHARGE_UNITS } from "@repo/payments/charge";
+
 import { conceptSchema } from "#/features/charge/utils/concept";
 import type {
   Charge,
   CreateChargeInput,
 } from "#/features/charge/utils/create-charge";
-import { MAX_CHARGE_UNITS } from "#/features/charge/utils/euro-amount";
 
 /**
  * The search params of `/charges/$reference`: what a charge needs besides its
