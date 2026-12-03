@@ -9,10 +9,12 @@ stay in each README; this links to them instead of repeating them.
 Both apps are static single-page apps. `apps/api` (Elysia on Bun) authenticates
 wallet users and registered merchants (see [API sessions](#api-sessions)) and builds the payment
 transactions the wallet signs: the merchant's QR is a Solana Pay transaction
-request to it. It has a Postgres database for requests (not money): it can
-store a merchant's charges (`/charges`, #44), but the merchant app doesn't use
-it yet (#47), so the charge still travels in the link and the chain is still
-the only state the apps share. It will sponsor the wallet's transaction fees.
+request to it. It has a Postgres database for requests (not money): it stores a merchant's
+charges (`/charges`, #44) and serves each as a short link,
+`<API_PUBLIC_URL>/pay/<reference>` (#45). The merchant app doesn't use them yet
+(#47) and the wallet pays short links from #46, so until then the charge still
+travels in the long link and the chain is still the only state the apps share.
+It will sponsor the wallet's transaction fees.
 
 ```mermaid
 flowchart LR
@@ -147,6 +149,32 @@ sequenceDiagram
    recipient's token accounts received exactly the amount. Anything else is
    ignored and the charge keeps waiting.
 
+### Stored charges
+
+That flow is the long link, which the merchant app shows today. The API
+already serves the stored route (#45); the apps adopt it in #46 and #47:
+
+```mermaid
+sequenceDiagram
+  participant W as Wallet app
+  participant A as API
+  participant DB as Postgres
+  participant R as Solana RPC
+  W->>A: GET /pay/:reference (session)
+  A->>DB: findByReference
+  A-->>W: the charge, with the merchant's attested name (label)
+  W->>A: POST /pay/:reference { account } (session)
+  A->>DB: findByReference
+  A->>A: pending and not expired? else 409 charge_not_payable
+  A->>R: getLatestBlockhash
+  A-->>W: { transaction }
+```
+
+The link names only the reference. The `POST` builds from the stored row, not
+from the link, and answers 409 before reading the blockhash if the charge is
+paid, cancelled or expired. Nothing is written: a retry while it's pending
+builds the same transaction again, and `paid` stays #51's copy of the chain.
+
 ## API sessions
 
 The wallet proves who the user is to `apps/api` with the MetaMask Embedded
@@ -231,23 +259,23 @@ Details: the [api](../apps/api/README.md#sessions) and
 
 ## Design decisions
 
-| Decision                                                                         | Why                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                |
-| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The charge still travels in the link's query: the API stores charges (#44), but the apps don't use them yet (#45 to #47).    |
-| The API's Postgres stores requests, not money.                                   | Balances and transfers stay on-chain. "Paid" will be a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                    |
-| A stored charge expires after 15 minutes.                                        | Enough to scan and pay; an old QR left on a screen can't be paid later. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment.                                                         |
-| A payment found on-chain makes a charge paid, even a cancelled or expired one.   | Cancelling and expiring only stop the API; a transaction that's already signed can still land, and then the merchant has the money. "Paid" copies the chain, so it wins and is final (#51).                                             |
-| The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                         |
-| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                  |
-| Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                        |
-| Validate by token balance change, not by decoding the instruction.               | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                    |
-| The apps reach the embedded wallet only through `@repo/embedded-wallet`.         | Changing provider (the smart wallet, #52) means one folder in the package and one file per app, not the screens. Lint keeps each SDK in its adapter folder. The adapter is imported statically: loading it lazily delayed every screen. |
-| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                   | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                           |
-| The charge lives in the URL (merchant) and the payment link in the URL (wallet). | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't.                                                                                                                                   |
-| No automatic payment retry.                                                      | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                  |
-| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps no payments; the wallet also uses it to recognise payments it already sent.                                                                                                                                               |
-| Env values are validated at build time (Varlock) and end up in the bundle.       | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                   |
+| Decision                                                                         | Why                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `reference` correlates a charge with its payment.                            | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                                                                  |
+| The QR is a transaction request; the API builds the transaction.                 | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. For a stored charge the QR names only its reference and the API serves the charge (#45); the long link, with the charge in its query, stays until #47.                         |
+| The API's Postgres stores requests, not money.                                   | Balances and transfers stay on-chain. "Paid" will be a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                                                                      |
+| A stored charge expires after 15 minutes.                                        | Enough to scan and pay. A cancelled or expired stored charge gets no transaction: `POST /pay/:reference` answers 409. Only a transaction signed before it expired can still land. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment. |
+| A payment found on-chain makes a charge paid, even a cancelled or expired one.   | Cancelling and expiring only stop the API (it builds no transaction for a charge that isn't pending); a transaction that's already signed can still land, and then the merchant has the money. "Paid" copies the chain, so it wins and is final (#51).                                    |
+| The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                                                                           |
+| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                                                                    |
+| Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                                                                          |
+| Validate by token balance change, not by decoding the instruction.               | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                                                                      |
+| The apps reach the embedded wallet only through `@repo/embedded-wallet`.         | Changing provider (the smart wallet, #52) means one folder in the package and one file per app, not the screens. Lint keeps each SDK in its adapter folder. The adapter is imported statically: loading it lazily delayed every screen.                                                   |
+| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                   | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                                                                             |
+| The charge lives in the URL (merchant) and the payment link in the URL (wallet). | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't.                                                                                                                                                                                     |
+| No automatic payment retry.                                                      | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                                                                    |
+| Sent payments and metrics stay on the device (`localStorage`, last 50).          | The API keeps no payments; the wallet also uses it to recognise payments it already sent.                                                                                                                                                                                                 |
+| Env values are validated at build time (Varlock) and end up in the bundle.       | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                                                                     |
 
 ## Merchant registry
 
@@ -289,15 +317,18 @@ Details: [`tools/registry`](../tools/registry/README.md).
 - **The public devnet RPC drops notifications and limits per IP.** A real
   deployment needs a dedicated RPC.
 - **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use v1.
-- **Only our wallet can pay a charge.** `POST /pay` needs our session, so a
-  generic Solana Pay wallet can't. There's no `GET` (label, icon). The link
-  must be HTTPS, except to `localhost` in dev.
+- **Only our wallet can pay a charge.** `GET /pay/:reference` and `POST /pay`
+  need our session, so a generic Solana Pay wallet can't. The `GET` serves the
+  charge and the merchant's attested name as `label` (no icon); the label is
+  absent when the merchant isn't registered or the registry can't be read. The
+  link must be HTTPS, except to `localhost` in dev.
 - **Paying needs the API.** If it's down or its RPC fails, the payment fails
   before anything is signed, and paying again is safe.
-- **Rate limits are per verified address and per process.** The routes that
-  cost an RPC request, a signature or a new row (`/auth/session`,
-  `/auth/merchant-session`, `/pay`, `POST /charges`) answer 429 past their
-  limit, keyed by the address the token or session proves, never by IP or
+- **Rate limits are per verified address, per charge and per process.** The
+  routes that cost an RPC request, a signature or a new row (`/auth/session`,
+  `/auth/merchant-session`, `/pay`, `/pay/:reference`, `POST /charges`) answer
+  429 past their limit, keyed by the address the token or session proves — and
+  a stored charge's builds also by its public reference — never by IP or
   unverified input: a student can't lock out someone else, but many accounts
   can still add up, hence the global limit on registry reads. They live in
   memory and reset on restart; several instances would need a shared store.
