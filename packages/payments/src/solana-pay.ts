@@ -1,15 +1,28 @@
 /**
  * Solana Pay transaction requests: the payment link shown as a QR code.
  *
- * `solana:<link>`, where `link` is the API's payment endpoint with the charge
- * in its query, URL-encoded as the spec requires:
+ * `solana:<link>`, where `link` is a URL-encoded URL to the API, in one of
+ * two forms:
  *
- * `solana:https%3A%2F%2Fapi.example%2Fpay%3Frecipient%3D…%26amount%3D1.2…`
+ * - The transaction request with the charge in its query, which the merchant
+ *   app shows today:
+ *
+ *   `solana:https%3A%2F%2Fapi.example%2Fpay%3Frecipient%3D…%26amount%3D1.2…`
+ *
+ *   The query is ours, not the spec's: `recipient`, `amount`, `spl-token`,
+ *   `reference` (repeatable), `label` and `message`, with the same meaning as
+ *   in a transfer request.
+ *
+ * - The charge link, which only names a stored charge:
+ *
+ *   `solana:https%3A%2F%2Fapi.example%2Fpay%2F<reference>`
+ *
+ *   The API serves its charge (recipient, amount, token, label, message) over
+ *   `GET`, so the link carries nothing but the reference. It's the form the
+ *   API returns for its charges (#45); the apps adopt it in #46 and #47.
  *
  * The wallet sends `POST <link> { account }` and gets back the transaction to
- * sign. The query is ours, not the spec's: `recipient`, `amount`,
- * `spl-token`, `reference` (repeatable), `label` and `message`, with the same
- * meaning as in a transfer request.
+ * sign.
  *
  * The link must be HTTPS, as the spec requires: a link is only valid if it
  * points to the endpoint, and the root `.env.schema` derives the endpoint
@@ -191,11 +204,20 @@ export function encodeTransactionRequest(
   return `${PROTOCOL}${encodeURIComponent(url.href)}`;
 }
 
-export function parseTransactionRequest(
-  link: string,
-  endpoint: string,
-  decimals: number,
-): TransferRequest {
+/**
+ * A link to a stored charge: `solana:<endpoint>/<reference>`, the endpoint
+ * URL-encoded as the spec requires. Nothing else travels in it: the API
+ * serves the charge.
+ */
+export function encodeChargeLink(endpoint: string, reference: Address): string {
+  const address = parseAddress(reference, "reference");
+  const url = parseEndpoint(endpoint);
+  url.pathname = `${url.pathname}/${address}`;
+  return `${PROTOCOL}${encodeURIComponent(url.href)}`;
+}
+
+/** The URL inside a `solana:` link, decoded: where the request lives. */
+function parseRequestUrl(link: string): URL {
   let url: URL;
   try {
     url = new URL(link);
@@ -205,16 +227,27 @@ export function parseTransactionRequest(
   if (url.protocol !== PROTOCOL) {
     throw new TransferRequestError(`Not a Solana Pay link: "${url.protocol}"`);
   }
+  if (url.search !== "" || url.hash !== "") {
+    throw new TransferRequestError(
+      `Not a link to a transaction request: "${link}"`,
+    );
+  }
 
-  let request: URL;
   try {
-    request = new URL(decodeURIComponent(url.pathname));
+    return new URL(decodeURIComponent(url.pathname));
   } catch (error) {
     throw new TransferRequestError("Not a transaction request", {
       cause: error,
     });
   }
+}
 
+export function parseTransactionRequest(
+  link: string,
+  endpoint: string,
+  decimals: number,
+): TransferRequest {
+  const request = parseRequestUrl(link);
   const expected = parseEndpoint(endpoint);
   if (
     request.origin !== expected.origin ||
@@ -226,6 +259,31 @@ export function parseTransactionRequest(
   }
 
   return parseChargeQuery(request.searchParams, decimals);
+}
+
+/**
+ * The stored charge's reference in a charge link. The link can't carry
+ * anything else, so a query or a hash is refused.
+ */
+export function parseChargeLink(link: string, endpoint: string): Address {
+  const request = parseRequestUrl(link);
+  const expected = parseEndpoint(endpoint);
+  const prefix = `${expected.pathname}/`;
+  if (
+    request.origin !== expected.origin ||
+    !request.pathname.startsWith(prefix)
+  ) {
+    throw new TransferRequestError(
+      `Not a charge link to the payment endpoint: "${request.origin}${request.pathname}"`,
+    );
+  }
+  if (request.search !== "" || request.hash !== "") {
+    throw new TransferRequestError(
+      `A charge link carries only the reference: "${link}"`,
+    );
+  }
+
+  return parseAddress(request.pathname.slice(prefix.length), "reference");
 }
 
 export type TransferRequestProblem =
