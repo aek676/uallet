@@ -14,7 +14,10 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
 
-import type { NotPayableProblem } from "#/features/pay/utils/payable-charge";
+import type {
+  NotPayableProblem,
+  PaymentLink,
+} from "#/features/pay/utils/payable-charge";
 import {
   PaymentRequestError,
   PaymentSendError,
@@ -42,19 +45,23 @@ function problemOf(error: {
 }
 
 /**
- * Asks the API for the transaction that pays `request` from `account`: the
+ * Asks the API for the transaction that pays `link` from `account`: the
  * `POST` of the charge's Solana Pay transaction request, made to our own API
- * whatever the link's host (it's always ours: `createPaymentLinkSchema`).
+ * whatever the link's host (it's always ours: `createPaymentLinkSchema`). A
+ * short link posts only its reference: the API builds from the stored charge.
  */
 export async function requestPaymentTransaction(
   api: ApiClient,
-  request: TransferRequest,
+  link: PaymentLink,
   account: Address,
 ): Promise<PaymentTransactionResponse> {
-  const { data, error } = await api.pay.post(
-    { account },
-    { query: toChargeQuery(request, PAYMENT_TOKEN.decimals) },
-  );
+  const { data, error } =
+    link.kind === "charge-link"
+      ? await api.pay({ reference: link.reference }).post({ account })
+      : await api.pay.post(
+          { account },
+          { query: toChargeQuery(link.request, PAYMENT_TOKEN.decimals) },
+        );
   if (error) {
     const problem = problemOf(error);
     throw new PaymentRequestError(error.status, {

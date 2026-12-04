@@ -137,8 +137,6 @@
   "wallet_confirm_to": "To",
   "wallet_confirm_name_verified": "Verified by the university",
   "wallet_confirm_address": "Merchant's address",
-  "wallet_confirm_unnamed": "No name",
-  "wallet_confirm_name_unverified": "The merchant writes this name: it isn't verified.",
   "wallet_confirm_token_and_network": "Token and network",
   "wallet_confirm_already_paid": "This charge is already paid. If you didn't pay it, ask the merchant for a new charge.",
   "wallet_confirm_view_payment": "View the payment in Explorer",

@@ -9,7 +9,9 @@ import {
 } from "#/features/pay/stores/sent-payments";
 
 /** The last payment this device sent for `request`, if any. */
-export function useSentPayment(request: TransferRequest): SentPayment | null {
+export function useSentPayment(
+  request: Pick<TransferRequest, "reference">,
+): SentPayment | null {
   const payments = useSyncExternalStore(
     sentPayments.subscribe,
     sentPayments.getSnapshot,

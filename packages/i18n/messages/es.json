@@ -137,8 +137,6 @@
   "wallet_confirm_to": "Para",
   "wallet_confirm_name_verified": "Verificado por la universidad",
   "wallet_confirm_address": "Dirección del comercio",
-  "wallet_confirm_unnamed": "Sin nombre",
-  "wallet_confirm_name_unverified": "El nombre lo escribe quien cobra: no está verificado.",
   "wallet_confirm_token_and_network": "Token y red",
   "wallet_confirm_already_paid": "Este cobro ya está pagado. Si no lo has pagado tú, pide al comercio un cobro nuevo.",
   "wallet_confirm_view_payment": "Ver el pago en el Explorer",

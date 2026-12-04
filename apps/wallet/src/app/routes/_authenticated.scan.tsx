@@ -20,10 +20,10 @@ function Scan() {
       <BalanceCard owner={address} />
       <QrScanner
         payer={address}
-        onRequest={(request) =>
+        onLink={(link) =>
           void navigate({
             to: "/pay",
-            search: { link: toPaymentLink(request) },
+            search: { link: toPaymentLink(link) },
             replace: true,
           })
         }

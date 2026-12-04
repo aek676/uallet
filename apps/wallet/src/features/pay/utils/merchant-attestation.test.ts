@@ -55,7 +55,7 @@ function setup({
         typeof body !== "object" ||
         body === null ||
         !("id" in body) ||
-        typeof body.id !== "number" ||
+        (typeof body.id !== "number" && typeof body.id !== "string") ||
         !("method" in body) ||
         typeof body.method !== "string" ||
         !("params" in body) ||
