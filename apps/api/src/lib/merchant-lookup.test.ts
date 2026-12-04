@@ -91,6 +91,23 @@ describe("createMerchantLookup", () => {
     expect(fetchAccount).toHaveBeenCalledTimes(2);
   });
 
+  it("shares one read between concurrent lookups", async () => {
+    const { fetchAccount, findMerchant } = setup();
+    const read = Promise.withResolvers<MaybeEncodedAccount>();
+    fetchAccount.mockImplementationOnce(() => read.promise);
+
+    const lookups = [findMerchant(MERCHANT), findMerchant(MERCHANT)];
+    read.resolve(registered());
+
+    for (const lookup of await Promise.all(lookups)) {
+      expect(lookup).toEqual({
+        ok: true,
+        merchant: { address: MERCHANT, name: "Cafetería Central" },
+      });
+    }
+    expect(fetchAccount).toHaveBeenCalledTimes(1);
+  });
+
   it("reuses an answer for 60 s", async () => {
     const { fetchAccount, findMerchant } = setup();
     await findMerchant(MERCHANT);
