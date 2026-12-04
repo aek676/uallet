@@ -45,7 +45,7 @@ export function createMerchantLookup({
   registry = MERCHANT_REGISTRY,
 }: MerchantLookupDeps): FindMerchant {
   const cache = new Map<Address, CacheEntry>();
-  /** One read per address at a time: a burst of lookups shares it. */
+  /** One read per address at a time: a burst of non-fresh lookups shares it. */
   const inFlight = new Map<Address, Promise<MerchantLookup>>();
 
   async function read(
@@ -85,10 +85,9 @@ export function createMerchantLookup({
       if (cached !== undefined && cached.expiresAt > Date.now()) {
         return cached.result;
       }
+      const pending = inFlight.get(address);
+      if (pending !== undefined) return pending;
     }
-
-    const pending = inFlight.get(address);
-    if (pending !== undefined) return pending;
 
     const lookup = (async () => {
       const { result, validUntil } = await read(address);
@@ -108,7 +107,8 @@ export function createMerchantLookup({
     try {
       return await lookup;
     } finally {
-      inFlight.delete(address);
+      // A fresh read may have replaced this entry meanwhile.
+      if (inFlight.get(address) === lookup) inFlight.delete(address);
     }
   };
 }

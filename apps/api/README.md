@@ -86,7 +86,7 @@ The merchant app logs in with **the same Web3Auth project** as the wallet (one c
 
 - Not registered (missing, removed, expired or invalid): 403 `not_a_merchant`, logged with the address and the reason.
 - The RPC fails: 503 `rpc_unavailable`. It fails closed: no session from stale data.
-- The registry is only read once the token checks out, and uncached, so a merchant registered a second ago gets in at once. That costs an RPC request per call to anyone with a login, so the route is [rate-limited](#rate-limits) per address and, for all addresses together, on registry reads.
+- The registry is only read once the token checks out, and uncached (a fresh read never joins one in flight), so a merchant registered a second ago gets in at once. That costs an RPC request per call to anyone with a login, so the route is [rate-limited](#rate-limits) per address and, for all addresses together, on registry reads.
 - Registered: a session of the **merchant kind**: audience `uallet-merchant`, valid for 12 hours, logged as `Merchant session created` with the address, the key type and the merchant's name.
 
 The two kinds share `API_SESSION_KEY` but not the audience, so a token of one kind never verifies as the other: wallet routes refuse merchant sessions, and merchant routes refuse wallet sessions. A registered merchant can still open a wallet session with the same login, as anyone can: the API doesn't know who is a student.
