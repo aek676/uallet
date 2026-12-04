@@ -29,7 +29,6 @@ import { merchantRoutes } from "#/routes/merchant/index";
 import { payRoutes } from "#/routes/pay/index";
 import {
   createChargeReader,
-  createPaymentBuilder,
   createStoredPaymentBuilder,
 } from "#/routes/pay/service";
 import { walletRoutes } from "#/routes/wallet/index";
@@ -75,10 +74,6 @@ export const app = new Elysia()
   .use(walletRoutes({ sessionAuth }))
   .use(
     payRoutes({
-      buildPayment: createPaymentBuilder({
-        getLatestBlockhash,
-        token: PAYMENT_TOKEN,
-      }),
       buildStoredPayment: createStoredPaymentBuilder({
         charges,
         getLatestBlockhash,

@@ -1,5 +1,6 @@
 import { CopyIcon, LoaderCircleIcon, RefreshCwIcon } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
@@ -11,7 +12,7 @@ import {
   CardHeader,
 } from "@repo/ui/components/card";
 
-import type { Charge } from "#/features/charge/utils/create-charge";
+import type { Charge } from "#/features/charge/utils/charges-api";
 import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
@@ -19,15 +20,16 @@ type ChargeQrProps = {
   charge: Charge;
   status: "waiting" | "checking" | "error";
   onRetry: () => void;
-  onCancel: () => void;
+  onCancel: () => Promise<void>;
 };
 
 export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
   const { amount, label, message } = charge.request;
+  const [cancelling, setCancelling] = useState(false);
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(charge.url);
+      await navigator.clipboard.writeText(charge.link);
       toast.success(m.merchant_charge_qr_link_copied());
     } catch {
       toast.error(m.merchant_charge_qr_link_copy_failed());
@@ -47,7 +49,7 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
         {/* Always black on white: many phone cameras can't read an inverted QR. */}
         <div className="w-full max-w-64 rounded-xl bg-white p-3">
           <QRCodeSVG
-            value={charge.url}
+            value={charge.link}
             title={m.merchant_charge_qr_title()}
             level="M"
             marginSize={2}
@@ -91,8 +93,14 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
         <Button
           variant="ghost"
           className="flex-1"
-          disabled={status === "checking"}
-          onClick={onCancel}
+          disabled={cancelling || status === "checking"}
+          onClick={() => {
+            void (async () => {
+              setCancelling(true);
+              await onCancel();
+              setCancelling(false);
+            })();
+          }}
         >
           {m.cancel()}
         </Button>

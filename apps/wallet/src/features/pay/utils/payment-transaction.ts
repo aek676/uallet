@@ -19,7 +19,7 @@ import {
   type PaymentTransaction,
 } from "@repo/payments/transfer";
 
-/** The API's answer to `POST /pay`. */
+/** The API's answer to `POST /pay/:reference`. */
 export interface PaymentTransactionResponse {
   transaction: string;
 }

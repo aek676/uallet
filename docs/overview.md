@@ -73,13 +73,13 @@ How the pieces fit together, and why: [architecture.md](architecture.md).
 
 ## Glossary
 
-| Term            | Meaning                                                                                                                                                                                                  |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Charge          | What the merchant asks for: an amount, an optional concept and a fresh `reference`. The API stores it: pending, paid or cancelled.                                                                       |
-| Reference       | A random address added to the payment transaction so the merchant can find it on-chain. One per charge.                                                                                                  |
-| Solana Pay link | The `solana:` URL shown as a QR: a transaction request to the API. A stored charge's link carries only its reference (`/pay/<reference>`); the long form, with the charge in the query, stays until #47. |
-| Payment token   | The token payments use: `PAYMENT_TOKEN` in `@repo/payments/config`. EURC today, the campus token later.                                                                                                  |
-| Base units      | The token's smallest unit as a `bigint`: `1_200_000n` is €1.20 with 6 decimals.                                                                                                                          |
-| Look-back       | The merchant asking the RPC for transactions that mention the reference, in case the subscription dropped a notification.                                                                                |
-| `confirmed`     | A commitment level: voted on by a supermajority. Fast, used to announce a payment.                                                                                                                       |
-| `finalized`     | A commitment level: can't be reverted. Used to validate a payment.                                                                                                                                       |
+| Term            | Meaning                                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Charge          | What the merchant asks for: an amount, an optional concept and a fresh `reference`. The API stores it: pending, paid or cancelled.                          |
+| Reference       | A random address added to the payment transaction so the merchant can find it on-chain. One per charge.                                                     |
+| Solana Pay link | The `solana:` URL shown as a QR: a transaction request to the API that carries only the charge's reference (`/pay/<reference>`); the API serves the charge. |
+| Payment token   | The token payments use: `PAYMENT_TOKEN` in `@repo/payments/config`. EURC today, the campus token later.                                                     |
+| Base units      | The token's smallest unit as a `bigint`: `1_200_000n` is €1.20 with 6 decimals.                                                                             |
+| Look-back       | The merchant asking the RPC for transactions that mention the reference, in case the subscription dropped a notification.                                   |
+| `confirmed`     | A commitment level: voted on by a supermajority. Fast, used to announce a payment.                                                                          |
+| `finalized`     | A commitment level: can't be reverted. Used to validate a payment.                                                                                          |

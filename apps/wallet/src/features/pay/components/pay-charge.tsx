@@ -36,10 +36,7 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
   // Stable for the lifetime of the link: both checks read only the reference,
   // and the short link has it before the charge loads.
   const paymentReference = useMemo<Pick<TransferRequest, "reference">>(
-    () => ({
-      reference:
-        link.kind === "charge-link" ? [link.reference] : link.request.reference,
-    }),
+    () => ({ reference: [link.reference] }),
     [link],
   );
   const sent = useSentPayment(paymentReference);
