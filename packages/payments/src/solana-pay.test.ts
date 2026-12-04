@@ -1,11 +1,13 @@
-import { address } from "@solana/kit";
+import { type Address, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { PAYMENT_TOKEN } from "./config";
 import { createReference } from "./reference";
 import {
+  encodeChargeLink,
   encodeTransactionRequest,
   findTransferRequestProblem,
+  parseChargeLink,
   parseChargeQuery,
   parseTransactionRequest,
   toChargeQuery,
@@ -99,6 +101,41 @@ describe("encodeTransactionRequest", () => {
       expect(() =>
         encodeTransactionRequest(endpoint, request, DECIMALS),
       ).toThrow(TypeError);
+    },
+  );
+});
+
+describe("encodeChargeLink", () => {
+  it("builds a link to the endpoint with only the reference", () => {
+    const reference = createReference();
+    const link = encodeChargeLink(ENDPOINT, reference);
+    expect(link).toBe(linkTo(`${ENDPOINT}/${reference}`));
+    expect(link).toMatch(/^solana:https%3A%2F%2Fapi\.example\.com%2Fpay%2F/);
+    expect(link).not.toMatch(/[?&=]/);
+  });
+
+  it("round-trips a random reference", () => {
+    const reference = createReference();
+    expect(
+      parseChargeLink(encodeChargeLink(ENDPOINT, reference), ENDPOINT),
+    ).toBe(reference);
+  });
+
+  it("rejects a reference that isn't an address", () => {
+    // The encoder's type forbids this: the test checks the runtime guard.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a bad value the Address type rules out
+    const notAnAddress = "abc" as Address;
+    expect(() => encodeChargeLink(ENDPOINT, notAnAddress)).toThrow(
+      TransferRequestError,
+    );
+  });
+
+  it.each([`${ENDPOINT}?a=1`, `${ENDPOINT}#a`])(
+    "rejects an endpoint with a query or a hash (%s)",
+    (endpoint) => {
+      expect(() => encodeChargeLink(endpoint, createReference())).toThrow(
+        TypeError,
+      );
     },
   );
 });
@@ -199,6 +236,59 @@ describe("parseTransactionRequest", () => {
     ],
   ])("rejects %s", (_, link) => {
     expect(() => parse(link)).toThrow(TransferRequestError);
+  });
+});
+
+describe("parseChargeLink", () => {
+  const reference = createReference();
+
+  it("reads the reference of a charge link", () => {
+    expect(parseChargeLink(linkTo(`${ENDPOINT}/${reference}`), ENDPOINT)).toBe(
+      reference,
+    );
+  });
+
+  it("accepts an unencoded link", () => {
+    expect(parseChargeLink(`solana:${ENDPOINT}/${reference}`, ENDPOINT)).toBe(
+      reference,
+    );
+  });
+
+  it("compares the endpoint as a URL, e.g. with its default port written out", () => {
+    expect(
+      parseChargeLink(
+        linkTo(`https://api.example.com:443/pay/${reference}`),
+        ENDPOINT,
+      ),
+    ).toBe(reference);
+  });
+
+  it.each([
+    ["not a URL", "1.2 EURC"],
+    ["another protocol", `https://example.com/${reference}`],
+    [
+      "a transfer request",
+      `solana:${RECIPIENT}?amount=1&spl-token=${MINT}&reference=${REFERENCE}`,
+    ],
+    ["a long link", encodeTransactionRequest(ENDPOINT, request, DECIMALS)],
+    ["another host", linkTo(`https://evil.example.com/pay/${reference}`)],
+    ["another path", linkTo(`https://api.example.com/other/${reference}`)],
+    [
+      "a path without a slash",
+      linkTo(`https://api.example.com/pay${reference}`),
+    ],
+    ["a request over HTTP", linkTo(`http://api.example.com/pay/${reference}`)],
+    ["an empty reference", linkTo(`${ENDPOINT}/`)],
+    ["two segments", linkTo(`${ENDPOINT}/${reference}/${REFERENCE}`)],
+    ["a query", linkTo(`${ENDPOINT}/${reference}?a=1`)],
+    ["a hash", linkTo(`${ENDPOINT}/${reference}#a`)],
+    ["a reference that isn't an address", linkTo(`${ENDPOINT}/abc`)],
+    [
+      "a badly encoded link",
+      "solana:https%3A%2F%2Fapi.example.com%2Fpay%2F%E0%A4%A",
+    ],
+  ])("rejects %s", (_, link) => {
+    expect(() => parseChargeLink(link, ENDPOINT)).toThrow(TransferRequestError);
   });
 });
 

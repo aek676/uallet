@@ -51,10 +51,24 @@ describe("sessions in the composed app", () => {
         body: JSON.stringify({ account: ADDRESS }),
       }),
     );
+    const read = await app.handle(
+      new Request(`http://localhost/pay/${ADDRESS}`, {
+        headers: { authorization },
+      }),
+    );
+    const build = await app.handle(
+      new Request(`http://localhost/pay/${ADDRESS}`, {
+        method: "POST",
+        headers: { authorization, "content-type": "application/json" },
+        body: JSON.stringify({ account: ADDRESS }),
+      }),
+    );
     const me = await app.handle(
       new Request("http://localhost/wallet/me", { headers: { authorization } }),
     );
-    expect([pay.status, me.status]).toEqual([401, 401]);
+    expect([pay.status, read.status, build.status, me.status]).toEqual([
+      401, 401, 401, 401,
+    ]);
   });
 
   it.each([

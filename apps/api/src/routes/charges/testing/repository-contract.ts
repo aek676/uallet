@@ -100,6 +100,43 @@ export function chargesRepositoryContract(
     ).toBeUndefined();
   });
 
+  it("finds a charge by its reference, whoever asks", async () => {
+    const charge = newCharge();
+    await fixture.repository.insert(charge);
+    expect(
+      await fixture.repository.findByReference(charge.reference),
+    ).toStrictEqual(pending(charge));
+  });
+
+  it("finds nothing by an unknown reference, whoever asks", async () => {
+    expect(
+      await fixture.repository.findByReference(createReference()),
+    ).toBeUndefined();
+  });
+
+  it("finds a cancelled charge by its reference", async () => {
+    const charge = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.repository.cancel(charge.reference, MERCHANT, BEFORE_EXPIRY);
+    expect(
+      await fixture.repository.findByReference(charge.reference),
+    ).toStrictEqual({ ...pending(charge), status: "cancelled" });
+  });
+
+  it("finds a paid charge by its reference", async () => {
+    const charge = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.markPaid(charge.reference, SIGNATURE, BEFORE_EXPIRY);
+    expect(
+      await fixture.repository.findByReference(charge.reference),
+    ).toStrictEqual({
+      ...pending(charge),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    });
+  });
+
   it("doesn't find another merchant's charge", async () => {
     const charge = newCharge();
     await fixture.repository.insert(charge);
