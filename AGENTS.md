@@ -147,7 +147,10 @@ the rest.
   its limits with the `rateLimit` macro (`#/plugins/rate-limit`, injected from
   `src/app.ts`; numbers and key in `#/config/rate-limits`), next to the macro
   that verifies `address` (`auth`, `identity` or `merchantAuth`): never key
-  by unverified input. Declare 429 `rate_limited` in its `response`.
+  by unverified input. Declare 429 `rate_limited` in its `response`. The one
+  exception is `POST /pay/:reference`: its handler spends the charge's shared
+  `buildsPerCharge` budget after checking the payer, so a 403 can't spend it
+  for every payer of the charge.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
 - The apps log in through `@repo/embedded-wallet` (`useEmbeddedWallet()`:
   session, `login`, `logout`), never a provider's SDK: `@web3auth/*` is
@@ -156,11 +159,13 @@ the rest.
   chooses and configures its adapter in `#/lib/embedded-wallet` only. The
   package reads no env and has no texts. The network's chain, name and
   Explorer cluster are `SOLANA_NETWORK` (`@repo/payments/config`).
-- Charge links are Solana Pay transaction requests to the API's `POST /pay`
-  (`VITE_PAYMENT_REQUEST_URL`). The API builds the transaction with
-  `buildPaymentTransaction` and the wallet rebuilds it and compares the bytes
-  before signing: change how payments are built only there, and keep `api`
-  and `wallet` on the same version.
+- Charge links are Solana Pay transaction requests to the API's `/pay`
+  (`VITE_PAYMENT_REQUEST_URL`): a stored charge's link carries only its
+  reference (`/pay/<reference>`) and the API serves the charge; the long form,
+  with the charge in the query (`POST /pay?<charge>`), stays until #47. The
+  API builds the transaction with `buildPaymentTransaction` and the wallet
+  rebuilds it and compares the bytes before signing: change how payments are
+  built only there, and keep `api` and `wallet` on the same version.
 - User-facing text goes through Paraglide: add the key to **both**
   `packages/i18n/messages/en.json` and `es.json` (a test fails otherwise),
   prefixed `wallet_` / `merchant_` unless every app shares it. Import `m` from

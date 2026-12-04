@@ -22,6 +22,9 @@ export function createRateLimiters(
     merchantSession: limiter("merchantSession"),
     registryReads: limiter("registryReads"),
     pay: limiter("pay"),
+    readCharge: limiter("readCharge"),
+    payCharge: limiter("payCharge"),
+    buildsPerCharge: limiter("buildsPerCharge"),
     charges: limiter("charges"),
   };
 }
@@ -32,6 +35,54 @@ function verifiedAddress(context: object): Address | undefined {
   return typeof address === "string" && isAddress(address)
     ? address
     : undefined;
+}
+
+/**
+ * The route's `reference` parameter, if it's an address. A route without the
+ * parameter is a configuration error; a value that isn't an address spends
+ * nothing, since the handler will answer 404 without doing any work.
+ */
+function chargeReference(context: object): Address | undefined {
+  if (!("params" in context)) {
+    throw new Error(
+      'The buildsPerCharge rate limit needs a "reference" route parameter: use it on a route with /:reference',
+    );
+  }
+  const { params } = context;
+  if (
+    typeof params !== "object" ||
+    params === null ||
+    !("reference" in params)
+  ) {
+    throw new Error(
+      'The buildsPerCharge rate limit needs a "reference" route parameter: use it on a route with /:reference',
+    );
+  }
+  const { reference } = params;
+  return typeof reference === "string" && isAddress(reference)
+    ? reference
+    : undefined;
+}
+
+export type ChargeBudget = (
+  reference: Address,
+) => { ok: true } | { ok: false; retryAfter: number };
+
+/**
+ * The budget of builds of one charge, for the handler to spend after it checks
+ * that the payer is the session's: the `rateLimit` macro runs before that
+ * check, so spending it there would let a 403 drain the budget of every payer
+ * of the charge without building anything.
+ */
+export function createChargeBudget({ buildsPerCharge }: RateLimiters) {
+  return (reference: Address): ReturnType<ChargeBudget> => {
+    const decision = buildsPerCharge.take(reference);
+    if (decision.ok) return decision;
+    return {
+      ok: false,
+      retryAfter: retryAfterSeconds(decision.retryAfterMs),
+    };
+  };
 }
 
 export function rateLimit(limiters: RateLimiters) {
@@ -48,6 +99,10 @@ export function rateLimit(limiters: RateLimiters) {
               );
             }
             key = address;
+          } else if (RATE_LIMITS[name].per === "charge") {
+            const reference = chargeReference(context);
+            if (reference === undefined) continue;
+            key = reference;
           }
           const decision = limiters[name].take(key);
           if (!decision.ok) {

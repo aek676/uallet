@@ -45,6 +45,8 @@ export function createMerchantLookup({
   registry = MERCHANT_REGISTRY,
 }: MerchantLookupDeps): FindMerchant {
   const cache = new Map<Address, CacheEntry>();
+  /** One read per address at a time: a burst of non-fresh lookups shares it. */
+  const inFlight = new Map<Address, Promise<MerchantLookup>>();
 
   async function read(
     address: Address,
@@ -78,23 +80,35 @@ export function createMerchantLookup({
   }
 
   return async (address, { fresh = false } = {}) => {
-    const now = Date.now();
     if (!fresh) {
       const cached = cache.get(address);
-      if (cached !== undefined && cached.expiresAt > now) return cached.result;
+      if (cached !== undefined && cached.expiresAt > Date.now()) {
+        return cached.result;
+      }
+      const pending = inFlight.get(address);
+      if (pending !== undefined) return pending;
     }
 
-    const { result, validUntil } = await read(address);
-    const cacheable =
-      result.ok || (result.error === "not_a_merchant" && !fresh);
-    if (cacheable) {
-      cache.set(address, {
-        result,
-        expiresAt: Math.min(now + cacheTtlMs, validUntil ?? Infinity),
-      });
-    } else if (result.error === "not_a_merchant") {
-      cache.delete(address);
+    const lookup = (async () => {
+      const { result, validUntil } = await read(address);
+      const cacheable =
+        result.ok || (result.error === "not_a_merchant" && !fresh);
+      if (cacheable) {
+        cache.set(address, {
+          result,
+          expiresAt: Math.min(Date.now() + cacheTtlMs, validUntil ?? Infinity),
+        });
+      } else if (result.error === "not_a_merchant") {
+        cache.delete(address);
+      }
+      return result;
+    })();
+    inFlight.set(address, lookup);
+    try {
+      return await lookup;
+    } finally {
+      // A fresh read may have replaced this entry meanwhile.
+      if (inFlight.get(address) === lookup) inFlight.delete(address);
     }
-    return result;
   };
 }

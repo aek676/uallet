@@ -22,6 +22,23 @@ export const PayModel = {
   payForbidden: errorResponse(["account_mismatch"]),
   payRateLimited: errorResponse(["rate_limited"]),
   payUnavailable: errorResponse(["rpc_unavailable"]),
+  chargeParams: t.Object({ reference: t.String() }),
+  charge: t.Object({
+    reference: t.String(),
+    recipient: t.String(),
+    amount: t.String({ pattern: "^[0-9]{1,18}$" }),
+    splToken: t.String(),
+    label: t.Optional(t.String()),
+    message: t.Optional(t.String()),
+    status: t.UnionEnum(["pending", "paid", "cancelled", "expired"]),
+    expiresAt: t.String(),
+  }),
+  storedInvalid: errorResponse(["invalid_body", "invalid_charge"]),
+  chargeNotFound: errorResponse(["charge_not_found"]),
+  chargeNotPayable: t.Object({
+    error: t.Literal("charge_not_payable"),
+    status: t.UnionEnum(["paid", "cancelled", "expired"]),
+  }),
 };
 
 export type PayModel = {

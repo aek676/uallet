@@ -29,6 +29,8 @@ export type ChargesRepository = {
     reference: Address,
     merchant: Address,
   ): Promise<StoredCharge | undefined>;
+  /** The charge, whoever asks for it: the payer isn't the merchant. */
+  findByReference(reference: Address): Promise<StoredCharge | undefined>;
   /**
    * Cancels the merchant's charge if it's pending and not expired at `now`, in
    * one statement, so it never overwrites a payment marked at the same time.
@@ -67,6 +69,14 @@ export function createChargesRepository(db: Db): ChargesRepository {
         .selectAll()
         .where("reference", "=", reference)
         .where("merchant", "=", merchant)
+        .executeTakeFirst();
+    },
+
+    findByReference(reference) {
+      return db
+        .selectFrom("charges")
+        .selectAll()
+        .where("reference", "=", reference)
         .executeTakeFirst();
     },
 
