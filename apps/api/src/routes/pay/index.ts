@@ -2,7 +2,7 @@ import { isAddress } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { errorResponses } from "#/plugins/error-responses";
-import type { RateLimitPlugin } from "#/plugins/rate-limit";
+import type { ChargeBudget, RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
 import { PayModel } from "#/routes/pay/model";
@@ -18,6 +18,7 @@ export type PayRoutesDeps = {
   readCharge: ReadCharge;
   sessionAuth: SessionAuth;
   rateLimit: RateLimitPlugin;
+  chargeBudget: ChargeBudget;
 };
 
 export function payRoutes({
@@ -26,6 +27,7 @@ export function payRoutes({
   readCharge,
   sessionAuth,
   rateLimit,
+  chargeBudget,
 }: PayRoutesDeps) {
   return new Elysia()
     .use(requestLogging)
@@ -129,7 +131,7 @@ export function payRoutes({
     )
     .post(
       "/pay/:reference",
-      async ({ address, params, body, log, status }) => {
+      async ({ address, params, body, log, set, status }) => {
         if (!isAddress(body.account)) {
           return status(400, { error: "invalid_body" as const });
         }
@@ -137,6 +139,25 @@ export function payRoutes({
         if (body.account !== address) {
           log.warn({ address, account: body.account }, "Account mismatch");
           return status(403, { error: "account_mismatch" as const });
+        }
+
+        // Spent here, not by the `rateLimit` macro: the macro runs before the
+        // payer check above, so a 403 would spend it for every payer of the
+        // charge. A reference that isn't an address spends nothing: it 404s.
+        if (isAddress(params.reference)) {
+          const budget = chargeBudget(params.reference);
+          if (!budget.ok) {
+            set.headers["retry-after"] = String(budget.retryAfter);
+            log.warn(
+              {
+                address,
+                limit: "buildsPerCharge",
+                retryAfter: budget.retryAfter,
+              },
+              "Rate limited",
+            );
+            return status(429, { error: "rate_limited" as const });
+          }
         }
 
         const result = await buildStoredPayment(address, params.reference);
@@ -182,7 +203,7 @@ export function payRoutes({
       },
       {
         auth: true,
-        rateLimit: ["payCharge", "buildsPerCharge"],
+        rateLimit: ["payCharge"],
         params: PayModel.chargeParams,
         body: PayModel.payBody,
         response: {

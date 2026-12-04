@@ -19,7 +19,11 @@ import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
 import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import {
+  createChargeBudget,
+  createRateLimiters,
+  rateLimit,
+} from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
 import {
@@ -91,6 +95,7 @@ function makeApp({
 }: MakeAppOptions = {}) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "wallet" });
+  const limiters = createRateLimiters(limits ?? {});
   const app = payRoutes({
     buildPayment: createPaymentBuilder({
       getLatestBlockhash,
@@ -103,7 +108,8 @@ function makeApp({
     }),
     readCharge: createChargeReader({ charges, findMerchant }),
     sessionAuth: sessionAuth(sessions),
-    rateLimit: rateLimit(createRateLimiters(limits ?? {})),
+    rateLimit: rateLimit(limiters),
+    chargeBudget: createChargeBudget(limiters),
   });
   return { app, sessions, key, charges };
 }
@@ -563,5 +569,24 @@ describe("POST /pay/:reference", () => {
       { address: OTHER_PAYER, limit: "buildsPerCharge", retryAfter: 30 },
       "Rate limited",
     );
+  });
+
+  it("doesn't spend a charge's build budget on a rejected payer", async () => {
+    const charge = stored();
+    const setup = makeApp({
+      charges: createMemoryCharges([charge]),
+      limits: {
+        payCharge: { burst: 100, refillMs: 60_000 },
+        buildsPerCharge: { burst: 1, refillMs: 30_000 },
+      },
+    });
+
+    expect(
+      await pay(setup, charge.reference, { account: OTHER_PAYER }),
+    ).toMatchObject({
+      status: 403,
+      body: { error: "account_mismatch" },
+    });
+    expect((await pay(setup, charge.reference)).status).toBe(200);
   });
 });

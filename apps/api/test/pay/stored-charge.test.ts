@@ -15,7 +15,11 @@ import type { Db } from "#/lib/db/index";
 import { migrateToLatest } from "#/lib/db/migrations";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
-import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import {
+  createChargeBudget,
+  createRateLimiters,
+  rateLimit,
+} from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import type { NewCharge } from "#/routes/charges/repository";
 import { createChargesRepository } from "#/routes/charges/repository";
@@ -75,6 +79,7 @@ beforeEach(async () => {
     key: crypto.getRandomValues(new Uint8Array(32)),
     kind: "wallet",
   });
+  const limiters = createRateLimiters();
   app = payRoutes({
     buildPayment: createPaymentBuilder({
       getLatestBlockhash,
@@ -95,7 +100,8 @@ beforeEach(async () => {
         }),
     }),
     sessionAuth: sessionAuth(sessions),
-    rateLimit: rateLimit(createRateLimiters()),
+    rateLimit: rateLimit(limiters),
+    chargeBudget: createChargeBudget(limiters),
   });
 });
 

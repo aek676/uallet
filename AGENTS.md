@@ -147,7 +147,10 @@ the rest.
   its limits with the `rateLimit` macro (`#/plugins/rate-limit`, injected from
   `src/app.ts`; numbers and key in `#/config/rate-limits`), next to the macro
   that verifies `address` (`auth`, `identity` or `merchantAuth`): never key
-  by unverified input. Declare 429 `rate_limited` in its `response`.
+  by unverified input. Declare 429 `rate_limited` in its `response`. The one
+  exception is `POST /pay/:reference`: its handler spends the charge's shared
+  `buildsPerCharge` budget after checking the payer, so a 403 can't spend it
+  for every payer of the charge.
 - Wallet transactions must be legacy or v0: Web3Auth's wallet can't sign v1.
 - The apps log in through `@repo/embedded-wallet` (`useEmbeddedWallet()`:
   session, `login`, `logout`), never a provider's SDK: `@web3auth/*` is

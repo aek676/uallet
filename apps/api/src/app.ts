@@ -13,6 +13,7 @@ import {
 } from "#/lib/solana-rpc";
 import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
+  createChargeBudget,
   createRateLimiters,
   rateLimit as createRateLimit,
 } from "#/plugins/rate-limit";
@@ -39,7 +40,9 @@ const merchantSessions = createSessionTokens({
   key: ENV.sessionKey,
   kind: "merchant",
 });
-const rateLimit = createRateLimit(createRateLimiters());
+const limiters = createRateLimiters();
+const rateLimit = createRateLimit(limiters);
+const chargeBudget = createChargeBudget(limiters);
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -84,6 +87,7 @@ export const app = new Elysia()
       readCharge: createChargeReader({ charges, findMerchant }),
       sessionAuth,
       rateLimit,
+      chargeBudget,
     }),
   )
   .use(merchantRoutes({ merchantAuth }))
