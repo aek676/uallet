@@ -2,7 +2,6 @@ import type { Address } from "@solana/kit";
 import { LoaderCircleIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
-import type { TransferRequest } from "@repo/payments/solana-pay";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -17,6 +16,7 @@ import {
   type QrScannerError,
   useQrScanner,
 } from "#/features/pay/hooks/use-qr-scanner";
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import { createPaymentLinkSchema } from "#/features/pay/utils/payment-link";
 import { m } from "#/paraglide/messages.js";
 
@@ -29,11 +29,11 @@ const ERROR_MESSAGES: Record<QrScannerError, () => string> = {
 
 type QrScannerProps = {
   payer: Address;
-  onRequest: (request: TransferRequest) => void;
+  onLink: (link: PaymentLink) => void;
   onCancel: () => void;
 };
 
-export function QrScanner({ payer, onRequest, onCancel }: QrScannerProps) {
+export function QrScanner({ payer, onLink, onCancel }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [rejection, setRejection] = useState<string | null>(null);
   const schema = createPaymentLinkSchema(payer);
@@ -42,16 +42,16 @@ export function QrScanner({ payer, onRequest, onCancel }: QrScannerProps) {
     const results = [...new Set(values)].map((value) =>
       schema.safeParse(value),
     );
-    const requests = results.flatMap((result) =>
+    const links = results.flatMap((result) =>
       result.success ? [result.data] : [],
     );
-    const [request] = requests;
+    const [link] = links;
     // Keeps scanning in both rejections: the student can point at another code.
-    if (requests.length > 1) {
+    if (links.length > 1) {
       // Choosing one could pay the wrong code: a sticker next to the real one.
       setRejection(m.wallet_scan_multiple_codes());
-    } else if (request) {
-      onRequest(request);
+    } else if (link) {
+      onLink(link);
     } else {
       setRejection(results[0]?.error?.issues[0]?.message ?? null);
     }

@@ -21,10 +21,10 @@ function Home() {
       <PaymentLinkForm
         payer={address}
         onScan={() => void navigate({ to: "/scan" })}
-        onRequest={(request) =>
+        onLink={(link) =>
           void navigate({
             to: "/pay",
-            search: { link: toPaymentLink(request) },
+            search: { link: toPaymentLink(link) },
           })
         }
       />

@@ -10,10 +10,16 @@ import {
 
 import { PAYMENT_TRANSFER_INDEX } from "@repo/payments/transfer";
 
+import {
+  chargeProblemMessage,
+  type NotPayableProblem,
+} from "#/features/pay/utils/payable-charge";
 import { m } from "#/paraglide/messages.js";
 
 /**
  * - `no-funds`, `no-sol`, `failed`: the money didn't move, trying again is safe.
+ * - `not-payable`: the charge itself can't be paid (paid, cancelled, expired
+ *   or gone): trying again won't help.
  * - `unknown`: the transaction was signed and may have been sent, but we don't
  *   know how it ended. Trying again could pay twice.
  */
@@ -21,7 +27,27 @@ export type PaymentFailure =
   | { kind: "no-funds" }
   | { kind: "no-sol" }
   | { kind: "failed" }
+  | { kind: "not-payable"; problem: NotPayableProblem }
   | { kind: "unknown"; signature: Signature };
+
+/** The API didn't give us the transaction: nothing was signed. */
+export class PaymentRequestError extends Error {
+  readonly status: number;
+  /** Why the charge can't be paid, when the API's status says it. */
+  readonly problem: NotPayableProblem | undefined;
+
+  constructor(
+    status: number,
+    options: { cause?: unknown; problem?: NotPayableProblem } = {},
+  ) {
+    super(`The API couldn't build the payment (${status})`, {
+      cause: options.cause,
+    });
+    this.name = "PaymentRequestError";
+    this.status = status;
+    this.problem = options.problem;
+  }
+}
 
 /**
  * Sending a signed payment failed: the cause says whether the network
@@ -69,6 +95,9 @@ function isRejectedByNetwork(error: unknown): boolean {
  * didn't move.
  */
 export function classifyPaymentFailure(error: unknown): PaymentFailure {
+  if (error instanceof PaymentRequestError && error.problem !== undefined) {
+    return { kind: "not-payable", problem: error.problem };
+  }
   if (!(error instanceof PaymentSendError)) return { kind: "failed" };
 
   const chain = causesOf(error.cause);
@@ -120,7 +149,10 @@ export function classifyPaymentFailure(error: unknown): PaymentFailure {
     : { kind: "unknown", signature: error.signature };
 }
 
-const FAILURE_MESSAGES: Record<PaymentFailure["kind"], () => string> = {
+const FAILURE_MESSAGES: Record<
+  Exclude<PaymentFailure["kind"], "not-payable">,
+  () => string
+> = {
   "no-funds": m.wallet_payment_failure_no_funds,
   "no-sol": m.wallet_payment_failure_no_sol,
   failed: m.wallet_payment_failure_failed,
@@ -128,5 +160,7 @@ const FAILURE_MESSAGES: Record<PaymentFailure["kind"], () => string> = {
 };
 
 export function paymentFailureMessage(failure: PaymentFailure): string {
-  return FAILURE_MESSAGES[failure.kind]();
+  return failure.kind === "not-payable"
+    ? chargeProblemMessage(failure.problem)
+    : FAILURE_MESSAGES[failure.kind]();
 }

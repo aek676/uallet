@@ -119,7 +119,7 @@ A stored charge's short link goes through `GET` and `POST /pay/:reference` (#45)
 
 Differences from the spec, all because the only client is our wallet:
 
-- There's a `GET` (`/pay/:reference`, with our session): it serves the charge for the payer and the merchant's attested name as `label`, and no icon. The name is absent when the merchant isn't registered or the registry can't be read; the wallet verifies it on-chain before paying (#46).
+- There's a `GET` (`/pay/:reference`, with our session): it serves the charge for the payer and the merchant's attested name as `label`, and no icon. The name is absent when the merchant isn't registered or the registry can't be read; [the wallet verifies it on-chain before paying](../wallet/README.md#paying).
 - A stored charge's link carries only its reference: the API serves the charge. The long form, with the charge in the query, stays until #47.
 - It needs our session, so other Solana Pay wallets can't pay a charge, and it has no CORS.
 - The wallet doesn't send requests to a link's URL but to its own API (`VITE_API_URL`): the long link's charge as the query of `POST /pay`, a short link's reference on `/pay/:reference`. Both come from `API_PUBLIC_URL` in the root schema, so they are this endpoint (see the [wallet README](../wallet/README.md#2-environment-variables)).

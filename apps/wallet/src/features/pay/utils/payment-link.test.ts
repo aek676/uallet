@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import {
+  encodeChargeLink,
   encodeTransactionRequest,
   type TransferRequest,
 } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import {
   checkPaymentLink,
   createPaymentLinkSchema,
@@ -17,6 +19,7 @@ import {
 
 const PAYER = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
+const REFERENCE = createReference();
 
 const schema = createPaymentLinkSchema(PAYER);
 
@@ -29,6 +32,9 @@ const request: TransferRequest = {
   message: "Café con leche",
 };
 
+const longLink: PaymentLink = { kind: "transaction-request", request };
+const shortLink: PaymentLink = { kind: "charge-link", reference: REFERENCE };
+
 function link(
   overrides: Partial<TransferRequest> = {},
   endpoint = ENV.paymentRequestUrl,
@@ -40,17 +46,29 @@ function link(
   );
 }
 
+function shortLinkAt(reference: string, query = ""): string {
+  return `solana:${encodeURIComponent(
+    `${ENV.paymentRequestUrl}/${reference}${query}`,
+  )}`;
+}
+
 function messagesOf(input: string): string[] | undefined {
   return schema.safeParse(input).error?.issues.map((issue) => issue.message);
 }
 
 describe("createPaymentLinkSchema", () => {
-  it("transforms a valid link into its transfer request", () => {
-    expect(schema.parse(link())).toEqual(request);
+  it("transforms a long link into its transfer request", () => {
+    expect(schema.parse(link())).toEqual(longLink);
+  });
+
+  it("transforms a short link into its charge reference", () => {
+    expect(
+      schema.parse(encodeChargeLink(ENV.paymentRequestUrl, REFERENCE)),
+    ).toEqual(shortLink);
   });
 
   it("ignores spaces around the link", () => {
-    expect(schema.parse(`  ${link()}\n`)).toEqual(request);
+    expect(schema.parse(`  ${link()}\n`)).toEqual(longLink);
   });
 
   it.each(["", "   "])("asks for the link when it is %j", (input) => {
@@ -72,6 +90,13 @@ describe("createPaymentLinkSchema", () => {
       "a charge without amount",
       link().replace(encodeURIComponent("amount=1.2&"), ""),
     ],
+    [
+      "a short link to another server",
+      encodeChargeLink("https://example.com/pay", REFERENCE),
+    ],
+    ["a short link with a query", shortLinkAt(REFERENCE, "?amount=1.2")],
+    ["a short link with two segments", shortLinkAt(`${REFERENCE}/extra`)],
+    ["a short link with a reference that isn't an address", shortLinkAt("1")],
   ])("rejects %s", (_, input) => {
     expect(messagesOf(input)).toEqual(["This link isn't a valid charge."]);
   });
@@ -96,11 +121,20 @@ describe("createPaymentLinkSchema", () => {
 });
 
 describe("checkPaymentLink", () => {
-  it("returns the transfer request of a valid link", () => {
+  it("returns the link of a valid long link", () => {
     expect(checkPaymentLink(link(), PAYER)).toEqual({
       success: true,
-      request,
+      link: longLink,
     });
+  });
+
+  it("returns the link of a valid short link", () => {
+    expect(
+      checkPaymentLink(
+        encodeChargeLink(ENV.paymentRequestUrl, REFERENCE),
+        PAYER,
+      ),
+    ).toEqual({ success: true, link: shortLink });
   });
 
   it.each(["", "   "])("calls a %j link invalid", (input) => {
@@ -119,17 +153,34 @@ describe("checkPaymentLink", () => {
 });
 
 describe("toPaymentLink", () => {
-  it("encodes the request as a transaction request to the API", () => {
-    expect(toPaymentLink(request)).toBe(link());
+  it("encodes a long link as a transaction request to the API", () => {
+    expect(toPaymentLink(longLink)).toBe(link());
   });
 
-  it("round-trips through createPaymentLinkSchema", () => {
+  it("encodes a short link as the charge's URL", () => {
+    expect(toPaymentLink(shortLink)).toBe(
+      encodeChargeLink(ENV.paymentRequestUrl, REFERENCE),
+    );
+  });
+
+  it("round-trips the long link through createPaymentLinkSchema", () => {
     const tricky: TransferRequest = {
       ...request,
       reference: [createReference(), createReference()],
       label: "Café & Té? #1",
       message: "Menú del día: 1/2 + bebida, 100% = ok",
     };
-    expect(schema.parse(toPaymentLink(tricky))).toEqual(tricky);
+    expect(
+      schema.parse(
+        toPaymentLink({ kind: "transaction-request", request: tricky }),
+      ),
+    ).toEqual({
+      kind: "transaction-request",
+      request: tricky,
+    });
+  });
+
+  it("round-trips the short link through createPaymentLinkSchema", () => {
+    expect(schema.parse(toPaymentLink(shortLink))).toEqual(shortLink);
   });
 });
