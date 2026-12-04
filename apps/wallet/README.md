@@ -75,7 +75,7 @@ When the session can't be opened or the API can't be reached, there is no HTTP r
 
 The wallet imports neither Eden nor the API: only `@repo/api-client` does, the API for its types only, so no server code reaches the bundle (see the [package README](../../packages/api-client/README.md#the-apis-types), which also explains the `Bun` types the API brings and why lint forbids the `Bun` global here). Changing a route in the API changes these types, so `lint` here fails where the wallet no longer matches.
 
-`ConnectedLayout` (`src/app/routes/_authenticated.tsx`) opens the session as soon as the Solana account is connected (`useWarmApiSession`), without blocking: no feature uses the API yet, so a failure shows nothing to the user, only a console warning in dev.
+`ConnectedLayout` (`src/app/routes/_authenticated.tsx`) opens the session as soon as the Solana account is connected (`useWarmApiSession`), without blocking: on the home screen a failure shows nothing to the user, only a console warning in dev. A payment that can't load its charge shows the error card with **Retry** (see [Paying](#paying)).
 
 ## Test funds (devnet)
 
@@ -88,12 +88,12 @@ Log in, copy your address from the app and request:
 
 [TanStack Router](https://tanstack.com/router) with file-based routes in `src/app/routes` (the Vite plugin regenerates `src/app/route-tree.gen.ts` on `dev` and `build`; it's committed). The URL says which screen is open; a payment in flight, its signature and timing stay in React.
 
-| Path          | Screen                                                      |
-| ------------- | ----------------------------------------------------------- |
-| `/`           | Balance, paste a link or open the scanner, account, metrics |
-| `/scan`       | The QR scanner                                              |
-| `/pay?link=…` | Confirmation and result of paying the `solana:` link        |
-| (any other)   | Not found, with a link home                                 |
+| Path          | Screen                                                                  |
+| ------------- | ----------------------------------------------------------------------- |
+| `/`           | Balance, paste a link or open the scanner, account, metrics             |
+| `/scan`       | The QR scanner                                                          |
+| `/pay?link=…` | Confirmation and result of paying a long or short `solana:` charge link |
+| (any other)   | Not found, with a link home                                             |
 
 - **Login on a deep link.** Every screen sits behind `_authenticated`, a layout that shows the login form in place of the screen instead of redirecting. Login is a popup, so a `/pay?link=…` opened while logged out is still there after logging in.
 - **The link is checked again on `/pay`**, with the same schema as when pasting or scanning: a URL can be typed by anyone. An invalid one shows why and a way back.
@@ -116,14 +116,23 @@ English by default, Spanish as an option. The language is the one picked in the 
 
 ## Paying
 
-1. **Scan QR code** (`/scan`) or paste the `solana:` link on `/`, from the [merchant app](../merchant/README.md).
-2. The link is checked (`createPaymentLinkSchema`): it must be a Solana Pay [transaction request](https://solana.com/docs/tools/solana-pay/specification/version1#specification-transaction-request) to `VITE_PAYMENT_REQUEST_URL`, with a charge in `PAYMENT_TOKEN`, a `reference`, and not to yourself. The charge (recipient, amount, reference, label, message) is in the link's query, so the wallet reads it without any request. Any other link, including the old transfer requests (`solana:<recipient>?amount=…`), is invalid. The wallet then opens `/pay?link=…` with it.
-3. The confirmation screen shows the amount, the concept, the merchant name and its **full** address. Meanwhile it asks once whether a successful transaction already mentions the charge's `reference`: if so, it says the charge is already paid, links it and hides **Pay**.
+1. **Scan QR code** (`/scan`) or paste the `solana:` link on `/`, from the [merchant app](../merchant/README.md). There are two forms, both to `VITE_PAYMENT_REQUEST_URL`:
+   - the long transaction request, which carries the charge (recipient, amount, token, reference, label, message) in its query;
+   - a stored charge's short link, `/pay/<reference>`, which carries nothing else: the API serves the charge.
+
+   The link is checked when pasting or scanning (`createPaymentLinkSchema`): it must be one of those forms to our endpoint, and a long one must be in `PAYMENT_TOKEN`, have a `reference`, and not be to yourself. A short one can only be checked by the API, which the next screen does. Any other link, including the old transfer requests (`solana:<recipient>?amount=…`), is invalid. The wallet then opens `/pay?link=…` with it.
+
+2. **The charge is loaded before the confirmation.** A long link is read from its query; a short one with the session's `GET /pay/:reference`, which answers the stored charge. Then, for both forms, the wallet reads the merchant's attestation from its own RPC (`getAccountInfo` on the registry's PDA, at `confirmed`) and shows the name in it. The `label` of the API and of the long link is ignored: if the merchant isn't registered, or its attestation isn't valid, the charge can't be paid.
+
+3. **The confirmation screen** shows the amount, the concept, the verified merchant name and, under **Merchant's address**, its **full** address. Meanwhile it asks once whether a successful transaction already mentions the charge's `reference`: if so, it says the charge is already paid, links it and hides **Pay**.
+
 4. **Pay** ([`sendPayment`](src/features/pay/utils/send-payment.ts)):
-   1. Asks the API for the transaction (`POST /pay` with the charge as query and `{ account }`, through `apiClient`) and, at the same time, our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)). The query it sends is the charge it read, so a parameter it doesn't know is dropped.
+   1. Asks the API for the transaction: a short link `POST /pay/<reference>` with `{ account }`; a long one `POST /pay?<charge>`, with the charge as query. Both go through `apiClient`, together with our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)).
    2. **Checks it**: it builds the same payment itself (`buildPaymentTransaction` from `@repo/payments`, with the API's blockhash) and compares the bytes. Web3Auth signs without asking, so this is what stops a wrong or compromised API from getting anything else signed. A wallet that changes the transaction while signing is rejected too.
    3. Builds it again with its own blockhash: the API's transaction comes unsigned, and Solana Pay then has the wallet set the latest blockhash itself. Once the API signs as fee payer, the wallet will have to keep the API's instead.
    4. Signs it with the embedded wallet and sends it through our RPC (`sendAndConfirmTransaction`, with the preflight simulation), waiting for `confirmed`. The success screen says how long it took.
+
+**Loading, errors and terminal states.** While the charge loads, the screen shows a spinner. If the API or the registry can't be reached, it shows the reason with **Retry** and **Back**: Retry loads it again, Back goes home. A charge the API doesn't find, that is already paid, cancelled or expired, that is invalid, or whose merchant isn't registered, is a dead end: it says why and only leads home. A `409` from the `POST` (the charge was cancelled or expired while the screen was open) turns the confirmation into **not payable**: it says why and only offers Back, without **Pay**.
 
 The check needs the API and the wallet to build the transaction the same way: deploy them with the same `@repo/payments`. If they differ, every payment fails ("not paid") until both match.
 
@@ -181,7 +190,10 @@ Measured on devnet's public RPC (39 payments of 0.01 EURC, in two runs, from a d
 
 ## Known issues
 
-- **Web3Auth signs without asking.** The confirmation screen is the student's only check, so it shows the full address and warns that the merchant name isn't verified: whoever creates the link writes it. Verified merchants come with the merchant registry (phase 2).
+- **Web3Auth signs without asking.** The confirmation screen is the student's only check: it shows the merchant's name as verified on-chain, with its full address under **Merchant's address**.
+- **The API is the source of a short charge.** A compromised API can serve a different amount or concept for a reference; the student sees and confirms them, and the byte check ties the signed transaction to that charge.
+- **The attestation is read when the charge loads, not when Pay is pressed.** A merchant removed after the screen opened is still shown, and can be paid, until the screen reloads; a reload checks it again.
+- **A charge's status isn't refreshed while the screen is open.** A cancellation or expiry between loading and Pay is caught by the API's `409`, which turns the confirmation into not payable.
 - **The "already paid" check is best effort.** It answers about 1.3 s after the confirmation shows up and doesn't wait for it, so a fast tap can still pay twice, and so can two devices paying at the same time. A failed check doesn't block paying. Payments sent from this device don't depend on it (`sentPayments`), except one whose page was reloaded or closed mid-payment despite the browser's prompt: it isn't recorded until it ends. Anyone can mention a reference in a transaction, so someone else can make a charge look paid: the message tells the student to ask for a new one.
 - Only the email form checks for a university address (`@ual.es`, `@inlumine.ual.es`), and only client-side. Google accepts any account. The real restriction belongs in the dashboard (a Google connection limited to the university domain).
 - Web3Auth's own issues are in the [`@repo/embedded-wallet` README](../../packages/embedded-wallet/README.md#known-issues): it only signs `legacy` and v0 transactions (so payments can't use v1 yet), logging out reloads the page, and waits up to 10 s for an API session being opened.
