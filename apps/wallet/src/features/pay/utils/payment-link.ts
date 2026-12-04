@@ -8,10 +8,10 @@ import {
   parseTransactionRequest,
   type TransferRequest,
   TransferRequestError,
-  type TransferRequestProblem,
 } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
+import { chargeProblemMessage } from "#/features/pay/utils/payable-charge";
 import { m } from "#/paraglide/messages.js";
 
 /**
@@ -39,20 +39,13 @@ function parseLink(value: string): TransferRequest | null {
   }
 }
 
-const PROBLEM_MESSAGES: Record<TransferRequestProblem, () => string> = {
-  "wrong-token": () =>
-    m.wallet_link_wrong_token({ token: PAYMENT_TOKEN.symbol }),
-  "no-reference": m.wallet_link_no_reference,
-  "self-payment": m.wallet_link_self,
-};
-
 /** Why the wallet can't pay this request, or `null` if it can. */
 function rejectionOf(request: TransferRequest, payer: Address): string | null {
   const problem = findTransferRequestProblem(request, {
     payer,
     token: PAYMENT_TOKEN,
   });
-  return problem === null ? null : PROBLEM_MESSAGES[problem]();
+  return problem === null ? null : chargeProblemMessage(problem);
 }
 
 /**
