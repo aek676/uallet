@@ -19,7 +19,7 @@ In development they come from Infisical: follow the one-time setup in the [root 
 | `VITE_WEB3AUTH_CLIENT_ID` | Client ID of the MetaMask Embedded Wallets project, the wallet's (Infisical's `WEB3AUTH_CLIENT_ID`). Public by design: the dashboard's allowed origins protect it. |
 | `VITE_SOLANA_RPC_URL`     | Solana devnet RPC, to detect payments (shared with wallet, in the root schema).                                                                                    |
 | `VITE_SOLANA_WS_URL`      | Solana devnet WebSocket (shared, in the root schema).                                                                                                              |
-| `API_PUBLIC_URL`          | Public URL of our [API](../api/README.md) (shared, in the root schema). The two below are derived from it.                                                         |
+| `API_PUBLIC_URL`          | Public URL of our [API](../api/README.md) (shared, in the root schema). `VITE_API_URL` is derived from it.                                                         |
 | `VITE_API_URL`            | Where the app calls the API: `/api` (Vite's proxy) when `API_PUBLIC_URL` is on `localhost`, otherwise it. Don't set it.                                            |
 
 Varlock validates them when Vite starts. **Everything here ends up in the browser bundle.** A dedicated RPC URL embeds an API key: restrict it to your domains in the provider's dashboard. The merchant's address and name aren't configured: they are the logged-in account's, and its attestation's.
@@ -117,10 +117,10 @@ The short link makes the QR much smaller. Measured with the endpoint `https://ap
 
 | Link                            | Characters | QR version | Modules |
 | ------------------------------- | ---------- | ---------- | ------- |
-| Before: the charge in the query | 322        | 14         | 73×73   |
-| Now: `solana:…/pay/<reference>` | 92         | 6          | 41×41   |
+| Before: the charge in the query | 319        | 14         | 73×73   |
+| Now: `solana:…/pay/<reference>` | 89         | 6          | 41×41   |
 
-With `http://localhost:5177/pay` the links are 319 and 89 characters, still versions 14 and 6. To reproduce it, count the link's characters and look up the byte/ECC-M capacity in ISO/IEC 18004 (version 6 holds 106 bytes, version 13 holds 312 and version 14 holds 364), or read the `viewBox` of the rendered `QRCodeSVG`.
+With `http://localhost:5177/pay` the links are the same length: both endpoints encode to 35 characters. To reproduce it, count the link's characters and look up the byte/ECC-M capacity in ISO/IEC 18004 (version 6 holds 106 bytes, version 13 holds 312 and version 14 holds 364), or read the `viewBox` of the rendered `QRCodeSVG`.
 
 The QR code is always black on white, even in dark mode: many phone cameras can't read an inverted QR. "Copy link" copies the `solana:` link, in case a camera fails.
 
