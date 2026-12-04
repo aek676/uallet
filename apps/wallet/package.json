@@ -17,7 +17,8 @@
     "codegen": "APP_ENV=test varlock codegen && paraglide-js compile --project ../../packages/i18n/project.inlang",
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "APP_ENV=test vitest run"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@repo/api-client": "workspace:*",
@@ -52,6 +53,7 @@
     "@varlock/infisical-plugin": "catalog:env",
     "@varlock/vite-integration": "catalog:env",
     "@vitejs/plugin-react": "catalog:build",
+    "@vitest/ui": "catalog:test",
     "oxlint": "catalog:lint",
     "tailwindcss": "catalog:styles",
     "tsrs": "catalog:lint",

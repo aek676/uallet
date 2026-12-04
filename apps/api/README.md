@@ -280,6 +280,12 @@ They need no database: they are the `*.test.ts` files in `src`, the `unit` proje
 aube run test:integration --filter api
 ```
 
+[Vitest's UI](https://vitest.dev/guide/ui) covers both projects, in watch mode; running the integration ones needs Docker too. Pass `--project unit` (or `--project integration`) to watch only one. It opens its URL (token included) in your default browser; `BROWSER=none` opens nothing and just prints it:
+
+```sh
+aube run test:ui --filter api
+```
+
 Each script runs one project (`--project`); a bare `vitest run` would run both. The `integration` project runs its tests with [Testcontainers](https://node.testcontainers.org): its `globalSetup`, [`test/global-setup.ts`](test/global-setup.ts), starts one Postgres container for the run, with the image it reads from `compose.yaml`, and removes it at the end. Tests get their database from `createTestDatabase()` ([`test/database.ts`](test/database.ts)), which creates a new, empty one in it, so the files run in parallel; the migration tests create one per test (`beforeEach`), so none depends on what another applied. Import those helpers with `#test/*` (`package.json#imports`; only Vitest and TypeScript read it). They check that the committed migrations apply to an empty database and then have nothing to do, that a file runs all its statements, that a failing one applies nothing, that each file gets its own `lock_timeout` and one that waits longer for a lock fails, and that `int8` round-trips as `bigint`. CI runs them (the `test-integration` job), on the runner's Docker.
 
 Testcontainers finds Docker through its socket or `DOCKER_HOST` (Turborepo passes it, `DOCKER_CONFIG`, `XDG_RUNTIME_DIR` and `TESTCONTAINERS_*` to the task). With rootless Podman, point `DOCKER_HOST` at Podman's socket and, if its cleanup container (Ryuk) can't start, set `TESTCONTAINERS_RYUK_DISABLED=true`.
