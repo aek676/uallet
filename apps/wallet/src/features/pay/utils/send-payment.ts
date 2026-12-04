@@ -7,28 +7,38 @@ import {
   type Signature,
   type TransactionSigner,
 } from "@solana/kit";
+import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
 
-import { PaymentSendError } from "#/features/pay/utils/payment-failure";
+import type { NotPayableProblem } from "#/features/pay/utils/payable-charge";
+import {
+  PaymentRequestError,
+  PaymentSendError,
+} from "#/features/pay/utils/payment-failure";
 import {
   checkPaymentTransaction,
   type PaymentTransactionResponse,
   signPaymentTransaction,
 } from "#/features/pay/utils/payment-transaction";
 
-/** The API didn't give us the transaction: nothing was signed. */
-export class PaymentRequestError extends Error {
-  readonly status: number;
+const CHARGE_NOT_PAYABLE = z.object({
+  error: z.literal("charge_not_payable"),
+  status: z.enum(["paid", "cancelled", "expired"]),
+});
 
-  constructor(status: number, options?: ErrorOptions) {
-    super(`The API couldn't build the payment (${status})`, options);
-    this.name = "PaymentRequestError";
-    this.status = status;
-  }
+/** Why the API refused to build the payment, when it says so. */
+function problemOf(error: {
+  status: number;
+  value: unknown;
+}): NotPayableProblem | undefined {
+  if (error.status === 404) return "not-found";
+  if (error.status !== 409) return undefined;
+  const parsed = CHARGE_NOT_PAYABLE.safeParse(error.value);
+  return parsed.success ? parsed.data.status : undefined;
 }
 
 /**
@@ -46,7 +56,11 @@ export async function requestPaymentTransaction(
     { query: toChargeQuery(request, PAYMENT_TOKEN.decimals) },
   );
   if (error) {
-    throw new PaymentRequestError(error.status, { cause: error.value });
+    const problem = problemOf(error);
+    throw new PaymentRequestError(error.status, {
+      cause: error.value,
+      ...(problem === undefined ? {} : { problem }),
+    });
   }
   return data;
 }

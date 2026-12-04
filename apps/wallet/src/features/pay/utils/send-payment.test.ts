@@ -10,8 +10,9 @@ import {
   type TransactionPartialSigner,
   type TransactionSigner,
 } from "@solana/kit";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import type { TransferRequest } from "@repo/payments/solana-pay";
@@ -20,12 +21,16 @@ import {
   type PaymentTransaction,
 } from "@repo/payments/transfer";
 
-import { PaymentSendError } from "#/features/pay/utils/payment-failure";
+import {
+  PaymentRequestError,
+  PaymentSendError,
+} from "#/features/pay/utils/payment-failure";
 import {
   type PaymentTransactionResponse,
   UnexpectedPaymentTransactionError,
 } from "#/features/pay/utils/payment-transaction";
 import {
+  requestPaymentTransaction,
   sendPayment,
   type SendPaymentInput,
 } from "#/features/pay/utils/send-payment";
@@ -100,6 +105,44 @@ function spyingSigner() {
     ),
   } satisfies TransactionPartialSigner;
 }
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** An API that opens a wallet session and answers the payment route with `answer`. */
+function apiWith(answer: () => Response) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const sent = new Request(input, init);
+      if (new URL(sent.url).pathname === "/auth/session") {
+        return Promise.resolve(
+          json({
+            token: "session-token",
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          }),
+        );
+      }
+      return Promise.resolve(answer());
+    }),
+  );
+  const { apiClient } = createApiSessions({
+    baseUrl: "https://api.test",
+    kind: "wallet",
+  });
+  return apiClient({
+    address: payer.address,
+    identity: { getIdToken: () => Promise.resolve("id-token") },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function pay({
   signer = payer,
@@ -229,5 +272,39 @@ describe("sendPayment", () => {
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
     });
+  });
+});
+
+describe("requestPaymentTransaction", () => {
+  it.each([
+    [409, { error: "charge_not_payable", status: "expired" }, "expired"],
+    [404, { error: "charge_not_found" }, "not-found"],
+  ] as const)("reads the reason of a %i", async (status, body, problem) => {
+    const api = apiWith(() => json(body, status));
+
+    const error = await requestPaymentTransaction(
+      api,
+      request,
+      payer.address,
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PaymentRequestError);
+    expect(error).toMatchObject({ status, problem });
+  });
+
+  it.each([
+    [403, { error: "account_mismatch" }],
+    [503, { error: "rpc_unavailable" }],
+  ] as const)("sets no problem on a %i", async (status, body) => {
+    const api = apiWith(() => json(body, status));
+
+    const error = await requestPaymentTransaction(
+      api,
+      request,
+      payer.address,
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PaymentRequestError);
+    expect(error).toMatchObject({ status, problem: undefined });
   });
 });
