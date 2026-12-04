@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
-import type { Charge } from "#/features/charge/utils/create-charge";
+import type { Charge } from "#/features/charge/utils/charges-api";
 import { createRpcPaymentSource } from "#/features/charge/utils/rpc-payment-source";
 import {
   type DetectedPayment,

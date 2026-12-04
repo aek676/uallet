@@ -1,18 +1,17 @@
 import { isAddress } from "@solana/kit";
-import {
-  createFileRoute,
-  type SearchSchemaInput,
-} from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { toast } from "sonner";
 
 import { DeadEndCard } from "#/components/dead-end-card";
+import { LoadErrorScreen } from "#/components/load-error-screen";
+import { LoadingScreen } from "#/components/loading-screen";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
+import { useChargeRecord } from "#/features/charge/hooks/use-charge-record";
 import {
-  type ChargeSearch,
-  toChargeDetails,
-  validateChargeSearch,
-} from "#/features/charge/utils/charge-search";
-import { createCharge } from "#/features/charge/utils/create-charge";
-import { useMerchant } from "#/hooks/use-merchant-access";
+  cancelStoredCharge,
+  toScreenCharge,
+} from "#/features/charge/utils/charges-api";
+import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
 export const Route = createFileRoute("/_authenticated/charges/$reference")({
@@ -21,43 +20,82 @@ export const Route = createFileRoute("/_authenticated/charges/$reference")({
     parse: ({ reference }) => (isAddress(reference) ? { reference } : false),
     stringify: ({ reference }) => ({ reference }),
   },
-  // `SearchSchemaInput`: navigating here takes a `ChargeSearch`, while the
-  // route gets the validated one.
-  validateSearch: (search: ChargeSearch & SearchSchemaInput) =>
-    validateChargeSearch(search),
   component: ChargeScreen,
 });
 
 function ChargeScreen() {
   const merchant = useMerchant();
+  const api = useMerchantApi();
   const { reference } = Route.useParams();
-  const { amount, concept } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const state = useChargeRecord(api, reference);
 
-  const charge =
-    amount === undefined
-      ? null
-      : createCharge({
-          merchant,
-          reference,
-          ...toChargeDetails({ amount, concept }),
-        });
+  function goHome() {
+    // Replace: back or forward never bring a closed charge back.
+    void navigate({ to: "/", replace: true });
+  }
 
-  if (!charge) {
+  async function cancelCharge() {
+    const result = await cancelStoredCharge(api, reference);
+    if (result.ok) {
+      goHome();
+      return;
+    }
+    switch (result.error) {
+      case "not-found":
+        goHome();
+        return;
+      case "not-cancellable":
+        // A paid charge stays: the watcher is about to show "Paid".
+        if (result.status === "paid") return;
+        goHome();
+        return;
+      case "unavailable":
+        toast.error(m.merchant_charge_cancel_failed());
+    }
+  }
+
+  if (state.status === "loading") return <LoadingScreen />;
+  if (state.status === "not-found") {
     return (
       <DeadEndCard
-        title={m.merchant_invalid_charge_title()}
-        description={m.merchant_invalid_charge_description()}
+        title={m.merchant_charge_not_found_title()}
+        description={m.merchant_charge_not_found_description()}
       />
     );
   }
+  if (state.status === "failed") {
+    return <LoadErrorScreen title={m.merchant_charge_load_error_title()} />;
+  }
 
-  return (
-    <ChargePayment
-      key={charge.url}
-      charge={charge}
-      // Replace: back or forward never bring a closed charge back.
-      onClose={() => void navigate({ to: "/", replace: true })}
-    />
-  );
+  const charge = toScreenCharge(state.record, merchant);
+  switch (state.record.status) {
+    case "pending":
+    case "paid":
+      // Paid charges mount the watcher too: it finds the payment again.
+      return (
+        <ChargePayment
+          key={charge.link}
+          charge={charge}
+          onClose={goHome}
+          onCancel={cancelCharge}
+        />
+      );
+    case "cancelled":
+      return (
+        <DeadEndCard
+          title={m.merchant_charge_cancelled_title()}
+          description={m.merchant_charge_cancelled_description()}
+        />
+      );
+    case "expired":
+      return (
+        <DeadEndCard
+          title={m.merchant_charge_expired_title()}
+          description={m.merchant_charge_expired_description()}
+        />
+      );
+    default:
+      return null;
+  }
 }
