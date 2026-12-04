@@ -23,7 +23,11 @@ import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
 import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import {
+  createChargeBudget,
+  createRateLimiters,
+  rateLimit,
+} from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import type { NewCharge } from "#/routes/charges/repository";
 import { createChargesRepository } from "#/routes/charges/repository";
@@ -140,6 +144,7 @@ function makeApp({
     readCharge: createChargeReader({ charges, findMerchant }),
     sessionAuth: sessionAuth(sessions),
     rateLimit: rateLimit(limiters),
+    chargeBudget: createChargeBudget(limiters),
   });
   return { app, sessions, key, charges };
 }
@@ -610,5 +615,23 @@ describe("POST /pay/:reference", () => {
       { address: OTHER_PAYER, limit: "buildsPerCharge", retryAfter: 30 },
       "Rate limited",
     );
+  });
+
+  it("doesn't spend a charge's build budget on a rejected payer", async () => {
+    const setup = makeApp({
+      limits: {
+        payCharge: { burst: 100, refillMs: 60_000 },
+        buildsPerCharge: { burst: 1, refillMs: 30_000 },
+      },
+    });
+    const charge = await stored(setup.charges);
+
+    expect(
+      await pay(setup, charge.reference, { account: OTHER_PAYER }),
+    ).toMatchObject({
+      status: 403,
+      body: { error: "account_mismatch" },
+    });
+    expect((await pay(setup, charge.reference)).status).toBe(200);
   });
 });

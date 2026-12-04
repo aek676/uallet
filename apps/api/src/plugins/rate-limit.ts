@@ -64,6 +64,27 @@ function chargeReference(context: object): Address | undefined {
     : undefined;
 }
 
+export type ChargeBudget = (
+  reference: Address,
+) => { ok: true } | { ok: false; retryAfter: number };
+
+/**
+ * The budget of builds of one charge, for the handler to spend after it checks
+ * that the payer is the session's: the `rateLimit` macro runs before that
+ * check, so spending it there would let a 403 drain the budget of every payer
+ * of the charge without building anything.
+ */
+export function createChargeBudget({ buildsPerCharge }: RateLimiters) {
+  return (reference: Address): ReturnType<ChargeBudget> => {
+    const decision = buildsPerCharge.take(reference);
+    if (decision.ok) return decision;
+    return {
+      ok: false,
+      retryAfter: retryAfterSeconds(decision.retryAfterMs),
+    };
+  };
+}
+
 export function rateLimit(limiters: RateLimiters) {
   return new Elysia().use(requestLogging).macro({
     rateLimit: (names: readonly RateLimitName[]) => ({
