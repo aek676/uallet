@@ -88,12 +88,12 @@ Log in, copy your address from the app and request:
 
 [TanStack Router](https://tanstack.com/router) with file-based routes in `src/app/routes` (the Vite plugin regenerates `src/app/route-tree.gen.ts` on `dev` and `build`; it's committed). The URL says which screen is open; a payment in flight, its signature and timing stay in React.
 
-| Path          | Screen                                                                  |
-| ------------- | ----------------------------------------------------------------------- |
-| `/`           | Balance, paste a link or open the scanner, account, metrics             |
-| `/scan`       | The QR scanner                                                          |
-| `/pay?link=…` | Confirmation and result of paying a long or short `solana:` charge link |
-| (any other)   | Not found, with a link home                                             |
+| Path          | Screen                                                      |
+| ------------- | ----------------------------------------------------------- |
+| `/`           | Balance, paste a link or open the scanner, account, metrics |
+| `/scan`       | The QR scanner                                              |
+| `/pay?link=…` | Confirmation and result of paying a `solana:` charge link   |
+| (any other)   | Not found, with a link home                                 |
 
 - **Login on a deep link.** Every screen sits behind `_authenticated`, a layout that shows the login form in place of the screen instead of redirecting. Login is a popup, so a `/pay?link=…` opened while logged out is still there after logging in.
 - **The link is checked again on `/pay`**, with the same schema as when pasting or scanning: a URL can be typed by anyone. An invalid one shows why and a way back.
@@ -116,18 +116,16 @@ English by default, Spanish as an option. The language is the one picked in the 
 
 ## Paying
 
-1. **Scan QR code** (`/scan`) or paste the `solana:` link on `/`, from the [merchant app](../merchant/README.md). There are two forms, both to `VITE_PAYMENT_REQUEST_URL`:
-   - the long transaction request, which carries the charge (recipient, amount, token, reference, label, message) in its query;
-   - a stored charge's short link, `/pay/<reference>`, which carries nothing else: the API serves the charge.
+1. **Scan QR code** (`/scan`) or paste the `solana:` link on `/`, from the [merchant app](../merchant/README.md). It is the charge's short link, `/pay/<reference>`, to `VITE_PAYMENT_REQUEST_URL`: it carries nothing but the reference, and the API serves the charge.
 
-   The link is checked when pasting or scanning (`createPaymentLinkSchema`): it must be one of those forms to our endpoint, and a long one must be in `PAYMENT_TOKEN`, have a `reference`, and not be to yourself. A short one can only be checked by the API, which the next screen does. Any other link, including the old transfer requests (`solana:<recipient>?amount=…`), is invalid. The wallet then opens `/pay?link=…` with it.
+   The link is checked when pasting or scanning (`createPaymentLinkSchema`): it must be a short link to our endpoint. The charge itself can only be checked by the API, which the next screen does. Any other link is invalid, including the old long links (the charge in the query) and the old transfer requests (`solana:<recipient>?amount=…`). The wallet then opens `/pay?link=…` with it.
 
-2. **The charge is loaded before the confirmation.** A long link is read from its query; a short one with the session's `GET /pay/:reference`, which answers the stored charge. Then, for both forms, the wallet reads the merchant's attestation from its own RPC (`getAccountInfo` on the registry's PDA, at `confirmed`) and shows the name in it. The `label` of the API and of the long link is ignored: if the merchant isn't registered, or its attestation isn't valid, the charge can't be paid.
+2. **The charge is loaded before the confirmation**, with the session's `GET /pay/:reference`, which answers the stored charge. Then the wallet reads the merchant's attestation from its own RPC (`getAccountInfo` on the registry's PDA, at `confirmed`) and shows the name in it. The `label` of the API is ignored: if the merchant isn't registered, or its attestation isn't valid, the charge can't be paid.
 
 3. **The confirmation screen** shows the amount, the concept, the verified merchant name and, under **Merchant's address**, its **full** address. Meanwhile it asks once whether a successful transaction already mentions the charge's `reference`: if so, it says the charge is already paid, links it and hides **Pay**.
 
 4. **Pay** ([`sendPayment`](src/features/pay/utils/send-payment.ts)):
-   1. Asks the API for the transaction: a short link `POST /pay/<reference>` with `{ account }`; a long one `POST /pay?<charge>`, with the charge as query. Both go through `apiClient`, together with our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)).
+   1. Asks the API for the transaction: `POST /pay/<reference>` with `{ account }`, through `apiClient`, together with our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)).
    2. **Checks it**: it builds the same payment itself (`buildPaymentTransaction` from `@repo/payments`, with the API's blockhash) and compares the bytes. Web3Auth signs without asking, so this is what stops a wrong or compromised API from getting anything else signed. A wallet that changes the transaction while signing is rejected too.
    3. Builds it again with its own blockhash: the API's transaction comes unsigned, and Solana Pay then has the wallet set the latest blockhash itself. Once the API signs as fee payer, the wallet will have to keep the API's instead.
    4. Signs it with the embedded wallet and sends it through our RPC (`sendAndConfirmTransaction`, with the preflight simulation), waiting for `confirmed`. The success screen says how long it took.

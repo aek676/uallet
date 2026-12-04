@@ -19,7 +19,6 @@ function Home() {
     <>
       <BalanceCard owner={address} />
       <PaymentLinkForm
-        payer={address}
         onScan={() => void navigate({ to: "/scan" })}
         onLink={(link) =>
           void navigate({

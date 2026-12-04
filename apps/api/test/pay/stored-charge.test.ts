@@ -34,7 +34,6 @@ import { createChargesRepository } from "#/routes/charges/repository";
 import { payRoutes } from "#/routes/pay/index";
 import {
   createChargeReader,
-  createPaymentBuilder,
   createStoredPaymentBuilder,
 } from "#/routes/pay/service";
 import { createTestDatabase } from "#test/database";
@@ -132,10 +131,6 @@ function makeApp({
   const sessions = createSessionTokens({ key, kind: "wallet" });
   const limiters = createRateLimiters(limits ?? {});
   const app = payRoutes({
-    buildPayment: createPaymentBuilder({
-      getLatestBlockhash,
-      token: PAYMENT_TOKEN,
-    }),
     buildStoredPayment: createStoredPaymentBuilder({
       charges,
       getLatestBlockhash,

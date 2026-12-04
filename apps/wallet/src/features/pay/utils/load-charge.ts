@@ -4,10 +4,7 @@ import { z } from "zod";
 import type { ApiClient } from "@repo/api-client/client";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { addressSchema } from "@repo/payments/schemas";
-import {
-  findTransferRequestProblem,
-  type TransferRequest,
-} from "@repo/payments/solana-pay";
+import { findTransferRequestProblem } from "@repo/payments/solana-pay";
 
 import {
   type AccountRpc,
@@ -43,17 +40,6 @@ const chargeResponseSchema = z.object({
   status: z.enum(["pending", "paid", "cancelled", "expired"]),
 });
 
-/** The charge as shown and paid: its label never leaves this function. */
-function withoutLabel(request: TransferRequest): ChargeRequest {
-  return {
-    recipient: request.recipient,
-    amount: request.amount,
-    splToken: request.splToken,
-    reference: request.reference,
-    ...(request.message === undefined ? {} : { message: request.message }),
-  };
-}
-
 function apiUnavailable(): ChargeLoadResult {
   return { ok: false, retryable: true, problem: "api-unavailable" };
 }
@@ -76,8 +62,12 @@ async function verifiedCharge(
     : { ok: false, retryable: false, problem: "merchant-not-registered" };
 }
 
-async function loadChargeLink(
-  link: Extract<PaymentLink, { kind: "charge-link" }>,
+/**
+ * Loads the charge behind `link` and its merchant from the chain: the API's
+ * `GET`, then the wallet's RPC. Never rejects.
+ */
+export async function loadCharge(
+  link: PaymentLink,
   deps: LoadChargeDeps,
 ): Promise<ChargeLoadResult> {
   const { reference } = link;
@@ -111,13 +101,13 @@ async function loadChargeLink(
     return { ok: false, retryable: false, problem: charge.status };
   }
 
-  const request = withoutLabel({
+  const request: ChargeRequest = {
     recipient: charge.recipient,
     amount: BigInt(charge.amount),
     splToken: charge.splToken,
     reference: [charge.reference],
     ...(charge.message === undefined ? {} : { message: charge.message }),
-  });
+  };
   const problem = findTransferRequestProblem(request, {
     payer,
     token: PAYMENT_TOKEN,
@@ -125,19 +115,4 @@ async function loadChargeLink(
   if (problem !== null) return { ok: false, retryable: false, problem };
 
   return verifiedCharge(request, link, deps);
-}
-
-/**
- * Loads the charge behind `link` and its merchant from the chain: the short
- * link through the API's `GET`, the long one from its own query, and both
- * through the wallet's RPC. Never rejects.
- */
-export async function loadCharge(
-  link: PaymentLink,
-  deps: LoadChargeDeps,
-): Promise<ChargeLoadResult> {
-  if (link.kind === "charge-link") {
-    return loadChargeLink(link, deps);
-  }
-  return verifiedCharge(withoutLabel(link.request), link, deps);
 }
