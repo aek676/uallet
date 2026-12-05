@@ -4,7 +4,6 @@ import { ScanLineIcon } from "lucide-react";
 import { useId } from "react";
 import { z } from "zod";
 
-import type { TransferRequest } from "@repo/payments/solana-pay";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -17,18 +16,19 @@ import { Field, FieldError, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { Separator } from "@repo/ui/components/separator";
 
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import { createPaymentLinkSchema } from "#/features/pay/utils/payment-link";
 import { m } from "#/paraglide/messages.js";
 
 type PaymentLinkFormProps = {
   payer: Address;
-  onRequest: (request: TransferRequest) => void;
+  onLink: (link: PaymentLink) => void;
   onScan: () => void;
 };
 
 export function PaymentLinkForm({
   payer,
-  onRequest,
+  onLink,
   onScan,
 }: PaymentLinkFormProps) {
   const linkId = useId();
@@ -41,7 +41,7 @@ export function PaymentLinkForm({
     validationLogic: revalidateLogic(),
     validators: { onDynamic: schema },
     onSubmit: ({ value }) => {
-      onRequest(schema.parse(value).link);
+      onLink(schema.parse(value).link);
     },
   });
 

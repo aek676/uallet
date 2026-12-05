@@ -12,9 +12,8 @@ transactions the wallet signs: the merchant's QR is a Solana Pay transaction
 request to it. It has a Postgres database for requests (not money): it stores a merchant's
 charges (`/charges`, #44) and serves each as a short link,
 `<API_PUBLIC_URL>/pay/<reference>` (#45). The merchant app doesn't use them yet
-(#47) and the wallet pays short links from #46, so until then the charge still
-travels in the long link and the chain is still the only state the apps share.
-It will sponsor the wallet's transaction fees.
+(#47); the wallet pays both that short link and the long one. It will sponsor
+the wallet's transaction fees.
 
 ```mermaid
 flowchart LR
@@ -151,8 +150,8 @@ sequenceDiagram
 
 ### Stored charges
 
-That flow is the long link, which the merchant app shows today. The API
-already serves the stored route (#45); the apps adopt it in #46 and #47:
+That flow is the long link; the API also serves stored charges, which the
+wallet pays from their short link. The merchant app adopts them in #47:
 
 ```mermaid
 sequenceDiagram
@@ -162,7 +161,9 @@ sequenceDiagram
   participant R as Solana RPC
   W->>A: GET /pay/:reference (session)
   A->>DB: findByReference
-  A-->>W: the charge, with the merchant's attested name (label)
+  A-->>W: the charge
+  W->>R: getAccountInfo(merchant's attestation, confirmed)
+  R-->>W: its verified name
   W->>A: POST /pay/:reference { account } (session)
   A->>DB: findByReference
   A->>A: pending and not expired? else 409 charge_not_payable
@@ -174,6 +175,9 @@ The link names only the reference. The `POST` builds from the stored row, not
 from the link, and answers 409 before reading the blockhash if the charge is
 paid, cancelled or expired. Nothing is written: a retry while it's pending
 builds the same transaction again, and `paid` stays #51's copy of the chain.
+The wallet reads the merchant's attestation from its own RPC before showing
+the confirmation, for a short link and a long one: the API's `label` is never
+shown, and without a valid attestation nothing reaches the confirmation.
 
 ## API sessions
 
@@ -267,6 +271,7 @@ Details: the [api](../apps/api/README.md#sessions) and
 | A stored charge expires after 15 minutes.                                        | Enough to scan and pay. A cancelled or expired stored charge gets no new build: `POST /pay/:reference` answers 409, though a build already in flight can still return a transaction. Only a transaction built before it expired can still land: the wallet may sign it after. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment. |
 | A payment found on-chain makes a charge paid, even a cancelled or expired one.   | Cancelling and expiring only stop the API (it builds no transaction for a charge that isn't pending); a transaction that's already signed can still land, and then the merchant has the money. "Paid" copies the chain, so it wins and is final (#51).                                                                                                                                |
 | The wallet rebuilds the API's transaction and compares the bytes before signing. | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                                                                                                                                                                       |
+| The wallet verifies the merchant on-chain before paying.                         | The registry is on-chain and public, so the wallet reads the attestation from its own RPC instead of trusting the API's `label`: a compromised API can't invent a merchant or a name. It reads it when the charge loads and fails closed: without a valid attestation, nothing reaches the confirmation.                                                                              |
 | The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API. | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                                                                                                                                                                |
 | Announce at `confirmed`, validate at `finalized`.                                | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                                                                                                                                                                      |
 | Validate by token balance change, not by decoding the instruction.               | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                                                                                                                                                                  |
@@ -295,8 +300,9 @@ merchant or a name. Registering also creates the merchant's token account for
 
 The API reads it to open merchant sessions (see
 [Merchant sessions](#merchant-sessions)): the merchant app logs in, and charges
-for its account with the name of its attestation. The wallet still shows the
-link's label without checking it: showing verified names comes next.
+for its account with the name of its attestation. The wallet reads it from its
+own RPC before paying, for both link forms: only a registered merchant reaches
+the confirmation, under the name in its attestation.
 
 The transactions that write it are built in `@repo/payments/merchant-registry`
 (`planMerchantRegistration`, `planMerchantRemoval`), so a planned admin app
@@ -308,8 +314,12 @@ Details: [`tools/registry`](../tools/registry/README.md).
 ## Trust model and limits
 
 - **The payer's only check is the confirmation screen.** Web3Auth signs without
-  asking, and the merchant name is whatever the link's author wrote, so the
-  screen shows the full address. Verified merchants need the registry.
+  asking. The wallet reads the merchant's attestation from its own RPC and shows
+  that name, with the address under "Merchant's address", but it reads it when
+  the charge loads: a merchant removed afterwards is still shown, and can be
+  paid, until the screen reloads. A short charge's amount and concept come from
+  the API; the student sees and confirms them, and the byte check ties the
+  signed transaction to that charge.
 - **Validation runs in the merchant's browser.** Fine for a demo; before anything
   of value depends on it, a backend must verify too.
 - **"Already paid" is best effort.** Anyone can mention a reference in a
@@ -319,11 +329,12 @@ Details: [`tools/registry`](../tools/registry/README.md).
 - **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use v1.
 - **Only our wallet can pay a charge.** `GET /pay/:reference` and `POST /pay`
   need our session, so a generic Solana Pay wallet can't. The `GET` serves the
-  charge and the merchant's attested name as `label` (no icon); the label is
-  absent when the merchant isn't registered or the registry can't be read. The
-  link must be HTTPS, except to `localhost` in dev.
-- **Paying needs the API.** If it's down or its RPC fails, the payment fails
-  before anything is signed, and paying again is safe.
+  charge and the merchant's attested name as `label` (no icon); the wallet
+  ignores the label and reads the attestation from its own RPC. The link must
+  be HTTPS, except to `localhost` in dev.
+- **Loading a short charge and paying need the API.** If it's down or its RPC
+  fails, the charge doesn't load or the payment fails before anything is
+  signed, and trying again is safe.
 - **Rate limits are per verified address, per charge and per process.** The
   routes that cost an RPC request, a signature or a new row (`/auth/session`,
   `/auth/merchant-session`, `/pay`, `/pay/:reference`, `POST /charges`) answer
@@ -375,14 +386,14 @@ Details and numbers: the _Known issues_ sections of the
     sponsoring, that rent moves to the sponsor too.
   - The SOL balance (`use-sol-balance`), the "not enough SOL" failure and the
     SOL faucet step go away.
-  - The confirmation screen shows the merchant's full address and Explorer
-    links. The address is today the payer's only check, so it can go only once
-    verified merchants exist (registry).
+  - The confirmation screen shows the merchant's address under "Merchant's
+    address" and Explorer links. The address can go once the registry covers
+    every merchant; the wallet already refuses an unregistered one.
   - `validatePayment` is unaffected: it reads balance changes, not who paid.
-- **Verified names and backend verification.** Merchants log in and are
-  checked against the registry (see [Merchant sessions](#merchant-sessions)).
-  Next, the wallet shows the attested name and a backend re-validates
-  payments.
+- **Backend verification.** Merchants log in and are checked against the
+  registry (see [Merchant sessions](#merchant-sessions)), and the wallet
+  verifies them on-chain before paying. What's left is a backend that
+  re-validates the payments the merchant detects.
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
   If Web3Auth is still in use by then, its mainnet network too.
 
@@ -415,6 +426,9 @@ Details and numbers: the _Known issues_ sections of the
 | Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                             |
 | Merchant registry (write)       | `tools/registry/src/commands/`                                                        |
 | Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                  |
+| Loading a charge (wallet)       | `apps/wallet/src/features/pay/utils/load-charge.ts`                                   |
+| Merchants on-chain (wallet)     | `apps/wallet/src/features/pay/utils/merchant-attestation.ts`                          |
+| Charge types and texts (wallet) | `apps/wallet/src/features/pay/utils/payable-charge.ts`                                |
 | Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`          |
 | Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                           |
 | Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                  |

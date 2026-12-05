@@ -19,7 +19,8 @@
  *
  *   The API serves its charge (recipient, amount, token, label, message) over
  *   `GET`, so the link carries nothing but the reference. It's the form the
- *   API returns for its charges (#45); the apps adopt it in #46 and #47.
+ *   API returns for its charges (#45); the wallet pays it already, and the
+ *   merchant app adopts it in #47.
  *
  * The wallet sends `POST <link> { account }` and gets back the transaction to
  * sign.
@@ -30,9 +31,10 @@
  * or plain HTTP to `localhost` for development.
  *
  * Unlike the spec, our wallet doesn't send the `POST` to the link's own URL:
- * it pays only links to one endpoint, reads the charge from the query, and
- * sends that charge to its own API. The endpoint and the API must be the same
- * server: the root `.env.schema` derives both from `API_PUBLIC_URL`.
+ * it pays only links to one endpoint, sends the charge read from the query,
+ * or the reference of a stored charge, to its own API. The endpoint and the
+ * API must be the same server: the root `.env.schema` derives both from
+ * `API_PUBLIC_URL`.
  *
  * Spec: https://solana.com/docs/tools/solana-pay/specification/version1#specification-transaction-request
  */

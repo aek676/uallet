@@ -10,8 +10,9 @@ import {
   type TransactionPartialSigner,
   type TransactionSigner,
 } from "@solana/kit";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import type { TransferRequest } from "@repo/payments/solana-pay";
@@ -20,12 +21,17 @@ import {
   type PaymentTransaction,
 } from "@repo/payments/transfer";
 
-import { PaymentSendError } from "#/features/pay/utils/payment-failure";
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
+import {
+  PaymentRequestError,
+  PaymentSendError,
+} from "#/features/pay/utils/payment-failure";
 import {
   type PaymentTransactionResponse,
   UnexpectedPaymentTransactionError,
 } from "#/features/pay/utils/payment-transaction";
 import {
+  requestPaymentTransaction,
   sendPayment,
   type SendPaymentInput,
 } from "#/features/pay/utils/send-payment";
@@ -52,6 +58,17 @@ const request: TransferRequest = {
   splToken: PAYMENT_TOKEN.mint,
   reference: [createReference()],
   label: "Cafetería Central",
+};
+
+const shortReference = createReference();
+const shortCharge: TransferRequest = {
+  ...request,
+  reference: [shortReference],
+};
+const longLink: PaymentLink = { kind: "transaction-request", request };
+const shortLink: PaymentLink = {
+  kind: "charge-link",
+  reference: shortReference,
 };
 
 /** What the API answers: the payment of `charge` by `account`. */
@@ -100,6 +117,82 @@ function spyingSigner() {
     ),
   } satisfies TransactionPartialSigner;
 }
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function session() {
+  return json({
+    token: "session-token",
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+}
+
+function walletApi() {
+  const { apiClient } = createApiSessions({
+    baseUrl: "https://api.test",
+    kind: "wallet",
+  });
+  return apiClient({
+    address: payer.address,
+    identity: { getIdToken: () => Promise.resolve("id-token") },
+  });
+}
+
+/** An API that opens a wallet session and answers the payment route with `answer`. */
+function apiWith(answer: () => Response) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const sent = new Request(input, init);
+      if (new URL(sent.url).pathname === "/auth/session") {
+        return Promise.resolve(session());
+      }
+      return Promise.resolve(answer());
+    }),
+  );
+  return walletApi();
+}
+
+type SeenRequest = {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  authorization: string | null;
+  body: unknown;
+};
+
+/** Like `apiWith`, also recording what reached the API. */
+function recordingApi(answer: () => Response | Promise<Response>) {
+  const seen: SeenRequest[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const sent = new Request(input, init);
+      const url = new URL(sent.url);
+      let body: unknown = null;
+      if (sent.method !== "GET") body = await sent.clone().json();
+      seen.push({
+        method: sent.method,
+        path: url.pathname,
+        query: url.searchParams,
+        authorization: sent.headers.get("authorization"),
+        body,
+      });
+      if (url.pathname === "/auth/session") return session();
+      return answer();
+    }),
+  );
+  return { api: walletApi(), seen };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function pay({
   signer = payer,
@@ -229,5 +322,110 @@ describe("sendPayment", () => {
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
     });
+  });
+});
+
+describe("requestPaymentTransaction", () => {
+  it("posts a short link's reference, with the session", async () => {
+    const { api, seen } = recordingApi(async () =>
+      json(await apiResponse(shortCharge)),
+    );
+
+    await requestPaymentTransaction(api, shortLink, payer.address);
+
+    expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "POST /auth/session",
+      `POST /pay/${shortReference}`,
+    ]);
+    expect(seen[1]).toMatchObject({
+      authorization: "Bearer session-token",
+      body: { account: payer.address },
+    });
+  });
+
+  it("posts a long link as the charge's query", async () => {
+    const { api, seen } = recordingApi(async () =>
+      json(await apiResponse(request)),
+    );
+
+    await requestPaymentTransaction(api, longLink, payer.address);
+
+    const post = seen[1];
+    expect(`${post?.method} ${post?.path}`).toBe("POST /pay");
+    expect(post?.query.get("recipient")).toBe(MERCHANT);
+    expect(post?.query.get("amount")).toBe("1.2");
+    expect(post?.query.get("spl-token")).toBe(PAYMENT_TOKEN.mint);
+    expect(post?.query.getAll("reference")).toEqual(request.reference);
+    expect(post?.body).toEqual({ account: payer.address });
+  });
+
+  it.each([
+    [409, { error: "charge_not_payable", status: "expired" }, "expired"],
+    [404, { error: "charge_not_found" }, "not-found"],
+  ] as const)("reads the reason of a %i", async (status, body, problem) => {
+    const api = apiWith(() => json(body, status));
+
+    const error = await requestPaymentTransaction(
+      api,
+      longLink,
+      payer.address,
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PaymentRequestError);
+    expect(error).toMatchObject({ status, problem });
+  });
+
+  it.each([
+    [403, { error: "account_mismatch" }],
+    [503, { error: "rpc_unavailable" }],
+  ] as const)("sets no problem on a %i", async (status, body) => {
+    const api = apiWith(() => json(body, status));
+
+    const error = await requestPaymentTransaction(
+      api,
+      longLink,
+      payer.address,
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(PaymentRequestError);
+    expect(error).toMatchObject({ status, problem: undefined });
+  });
+
+  it("opens a new session and retries once on a 401", async () => {
+    let posts = 0;
+    const { api, seen } = recordingApi(async () => {
+      posts += 1;
+      return posts === 1
+        ? json({ error: "invalid_session" }, 401)
+        : json(await apiResponse(request));
+    });
+
+    await requestPaymentTransaction(api, longLink, payer.address);
+
+    expect(seen.filter(({ path }) => path === "/auth/session")).toHaveLength(2);
+    expect(
+      seen.filter(({ method, path }) => method === "POST" && path === "/pay"),
+    ).toHaveLength(2);
+  });
+
+  it("never signs a payment the API returns for another charge", async () => {
+    const { api } = recordingApi(async () =>
+      json(await apiResponse({ ...shortCharge, amount: 120_000_000n })),
+    );
+    const signer = spyingSigner();
+    const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
+
+    const result = sendPayment({
+      request: shortCharge,
+      signer,
+      requestTransaction: () =>
+        requestPaymentTransaction(api, shortLink, payer.address),
+      getLatestBlockhash: () => Promise.resolve(WALLET_LIFETIME),
+      sendAndConfirm,
+    });
+
+    await expect(result).rejects.toThrow(UnexpectedPaymentTransactionError);
+    expect(signer.signTransactions).not.toHaveBeenCalled();
+    expect(sendAndConfirm).not.toHaveBeenCalled();
   });
 });

@@ -14,12 +14,20 @@ import { toPaymentLink } from "#/features/pay/utils/payment-link";
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
 
 const link = toPaymentLink({
-  recipient: MERCHANT,
-  amount: 1_200_000n,
-  splToken: PAYMENT_TOKEN.mint,
-  reference: [createReference()],
-  label: "Café & Té? #1",
-  message: "Menú del día",
+  kind: "transaction-request",
+  request: {
+    recipient: MERCHANT,
+    amount: 1_200_000n,
+    splToken: PAYMENT_TOKEN.mint,
+    reference: [createReference()],
+    label: "Café & Té? #1",
+    message: "Menú del día",
+  },
+});
+
+const shortLink = toPaymentLink({
+  kind: "charge-link",
+  reference: createReference(),
 });
 
 /** What `/pay` reads back from a URL the router built. */
@@ -30,14 +38,20 @@ function throughUrl(search: Record<string, unknown>) {
 }
 
 describe("paySearchSchema", () => {
-  it("gets back the link from the URL as is", () => {
-    expect(throughUrl({ link })).toEqual({ link });
+  it.each([
+    ["long", link],
+    ["short", shortLink],
+  ])("gets back a %s link from the URL as is", (_, value) => {
+    expect(throughUrl({ link: value })).toEqual({ link: value });
   });
 
-  it("keeps the link a single search param", () => {
-    const params = new URLSearchParams(defaultStringifySearch({ link }));
+  it.each([
+    ["long", link],
+    ["short", shortLink],
+  ])("keeps a %s link a single search param", (_, value) => {
+    const params = new URLSearchParams(defaultStringifySearch({ link: value }));
     expect([...params.keys()]).toEqual(["link"]);
-    expect(params.get("link")).toBe(link);
+    expect(params.get("link")).toBe(value);
   });
 
   it.each([
