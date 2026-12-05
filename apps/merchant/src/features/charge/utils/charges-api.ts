@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import type { Address, Signature } from "@solana/kit";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
@@ -170,6 +170,40 @@ export async function cancelStoredCharge(
       return { ok: false, error: "unavailable" };
     }
     return { ok: true };
+  } catch {
+    return { ok: false, error: "unavailable" };
+  }
+}
+
+export type ReportStoredChargePaymentResult =
+  | { ok: true; record: StoredCharge }
+  | { ok: false; error: "not-found" | "unavailable" };
+
+/**
+ * `POST /charges/:reference/payment` with the merchant's session: asks the API
+ * to verify `signature` at `finalized` and mark the charge paid, and answers
+ * its record. A charge that isn't this merchant's is a 404, like an unknown
+ * one. Never rejects.
+ */
+export async function reportStoredChargePayment(
+  api: ApiClient,
+  reference: Address,
+  signature: Signature,
+): Promise<ReportStoredChargePaymentResult> {
+  try {
+    const { data, error, response } = await api
+      .charges({ reference })
+      .payment.post({ signature });
+    if (error) {
+      return response?.status === 404
+        ? { ok: false, error: "not-found" }
+        : { ok: false, error: "unavailable" };
+    }
+
+    const parsed = chargeRecordSchema.safeParse(data);
+    return parsed.success
+      ? { ok: true, record: parsed.data }
+      : { ok: false, error: "unavailable" };
   } catch {
     return { ok: false, error: "unavailable" };
   }

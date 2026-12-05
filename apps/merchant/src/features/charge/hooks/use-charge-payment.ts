@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import type { Charge } from "#/features/charge/utils/charges-api";
+import { reportPaymentUntilAgreed } from "#/features/charge/utils/report-payment";
 import { createRpcPaymentSource } from "#/features/charge/utils/rpc-payment-source";
 import {
   type DetectedPayment,
   waitForPayment,
 } from "#/features/charge/utils/wait-for-payment";
+import { useMerchantApi } from "#/hooks/use-merchant-access";
 import type { SolanaClient } from "#/lib/solana-client";
 import { chargeTimings, toChargeTiming } from "#/stores/charge-timings";
 
@@ -29,6 +31,7 @@ export type ChargePaymentState =
  */
 export function useChargePayment(charge: Charge) {
   const client = useClient<SolanaClient>();
+  const api = useMerchantApi();
   const [checking, setChecking] = useState(false);
 
   const { dispatch, data, isError, isRunning } = useAction(
@@ -44,6 +47,11 @@ export function useChargePayment(charge: Charge) {
         .getSnapshot()
         .some((timing) => timing.signature === payment.signature);
       if (!known) chargeTimings.add(toChargeTiming(payment));
+      // Let the API verify the same transaction and record it. The screen
+      // stays on "Checking" meanwhile; a slow API doesn't hold "Paid" back.
+      await reportPaymentUntilAgreed(api, charge.reference, payment.signature, {
+        abortSignal,
+      });
       return payment;
     },
   );

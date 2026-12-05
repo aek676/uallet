@@ -1,0 +1,168 @@
+import { address, getBase58Decoder, signature } from "@solana/kit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createApiSessions } from "@repo/api-client/session";
+import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { createReference } from "@repo/payments/reference";
+
+import { reportPaymentUntilAgreed } from "#/features/charge/utils/report-payment";
+
+const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
+const REFERENCE = createReference();
+const SIGNATURE = signature(
+  getBase58Decoder().decode(new Uint8Array(64).fill(7)),
+);
+
+const RECORD = {
+  reference: REFERENCE,
+  amount: "1200000",
+  mint: PAYMENT_TOKEN.mint,
+  status: "pending",
+  createdAt: "2026-12-04T12:00:00.000Z",
+  expiresAt: "2026-12-04T12:15:00.000Z",
+  link: `solana:https%3A%2F%2Fapi.test%2Fpay%2F${REFERENCE}`,
+};
+
+const PAID = {
+  ...RECORD,
+  status: "paid",
+  paidSignature: SIGNATURE,
+  paidAt: "2026-12-04T12:05:00.000Z",
+};
+
+type Answer = () => Response | Promise<Response>;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+/** The merchant client with a stubbed fetch; `answers` reply to reports in order. */
+function setup(answers: Answer[]) {
+  const seen: string[] = [];
+  const queue = [...answers];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      seen.push(`${request.method} ${pathname}`);
+      if (pathname === "/auth/merchant-session") {
+        return Promise.resolve(
+          json({
+            token: "session-token",
+            expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString(),
+          }),
+        );
+      }
+      const answer = queue.shift();
+      if (answer === undefined) {
+        return Promise.reject(new Error("Unexpected report"));
+      }
+      return Promise.resolve(answer());
+    }),
+  );
+  const { apiClient } = createApiSessions({
+    baseUrl: "https://api.test",
+    kind: "merchant",
+  });
+  const api = apiClient({
+    address: MERCHANT,
+    identity: { getIdToken: () => Promise.resolve("id-token") },
+  });
+  return { api, seen };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function report(
+  api: ReturnType<typeof setup>["api"],
+  retryDelaysMs?: number[],
+) {
+  return reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+    abortSignal: new AbortController().signal,
+    retryDelaysMs,
+  });
+}
+
+describe("reportPaymentUntilAgreed", () => {
+  it("agrees at the first report", async () => {
+    const { api, seen } = setup([() => json(PAID)]);
+
+    await expect(report(api, [])).resolves.toBe(true);
+    expect(seen).toEqual([
+      "POST /auth/merchant-session",
+      `POST /charges/${REFERENCE}/payment`,
+    ]);
+  });
+
+  it("retries while the API hasn't marked the charge paid", async () => {
+    const { api, seen } = setup([
+      () => json(RECORD),
+      () => Promise.reject(new TypeError("offline")),
+      () => json(PAID),
+    ]);
+
+    const agreed = report(api, [250, 500]);
+    await vi.runAllTimersAsync();
+
+    await expect(agreed).resolves.toBe(true);
+    expect(seen).toEqual([
+      "POST /auth/merchant-session",
+      `POST /charges/${REFERENCE}/payment`,
+      `POST /charges/${REFERENCE}/payment`,
+      `POST /charges/${REFERENCE}/payment`,
+    ]);
+  });
+
+  it("gives up after the last retry", async () => {
+    const { api, seen } = setup([() => json(RECORD), () => json(RECORD)]);
+
+    const agreed = report(api, [250]);
+    await vi.runAllTimersAsync();
+
+    await expect(agreed).resolves.toBe(false);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("keeps the first signature: a paid charge with another one doesn't agree", async () => {
+    const { api } = setup([
+      () =>
+        json({
+          ...PAID,
+          paidSignature: getBase58Decoder().decode(new Uint8Array(64).fill(8)),
+        }),
+    ]);
+
+    await expect(report(api, [])).resolves.toBe(false);
+  });
+
+  it("stops when the caller aborts", async () => {
+    const { api } = setup([() => json(RECORD), () => json(RECORD)]);
+    const controller = new AbortController();
+
+    const agreed = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+      abortSignal: controller.signal,
+      retryDelaysMs: [10_000],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+
+    await expect(agreed).resolves.toBe(false);
+  });
+
+  it("never rejects when the API fails", async () => {
+    const { api } = setup([() => Promise.reject(new TypeError("offline"))]);
+
+    await expect(report(api, [])).resolves.toBe(false);
+  });
+});
