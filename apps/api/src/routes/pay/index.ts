@@ -174,6 +174,12 @@ export function payRoutes({
           switch (result.error) {
             case "charge_not_found":
               return status(404, { error: result.error });
+            case "payment_pays_another_charge":
+              log.info(
+                { address, reference: params.reference },
+                "Reported payment pays another charge",
+              );
+              return status(409, { error: result.error });
             case "rpc_unavailable":
               log.warn(
                 { address, err: result.cause },
@@ -219,6 +225,7 @@ export function payRoutes({
           400: PayModel.paymentInvalid,
           401: PayModel.payUnauthorized,
           404: PayModel.chargeNotFound,
+          409: PayModel.paymentConflict,
           429: PayModel.payRateLimited,
           503: PayModel.payUnavailable,
         },

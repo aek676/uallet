@@ -58,6 +58,14 @@ export function createMemoryChargesRepository(): ChargesRepository {
       if (charge === undefined || charge.status === "paid") {
         return Promise.resolve(undefined);
       }
+      const spent = [...rows.values()].some(
+        (other) =>
+          other.status === "paid" &&
+          other.paid_signature === paidSignature &&
+          other.merchant === charge.merchant &&
+          other.mint === charge.mint,
+      );
+      if (spent) return Promise.resolve("pays_another_charge");
       const paid = {
         ...charge,
         status: "paid" as const,

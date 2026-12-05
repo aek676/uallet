@@ -37,6 +37,7 @@ export const ChargesModel = {
     "invalid_concept",
   ]),
   paymentInvalid: errorResponse(["invalid_body"]),
+  paymentConflict: errorResponse(["payment_pays_another_charge"]),
   unauthorized: errorResponse(["invalid_session"]),
   forbidden: errorResponse(["not_a_merchant"]),
   notFound: errorResponse(["charge_not_found"]),

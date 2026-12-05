@@ -117,6 +117,17 @@ function reportPaymentWith(
       };
     }
 
+    for (const other of charges.values()) {
+      if (
+        other.status === "paid" &&
+        other.paid_signature === paymentSignature &&
+        other.merchant === charge.merchant &&
+        other.mint === charge.mint
+      ) {
+        return { ok: false, error: "payment_pays_another_charge" };
+      }
+    }
+
     const paidAt =
       transaction.blockTime === null
         ? new Date()
@@ -244,6 +255,43 @@ describe("POST /pay/:reference/payment", () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({ status: "paid" });
     expect(getTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't let one transaction pay two charges of the same merchant", async () => {
+    const secondReference = createReference();
+    const transaction = {
+      ...paymentFixture.transaction,
+      transaction: {
+        ...paymentFixture.transaction.transaction,
+        message: {
+          ...paymentFixture.transaction.transaction.message,
+          accountKeys: [
+            ...paymentFixture.transaction.transaction.message.accountKeys,
+            secondReference,
+          ],
+        },
+      },
+    };
+    const getTransaction = vi.fn<GetFinalizedTransaction>(() =>
+      Promise.resolve(transaction),
+    );
+    const setup = makeApp({ getTransaction });
+    const charge = seed(setup);
+    const second = seed(setup, { reference: secondReference });
+
+    expect(await report(setup, charge.reference)).toMatchObject({
+      status: 200,
+      body: { status: "paid" },
+    });
+    expect(await report(setup, second.reference)).toMatchObject({
+      status: 409,
+      body: { error: "payment_pays_another_charge" },
+    });
+    expect(setup.charges.get(second.reference)?.status).toBe("pending");
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: PAYER, reference: secondReference },
+      "Reported payment pays another charge",
+    );
   });
 
   it.each([

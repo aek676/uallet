@@ -93,6 +93,7 @@ export type ReportPaymentResult =
       reason: PaymentRejection | null;
     }
   | { ok: false; error: "charge_not_found" }
+  | { ok: false; error: "payment_pays_another_charge" }
   | { ok: false; error: "rpc_unavailable"; cause: unknown };
 
 export type ReportPayment = (

@@ -531,6 +531,53 @@ describe("POST /charges/:reference/payment", () => {
     expect(getTransaction).toHaveBeenCalledTimes(1);
   });
 
+  it("doesn't let one transaction pay two charges of the same merchant", async () => {
+    const secondReference = createReference();
+    const transaction = {
+      ...paymentFixture.transaction,
+      transaction: {
+        ...paymentFixture.transaction.transaction,
+        message: {
+          ...paymentFixture.transaction.transaction.message,
+          accountKeys: [
+            ...paymentFixture.transaction.transaction.message.accountKeys,
+            secondReference,
+          ],
+        },
+      },
+    };
+    const setup = makeApp({
+      getTransaction: () => Promise.resolve(transaction),
+    });
+    const charge = {
+      reference: FIXTURE_REFERENCE,
+      merchant: MERCHANT,
+      amount: paymentFixture.amount,
+      mint: PAYMENT_TOKEN.mint,
+      message: null,
+      created_at: NOW,
+      expires_at: new Date(NOW.getTime() + FIFTEEN_MINUTES),
+    };
+    await setup.repository.insert(charge);
+    await setup.repository.insert({ ...charge, reference: secondReference });
+
+    expect(await report(setup, FIXTURE_REFERENCE)).toMatchObject({
+      status: 200,
+      body: { status: "paid" },
+    });
+    expect(await report(setup, secondReference)).toMatchObject({
+      status: 409,
+      body: { error: "payment_pays_another_charge" },
+    });
+    expect(
+      await call(setup, "GET", `/charges/${secondReference}`),
+    ).toMatchObject({ body: { status: "pending" } });
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference: secondReference },
+      "Reported payment pays another charge",
+    );
+  });
+
   it("leaves the charge pending when the transaction pays another amount", async () => {
     const { setup, getTransaction } = fixtureSetup();
     await createFixtureCharge(setup, paymentFixture.amount + 10_000n);

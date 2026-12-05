@@ -50,13 +50,35 @@ export type ChargesRepository = {
    * valid signature wins and it never overwrites a paid charge. The paid
    * charge, or `undefined` if it was already paid (or the reference is
    * unknown).
+   *
+   * One transfer settles at most one charge per merchant and mint: the unique
+   * index `charges_one_charge_per_payment` refuses a signature that already
+   * paid another charge of that merchant and mint, in the same statement, so
+   * two reports racing can't both win. Retrying the same charge changes
+   * nothing: it's already paid, so the update matches no row.
+   * `"pays_another_charge"` says the signature paid another charge.
    */
   markPaid(
     reference: Address,
     paidSignature: Signature,
     paidAt: Date,
-  ): Promise<StoredCharge | undefined>;
+  ): Promise<StoredCharge | "pays_another_charge" | undefined>;
 };
+
+/**
+ * Postgres' unique violation on `charges_one_charge_per_payment`, read without
+ * `pg`: its error is an object with the SQLSTATE and the constraint's name.
+ */
+function paysAnotherCharge(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "23505" &&
+    "constraint" in error &&
+    error.constraint === "charges_one_charge_per_payment"
+  );
+}
 
 export function createChargesRepository(db: Db): ChargesRepository {
   return {
@@ -105,18 +127,23 @@ export function createChargesRepository(db: Db): ChargesRepository {
         .executeTakeFirst();
     },
 
-    markPaid(reference, paidSignature, paidAt) {
-      return db
-        .updateTable("charges")
-        .set({
-          status: "paid",
-          paid_signature: paidSignature,
-          paid_at: paidAt,
-        })
-        .where("reference", "=", reference)
-        .where("status", "<>", "paid")
-        .returningAll()
-        .executeTakeFirst();
+    async markPaid(reference, paidSignature, paidAt) {
+      try {
+        return await db
+          .updateTable("charges")
+          .set({
+            status: "paid",
+            paid_signature: paidSignature,
+            paid_at: paidAt,
+          })
+          .where("reference", "=", reference)
+          .where("status", "<>", "paid")
+          .returningAll()
+          .executeTakeFirst();
+      } catch (error) {
+        if (paysAnotherCharge(error)) return "pays_another_charge";
+        throw error;
+      }
     },
   };
 }

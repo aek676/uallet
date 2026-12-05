@@ -9,6 +9,7 @@ export const PayModel = {
   payUnauthorized: errorResponse(["invalid_session"]),
   payForbidden: errorResponse(["account_mismatch"]),
   paymentInvalid: errorResponse(["invalid_body"]),
+  paymentConflict: errorResponse(["payment_pays_another_charge"]),
   payRateLimited: errorResponse(["rate_limited"]),
   payUnavailable: errorResponse(["rpc_unavailable"]),
   chargeParams: t.Object({ reference: t.String() }),

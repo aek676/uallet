@@ -254,6 +254,91 @@ export function chargesRepositoryContract(
     });
   });
 
+  it("doesn't let one transaction pay two charges of the same merchant", async () => {
+    const charge = newCharge();
+    const other = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.repository.insert(other);
+
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toStrictEqual({
+      ...pending(charge),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    });
+    expect(
+      await fixture.repository.markPaid(
+        other.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toBe("pays_another_charge");
+    expect(
+      await fixture.repository.find(other.reference, MERCHANT),
+    ).toStrictEqual(pending(other));
+  });
+
+  it("lets one transaction pay charges of different merchants", async () => {
+    const charge = newCharge();
+    const other = newCharge({ merchant: OTHER_MERCHANT });
+    await fixture.repository.insert(charge);
+    await fixture.repository.insert(other);
+
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toStrictEqual({
+      ...pending(charge),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    });
+    expect(
+      await fixture.repository.markPaid(
+        other.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toStrictEqual({
+      ...pending(other),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    });
+  });
+
+  it("lets one transaction pay only one of two charges reported at once", async () => {
+    const charge = newCharge();
+    const other = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.repository.insert(other);
+
+    const results = await Promise.all([
+      fixture.repository.markPaid(charge.reference, SIGNATURE, BEFORE_EXPIRY),
+      fixture.repository.markPaid(other.reference, SIGNATURE, BEFORE_EXPIRY),
+    ]);
+    expect(
+      results.filter((result) => result === "pays_another_charge"),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result !== "pays_another_charge"),
+    ).toHaveLength(1);
+    const stored = await Promise.all([
+      fixture.repository.find(charge.reference, MERCHANT),
+      fixture.repository.find(other.reference, MERCHANT),
+    ]);
+    expect(stored.filter((row) => row?.status === "paid")).toHaveLength(1);
+  });
+
   // The chain wins: cancelling and expiring are the API's own, a payment
   // isn't, and a transaction that's already signed can still land.
   it("marks a cancelled charge paid", async () => {

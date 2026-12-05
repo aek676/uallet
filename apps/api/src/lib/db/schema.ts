@@ -28,7 +28,12 @@ export interface ChargesTable {
   status: ChargeStatus;
   created_at: ColumnType<Date, Date, never>;
   expires_at: ColumnType<Date, Date, never>;
-  /** The paying transaction, checked on-chain at `finalized`. */
+  /**
+   * The paying transaction, checked on-chain at `finalized`. One transaction
+   * settles at most one charge per merchant and mint: the unique index
+   * `charges_one_charge_per_payment` refuses the same signature for another
+   * charge of that merchant and mint.
+   */
   paid_signature: Signature | null;
   /**
    * That transaction's `blockTime`: from the chain, so it can be checked again

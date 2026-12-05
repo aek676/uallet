@@ -136,6 +136,15 @@ export function chargesRoutes({
           switch (result.error) {
             case "charge_not_found":
               return status(404, { error: result.error });
+            case "payment_pays_another_charge":
+              log.info(
+                {
+                  address: merchant.address,
+                  reference: params.reference,
+                },
+                "Reported payment pays another charge",
+              );
+              return status(409, { error: result.error });
             case "rpc_unavailable":
               log.warn(
                 { address: merchant.address, err: result.cause },
@@ -182,6 +191,7 @@ export function chargesRoutes({
           401: ChargesModel.unauthorized,
           403: ChargesModel.forbidden,
           404: ChargesModel.notFound,
+          409: ChargesModel.paymentConflict,
           429: ChargesModel.rateLimited,
           503: ChargesModel.unavailable,
         },

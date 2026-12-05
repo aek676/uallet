@@ -63,6 +63,7 @@ export type ReportPaymentResult =
       reason: PaymentRejection | null;
     }
   | { ok: false; error: "charge_not_found" }
+  | { ok: false; error: "payment_pays_another_charge" }
   | { ok: false; error: "rpc_unavailable"; cause: unknown };
 
 export type ChargesService = {
@@ -243,6 +244,9 @@ export function createChargesService({
         paymentSignature,
         paidAt,
       );
+      if (paid === "pays_another_charge") {
+        return { ok: false, error: "payment_pays_another_charge" };
+      }
       if (paid !== undefined) {
         return {
           ok: true,
