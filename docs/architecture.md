@@ -12,8 +12,9 @@ transactions the wallet signs: the merchant's QR is a Solana Pay transaction
 request to it. It has a Postgres database for requests (not money): merchants
 create their charges through it (`POST /charges`) and read them back
 (`GET /charges/:reference`), and it serves each charge to the payer as a short
-link, `<API_PUBLIC_URL>/pay/<reference>`. It will sponsor the wallet's
-transaction fees.
+link, `<API_PUBLIC_URL>/pay/<reference>`. Both apps report a payment they found
+to it, and it re-verifies it on-chain before marking the charge paid. It will
+sponsor the wallet's transaction fees.
 
 ```mermaid
 flowchart LR
@@ -23,8 +24,8 @@ flowchart LR
   subgraph Merchant device
     M[merchant app]
   end
-  W -- session, GET/POST /pay/:reference --> API[api]
-  M -- merchant session, GET /merchant/me, POST/GET /charges --> API
+  W -- session, GET/POST /pay/:reference, report payment --> API[api]
+  M -- merchant session, GET /merchant/me, POST/GET /charges, report payment --> API
   API -- latest blockhash, registry --> R
   API --> DB[(Postgres)]
   W -- sign --> A[Web3Auth<br/>embedded wallet]
@@ -117,10 +118,18 @@ sequenceDiagram
   W->>R: getLatestBlockhash (alongside the POST)
   W->>W: build the same tx, compare bytes, rebuild with own blockhash, sign (Web3Auth)
   W->>R: send v0 tx, wait for confirmed
+  W->>A: POST /pay/:reference/payment { signature } (best effort)
+  A->>R: getTransaction (finalized)
+  A->>A: validatePayment against the stored charge
+  A->>DB: mark paid (conditional UPDATE)
   R-->>M: logsSubscribe notification (confirmed)
   M->>R: every 1 s: getSignaturesForAddress(reference)
   M->>R: getTransaction (finalized)
-  M->>M: validatePayment, then show Paid
+  M->>M: validatePayment
+  M->>A: POST /charges/:reference/payment { signature } (merchant session)
+  A->>A: already paid, or mark paid (idempotent)
+  A-->>M: the charge, paid
+  M->>M: show Paid
 ```
 
 1. **Charge.** The merchant app posts the amount and optional concept to
@@ -141,7 +150,8 @@ sequenceDiagram
    the payer as fee payer, the recipient's token account created if needed
    (idempotent), then `TransferChecked` last, with the reference appended as a
    read-only account. Nothing is written: a retry while the charge is pending
-   rebuilds the same transfer, and `paid` stays #51's copy of the chain. The
+   rebuilds the same transfer, and `paid` remains the API's copy of the chain,
+   written when a payment is reported. The
    wallet builds the same transaction with the API's blockhash and goes on only
    if the bytes match. As Solana Pay asks of an unsigned transaction, it then
    sets the latest blockhash, which it read from its own RPC alongside the
@@ -156,6 +166,17 @@ sequenceDiagram
    `validatePayment`: it succeeded, it includes the reference, and the
    recipient's token accounts received exactly the amount. Anything else is
    ignored and the charge keeps waiting.
+5. **Record.** The merchant reports the validated signature to
+   `POST /charges/:reference/payment`, with its merchant session. The API
+   doesn't trust the report: it reads the transaction again at `finalized` with
+   its own RPC, rebuilds the charge's request from the row and runs
+   `validatePayment`. If it pays exactly, one conditional `UPDATE` marks the
+   charge paid with the signature and the transaction's `blockTime`; the first
+   valid signature wins, so reporting again changes nothing. Any other status
+   (cancelled, expired) becomes paid too: the chain wins. The wallet reports its
+   `confirmed` payment to `POST /pay/:reference/payment` too, best effort, so a
+   report usually arrives before the merchant's; whoever reports first marks
+   it, and the other one finds it already paid.
 
 ## API sessions
 
@@ -241,24 +262,24 @@ Details: the [api](../apps/api/README.md#sessions) and
 
 ## Design decisions
 
-| Decision                                                                                           | Why                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The `reference` correlates a charge with its payment.                                              | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                                                                                                                                                              |
-| The QR is a transaction request; the API builds the transaction.                                   | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The QR names only the stored charge's reference and the API serves the charge, so editing the QR can't change what's paid.                                                                                                                                                 |
-| The API's Postgres stores requests, not money.                                                     | Balances and transfers stay on-chain. "Paid" will be a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                                                                                                                                                                  |
-| A stored charge expires after 15 minutes.                                                          | Enough to scan and pay. A cancelled or expired stored charge gets no new build: `POST /pay/:reference` answers 409, though a build already in flight can still return a transaction. Only a transaction built before it expired can still land: the wallet may sign it after. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment. |
-| A payment found on-chain makes a charge paid, even a cancelled or expired one.                     | Cancelling and expiring only stop the API (it builds no transaction for a charge that isn't pending); a transaction that's already signed can still land, and then the merchant has the money. "Paid" copies the chain, so it wins and is final (#51).                                                                                                                                |
-| The wallet rebuilds the API's transaction and compares the bytes before signing.                   | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                                                                                                                                                                       |
-| The wallet verifies the merchant on-chain before paying.                                           | The registry is on-chain and public, so the wallet reads the attestation from its own RPC instead of trusting the API's `label`: a compromised API can't invent a merchant or a name. It reads it when the charge loads and fails closed: without a valid attestation, nothing reaches the confirmation.                                                                              |
-| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API.                   | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                                                                                                                                                                |
-| Announce at `confirmed`, validate at `finalized`.                                                  | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                                                                                                                                                                      |
-| Validate by token balance change, not by decoding the instruction.                                 | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                                                                                                                                                                  |
-| The apps reach the embedded wallet only through `@repo/embedded-wallet`.                           | Changing provider (the smart wallet, #52) means one folder in the package and one file per app, not the screens. Lint keeps each SDK in its adapter folder. The adapter is imported statically: loading it lazily delayed every screen.                                                                                                                                               |
-| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                                     | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                                                                                                                                                                         |
-| The URL names the reference (merchant) and the payment link (wallet); the charge lives in the API. | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't: the charge, its amount and its status are the API's.                                                                                                                                                                                                                            |
-| No automatic payment retry.                                                                        | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                                                                                                                                                                |
-| Sent payments and metrics stay on the device (`localStorage`, last 50).                            | The API keeps no payments; the wallet also uses it to recognise payments it already sent.                                                                                                                                                                                                                                                                                             |
-| Env values are validated at build time (Varlock) and end up in the bundle.                         | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                                                                                                                                                                 |
+| Decision                                                                                           | Why                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `reference` correlates a charge with its payment.                                              | It needs no database and no shared state: the chain is the lookup table.                                                                                                                                                                                                                                                                                                                                         |
+| The QR is a transaction request; the API builds the transaction.                                   | It's what lets the API sponsor the fee later: it has to build, check and sign the transaction it pays for. The QR names only the stored charge's reference and the API serves the charge, so editing the QR can't change what's paid.                                                                                                                                                                            |
+| The API's Postgres stores requests, not money.                                                     | Balances and transfers stay on-chain. "Paid" is a copy of what was checked at `finalized`, with its signature, so it can be checked again without the database.                                                                                                                                                                                                                                                  |
+| A stored charge expires after 15 minutes.                                                          | Enough to scan and pay. A cancelled or expired stored charge gets no new build: `POST /pay/:reference` answers 409, though a build already in flight can still return a transaction. Only a transaction built before it expired can still land: the wallet may sign it after. Expired is computed, not stored. Cancelling is one conditional `UPDATE`: it never overwrites a payment.                            |
+| A payment found on-chain makes a charge paid, even a cancelled or expired one.                     | Cancelling and expiring only stop the API (it builds no transaction for a charge that isn't pending); a transaction that's already signed can still land, and then the merchant has the money. Both apps report the signature and the API re-verifies it at `finalized`; one conditional `UPDATE` copies the chain, so it wins and is final. The first valid signature wins: a later report never overwrites it. |
+| The wallet rebuilds the API's transaction and compares the bytes before signing.                   | Web3Auth signs without asking: this is the check that the API (or whoever answers in its place) only gets this payment signed. API and wallet must build payments the same way.                                                                                                                                                                                                                                  |
+| The wallet verifies the merchant on-chain before paying.                                           | The registry is on-chain and public, so the wallet reads the attestation from its own RPC instead of trusting the API's `label`: a compromised API can't invent a merchant or a name. It reads it when the charge loads and fails closed: without a valid attestation, nothing reaches the confirmation.                                                                                                         |
+| The wallet only pays links to `VITE_PAYMENT_REQUEST_URL`, and calls its own API.                   | The session never goes to a host from a QR, and a charge always means the same thing. Solana Pay would `POST` to the link's URL: both come from `API_PUBLIC_URL`, so they're the same.                                                                                                                                                                                                                           |
+| Announce at `confirmed`, validate at `finalized`.                                                  | Measured on devnet: both notify at the same time, `finalized` loses more notifications, and a transaction is fetchable at `finalized` right away. "Paid" then can't be reverted.                                                                                                                                                                                                                                 |
+| Validate by token balance change, not by decoding the instruction.                                 | It works with any transaction shape, including a smart wallet's CPI, which prepares the move to a smart wallet. On-chain data is untrusted: everything is compared with the request.                                                                                                                                                                                                                             |
+| The apps reach the embedded wallet only through `@repo/embedded-wallet`.                           | Changing provider (the smart wallet, #52) means one folder in the package and one file per app, not the screens. Lint keeps each SDK in its adapter folder. The adapter is imported statically: loading it lazily delayed every screen.                                                                                                                                                                          |
+| `PAYMENT_TOKEN` instead of `EURC` in the apps.                                                     | Swapping to the campus Token-2022 token is a one-line change. The token's program is carried with it: never assume the classic Token program.                                                                                                                                                                                                                                                                    |
+| The URL names the reference (merchant) and the payment link (wallet); the charge lives in the API. | A reload shows the same charge or confirmation and keeps watching. Apps hold only what the URL can't: the charge, its amount and its status are the API's.                                                                                                                                                                                                                                                       |
+| No automatic payment retry.                                                                        | A signed transaction may have landed: paying again could charge twice.                                                                                                                                                                                                                                                                                                                                           |
+| Sent payments and metrics stay on the device (`localStorage`, last 50).                            | The API keeps no payments; the wallet also uses it to recognise payments it already sent.                                                                                                                                                                                                                                                                                                                        |
+| Env values are validated at build time (Varlock) and end up in the bundle.                         | A bad config fails `dev` and `build`, not a payment. Nothing secret goes in `VITE_*`.                                                                                                                                                                                                                                                                                                                            |
 
 ## Merchant registry
 
@@ -298,10 +319,17 @@ Details: [`tools/registry`](../tools/registry/README.md).
   paid, until the screen reloads. A short charge's amount and concept come from
   the API; the student sees and confirms them, and the byte check ties the
   signed transaction to that charge.
-- **Validation runs in the merchant's browser.** Fine for a demo; before anything
-  of value depends on it, a backend must verify too.
-- **"Already paid" is best effort.** Anyone can mention a reference in a
-  transaction, and two devices can pay at once.
+- **The API re-verifies every reported payment.** After either app reports a
+  signature, the API reads the transaction at `finalized` and checks it against
+  the stored charge, so marking paid doesn't depend on the reporter. A report
+  that doesn't pay the charge exactly changes nothing. The merchant still
+  validates in its browser to show "Paid"; the API's record is what turns a
+  second build into a 409.
+- **"Already paid" is best effort on the wallet's screen.** Anyone can mention a
+  reference in a transaction, and two devices can pay at once. The API's record
+  is authoritative for builds (`POST /pay/:reference` answers 409 once a report
+  verified the payment), but the wallet's pre-payment check doesn't wait for
+  it.
 - **The public devnet RPC drops notifications and limits per IP.** A real
   deployment needs a dedicated RPC.
 - **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use v1.
@@ -315,7 +343,8 @@ Details: [`tools/registry`](../tools/registry/README.md).
   signed, and trying again is safe.
 - **Rate limits are per verified address, per charge and per process.** The
   routes that cost an RPC request, a signature or a new row (`/auth/session`,
-  `/auth/merchant-session`, `/pay/:reference`, `POST /charges`) answer
+  `/auth/merchant-session`, `/pay/:reference`, `POST /charges`,
+  `/pay/:reference/payment` and `/charges/:reference/payment`) answer
   429 past their limit, keyed by the address the token or session proves — and
   a stored charge's builds also by its public reference — never by IP or
   unverified input. No account can lock another out by spending its own
@@ -369,10 +398,6 @@ Details and numbers: the _Known issues_ sections of the
     address" and Explorer links. The address can go once the registry covers
     every merchant; the wallet already refuses an unregistered one.
   - `validatePayment` is unaffected: it reads balance changes, not who paid.
-- **Backend verification.** Merchants log in and are checked against the
-  registry (see [Merchant sessions](#merchant-sessions)), and the wallet
-  verifies them on-chain before paying. What's left is a backend that
-  re-validates the payments the merchant detects.
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
   If Web3Auth is still in use by then, its mainnet network too.
 
@@ -390,34 +415,36 @@ Details and numbers: the _Known issues_ sections of the
 
 ## Where things live
 
-| Concept                         | File                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| Payment token                   | `packages/payments/src/config.ts`                                                     |
-| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                                 |
-| Payment transaction             | `packages/payments/src/transfer.ts`                                                   |
-| Building payments (server)      | `apps/api/src/routes/pay/`                                                            |
-| Payment validation              | `packages/payments/src/validate-payment.ts`                                           |
-| Charge creation (merchant)      | `apps/merchant/src/features/charge/utils/charges-api.ts`                              |
-| Charge rules (amount, concept)  | `packages/payments/src/charge.ts`                                                     |
-| Stored charges (server)         | `apps/api/src/routes/charges/`                                                        |
-| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                         |
-| Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `utils/load-merchant.ts`           |
-| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                             |
-| Merchant registry (write)       | `tools/registry/src/commands/`                                                        |
-| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                  |
-| Loading a charge (wallet)       | `apps/wallet/src/features/pay/utils/load-charge.ts`                                   |
-| Merchants on-chain (wallet)     | `apps/wallet/src/features/pay/utils/merchant-attestation.ts`                          |
-| Charge types and texts (wallet) | `apps/wallet/src/features/pay/utils/payable-charge.ts`                                |
-| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`          |
-| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                           |
-| Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                  |
-| Embedded wallet (Web3Auth)      | `packages/embedded-wallet/src/web3auth/`                                              |
-| Wallet and chain setup          | `apps/wallet/src/lib/embedded-wallet.ts`, `solana-client.ts`                          |
-| Network (chain, name, Explorer) | `packages/payments/src/config.ts` (`SOLANA_NETWORK`)                                  |
-| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                   |
-| Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/` |
-| API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                     |
-| The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`            |
-| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`    |
-| API database and migrations     | `apps/api/src/lib/db/`, `apps/api/migrations/`, `compose.yaml`                        |
-| Texts                           | `packages/i18n/messages/{en,es}.json`                                                 |
+| Concept                         | File                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Payment token                   | `packages/payments/src/config.ts`                                                                                   |
+| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                                                               |
+| Payment transaction             | `packages/payments/src/transfer.ts`                                                                                 |
+| Building payments (server)      | `apps/api/src/routes/pay/`                                                                                          |
+| Payment validation              | `packages/payments/src/validate-payment.ts`                                                                         |
+| Charge creation (merchant)      | `apps/merchant/src/features/charge/utils/charges-api.ts`                                                            |
+| Charge rules (amount, concept)  | `packages/payments/src/charge.ts`                                                                                   |
+| Stored charges (server)         | `apps/api/src/routes/charges/`                                                                                      |
+| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                                                       |
+| Verifying payments (server)     | `apps/api/src/routes/charges/service.ts` (`reportPayment`), `apps/api/src/lib/solana-rpc.ts`                        |
+| Reporting a payment (apps)      | `apps/merchant/src/features/charge/utils/report-payment.ts`, `apps/wallet/src/features/pay/utils/report-payment.ts` |
+| Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `utils/load-merchant.ts`                                         |
+| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                                                           |
+| Merchant registry (write)       | `tools/registry/src/commands/`                                                                                      |
+| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                                                |
+| Loading a charge (wallet)       | `apps/wallet/src/features/pay/utils/load-charge.ts`                                                                 |
+| Merchants on-chain (wallet)     | `apps/wallet/src/features/pay/utils/merchant-attestation.ts`                                                        |
+| Charge types and texts (wallet) | `apps/wallet/src/features/pay/utils/payable-charge.ts`                                                              |
+| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`                                        |
+| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                                                         |
+| Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                                                |
+| Embedded wallet (Web3Auth)      | `packages/embedded-wallet/src/web3auth/`                                                                            |
+| Wallet and chain setup          | `apps/wallet/src/lib/embedded-wallet.ts`, `solana-client.ts`                                                        |
+| Network (chain, name, Explorer) | `packages/payments/src/config.ts` (`SOLANA_NETWORK`)                                                                |
+| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                                                 |
+| Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/`                               |
+| API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                                                   |
+| The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`                                          |
+| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`                                  |
+| API database and migrations     | `apps/api/src/lib/db/`, `apps/api/migrations/`, `compose.yaml`                                                      |
+| Texts                           | `packages/i18n/messages/{en,es}.json`                                                                               |

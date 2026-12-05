@@ -78,7 +78,7 @@ Use `localhost:5175`, not a bare `5175` (that means `127.0.0.1`, and Vite may li
 
 The app calls our [API](../api/README.md) at `VITE_API_URL`, as the wallet does: in dev it is `/api`, which Vite proxies to `API_PUBLIC_URL` without the prefix (`server.proxy` in [`vite.config.ts`](vite.config.ts)), so it also works through the tunnel; elsewhere, serve the API under the app's origin or add CORS for it.
 
-The client and the session come from [`@repo/api-client`](../../packages/api-client/README.md): [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the app's (`kind: "merchant"`). The API opens a merchant session (`POST /auth/merchant-session`, 12 h, in memory only) only for an address with a valid attestation. The app creates a charge with `POST /charges`, reads it with `GET /charges/:reference` (a reload does) and cancels it with `POST /charges/:reference/cancel`, all with the merchant session: a merchant removed from the registry loses access within a minute.
+The client and the session come from [`@repo/api-client`](../../packages/api-client/README.md): [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the app's (`kind: "merchant"`). The API opens a merchant session (`POST /auth/merchant-session`, 12 h, in memory only) only for an address with a valid attestation. The app creates a charge with `POST /charges`, reads it with `GET /charges/:reference` (a reload does), cancels it with `POST /charges/:reference/cancel` and reports a detected payment with `POST /charges/:reference/payment`, all with the merchant session: a merchant removed from the registry loses access within a minute. The API answers the report with the charge's record; when it says `paid`, it verified the same transaction at `finalized` and a second build gets a 409.
 
 ## Routes
 
@@ -131,6 +131,7 @@ While the QR code is on screen, the app watches the chain for the payment (`wait
 1. It subscribes to the transactions that mention the charge's `reference` (`logsSubscribe` at `confirmed`), the fast path. Notifications for simulated transactions (all-zero signature) are skipped.
 2. It also asks for them every second (`getSignaturesForAddress`): RPCs drop notifications and connections, and this finds what landed before subscribing too. If the subscription can't connect or breaks, this keeps going on its own.
 3. Each transaction is fetched at `finalized` and checked with `validatePayment` (`@repo/payments`): it succeeded, it includes the `reference`, and the merchant's token accounts for `PAYMENT_TOKEN` received **exactly** the amount. Anything else is ignored and the charge keeps waiting.
+4. Once a payment validates, the app reports its signature to `POST /charges/:reference/payment` and waits for the API's record to say `paid` with that signature (a few short retries, still under "Checking the payment…"). If the API doesn't agree in time, it shows "Paid" anyway: the merchant's own check at `finalized` is final. The report is what makes the API record the payment and refuse a second build.
 
 So "Paid" means the payment can't be reverted. On devnet and mainnet `finalized` reports the same slot as `confirmed`, so it costs no time.
 
@@ -145,12 +146,12 @@ Measured with a probe that subscribed at both levels to each of 39 real payments
 
 Hence: announce at `confirmed`, read and validate at `finalized`.
 
-| Screen                  | Meaning                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| "Waiting for payment…"  | Listening.                                                                                                                 |
-| "Checking the payment…" | A transaction mentions the charge and is being validated. Cancel is disabled meanwhile.                                    |
-| "Paid"                  | Paid, with how it was detected and a link to the Explorer. "New charge" starts over.                                       |
-| "We stopped listening…" | The RPC stopped answering (3 failed look-backs in a row). "Retry" listens again and finds a payment that landed meanwhile. |
+| Screen                  | Meaning                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Waiting for payment…"  | Listening.                                                                                                                                                                                                    |
+| "Checking the payment…" | A transaction mentions the charge and is being validated. Cancel is disabled meanwhile.                                                                                                                       |
+| "Paid"                  | The payment validated at `finalized` and was reported to the API (it agreed, or didn't answer: the merchant's check is final). With how it was detected and a link to the Explorer. "New charge" starts over. |
+| "We stopped listening…" | The RPC stopped answering (3 failed look-backs in a row). "Retry" listens again and finds a payment that landed meanwhile.                                                                                    |
 
 ## Metrics
 
@@ -170,4 +171,4 @@ Validating takes ~70 ms (p95 82 ms). With a notification, the merchant knows wit
 - **Devnet's public RPC drops notifications.** 6 of 39 payments were found by looking back, about 1.2-1.5 s later than by notification. To measure with a dedicated RPC.
 - **Devnet's public RPC limits per IP**: 5 WebSocket connections (a closed one keeps counting for ~60 s), and 10 `getSignaturesForAddress` or `getTransaction` requests per 10 s. One merchant looking back every second uses most of the latter. Every device behind the campus network shares one public IP, so a real deployment needs a dedicated RPC.
 - A payment of any other amount is never accepted: the charge keeps waiting and the money stays with the merchant, to refund by hand.
-- The payment is verified in the browser. A backend should verify it too before anything of value depends on it (phase 2).
+- **A payment nobody reports isn't recorded.** The API verifies what an app reports; it doesn't watch the chain. If both apps close before reporting (or their RPC fails first), the charge stays pending, and the wallet's best-effort "already paid" check may not stop a second payment. The merchant still shows "Paid" if it sees the transaction later. If the API doesn't answer the report, the merchant shows "Paid" anyway: its check at `finalized` is final.
