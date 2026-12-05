@@ -72,11 +72,13 @@ function ChargeScreen() {
   switch (state.record.status) {
     case "pending":
     case "paid":
-      // Paid charges mount the watcher too: it finds the payment again.
+      // Paid charges mount the watcher too: it finds the payment again, and
+      // `knownPaid` keeps the screen from calling it expired until it does.
       return (
         <ChargePayment
           key={charge.link}
           charge={charge}
+          knownPaid={state.record.status === "paid"}
           onClose={goHome}
           onCancel={cancelCharge}
         />
