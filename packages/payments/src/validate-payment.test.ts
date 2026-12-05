@@ -1,18 +1,15 @@
-import {
-  type Address,
-  address,
-  stringifiedBigInt,
-  stringifiedNumber,
-  type TokenBalance,
-} from "@solana/kit";
+import { type Address, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { EURC, TOKEN_2022_PROGRAM_ADDRESS } from "./config";
-import paymentOneEurcJson from "./fixtures/payment-1-eurc.json";
-import paymentCreatesAccountJson from "./fixtures/payment-creates-account.json";
-import paymentJson from "./fixtures/payment.json";
 import { createReference } from "./reference";
 import type { TransferRequest } from "./solana-pay";
+import {
+  type PaymentFixture,
+  paymentCreatesAccountFixture,
+  paymentFixture,
+  paymentOneEurcFixture,
+} from "./testing/payment-fixtures";
 import { type PaymentTransaction, validatePayment } from "./validate-payment";
 
 // Real devnet payments from the wallet app to the merchant app.
@@ -20,44 +17,14 @@ const MERCHANT = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
 const STUDENT = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 
 type Fixture = PaymentTransaction & { reference: Address[] };
-type FixtureJson = typeof paymentJson;
 
-function tokenBalance(
-  json: FixtureJson["meta"]["preTokenBalances"][number],
-): TokenBalance {
-  return {
-    ...json,
-    mint: address(json.mint),
-    owner: address(json.owner),
-    programId: address(json.programId),
-    uiTokenAmount: {
-      ...json.uiTokenAmount,
-      amount: stringifiedBigInt(json.uiTokenAmount.amount),
-      uiAmountString: stringifiedNumber(json.uiTokenAmount.uiAmountString),
-    },
-  };
+function withReference({ transaction, reference }: PaymentFixture): Fixture {
+  return { ...transaction, reference };
 }
 
-/** Parses the plain strings of a JSON fixture into Kit's branded types. */
-function load({ meta, reference, transaction }: FixtureJson): Fixture {
-  return {
-    reference: reference.map((key) => address(key)),
-    meta: {
-      ...meta,
-      preTokenBalances: meta.preTokenBalances.map(tokenBalance),
-      postTokenBalances: meta.postTokenBalances.map(tokenBalance),
-    },
-    transaction: {
-      message: {
-        accountKeys: transaction.message.accountKeys.map((key) => address(key)),
-      },
-    },
-  };
-}
-
-const payment = load(paymentJson);
-const paymentCreatesAccount = load(paymentCreatesAccountJson);
-const paymentOneEurc = load(paymentOneEurcJson);
+const payment = withReference(paymentFixture);
+const paymentCreatesAccount = withReference(paymentCreatesAccountFixture);
+const paymentOneEurc = withReference(paymentOneEurcFixture);
 
 function requestFor(fixture: Fixture, amount: bigint): TransferRequest {
   return {
