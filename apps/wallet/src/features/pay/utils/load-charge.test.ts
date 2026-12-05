@@ -28,19 +28,7 @@ const registered = merchantAttestationAccount({
   address: ATTESTATION,
 });
 
-const shortLink: PaymentLink = { kind: "charge-link", reference: REFERENCE };
-
-const longLink: PaymentLink = {
-  kind: "transaction-request",
-  request: {
-    recipient: MERCHANT,
-    amount: 1_200_000n,
-    splToken: PAYMENT_TOKEN.mint,
-    reference: [REFERENCE],
-    label: "The link's label",
-    message: "Café con leche",
-  },
-};
+const shortLink: PaymentLink = { reference: REFERENCE };
 
 const CHARGE = {
   reference: REFERENCE,
@@ -153,27 +141,6 @@ afterEach(() => {
 });
 
 describe("loadCharge", () => {
-  it("reads a long link from its query, without calling the API", async () => {
-    const { api, rpc, apiRequests } = setup();
-
-    const result = await loadCharge(longLink, { api, rpc, payer: PAYER });
-
-    expect(chargeOf(result).request).toEqual({
-      recipient: MERCHANT,
-      amount: 1_200_000n,
-      splToken: PAYMENT_TOKEN.mint,
-      reference: [REFERENCE],
-      message: "Café con leche",
-    });
-    expect(chargeOf(result).request).not.toHaveProperty("label");
-    expect(chargeOf(result).merchant).toEqual({
-      address: MERCHANT,
-      name: "Cafetería Central",
-    });
-    expect(chargeOf(result).link).toBe(longLink);
-    expect(apiRequests).toEqual([]);
-  });
-
   it("reads a short link from the API and never shows its label", async () => {
     const { api, rpc, apiRequests } = setup();
 
@@ -203,7 +170,7 @@ describe("loadCharge", () => {
   it("asks the RPC for the attestation at confirmed", async () => {
     const { api, rpc, rpcCalls } = setup();
 
-    await loadCharge(longLink, { api, rpc, payer: PAYER });
+    await loadCharge(shortLink, { api, rpc, payer: PAYER });
 
     expect(rpcCalls).toEqual([
       {
@@ -264,7 +231,7 @@ describe("loadCharge", () => {
     const { api, rpc } = setup({ rpcFailure: new Error("fetch failed") });
 
     await expect(
-      loadCharge(longLink, { api, rpc, payer: PAYER }),
+      loadCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({
       ok: false,
       retryable: true,
@@ -315,7 +282,7 @@ describe("loadCharge", () => {
     const { api, rpc } = setup({ rpcAccount: null });
 
     await expect(
-      loadCharge(longLink, { api, rpc, payer: PAYER }),
+      loadCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({
       ok: false,
       retryable: false,

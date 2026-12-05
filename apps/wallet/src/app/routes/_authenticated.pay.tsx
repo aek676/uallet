@@ -19,10 +19,7 @@ function Pay() {
   const { address } = useConnectedAccount();
   const navigate = Route.useNavigate();
   // Memoized: `PayCharge` loads once per link object.
-  const result = useMemo(
-    () => checkPaymentLink(link, address),
-    [link, address],
-  );
+  const result = useMemo(() => checkPaymentLink(link), [link]);
 
   if (!result.success) {
     return (

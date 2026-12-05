@@ -1,21 +1,13 @@
-import type { Address } from "@solana/kit";
 import { z } from "zod";
 
-import { PAYMENT_TOKEN } from "@repo/payments/config";
 import {
   encodeChargeLink,
-  encodeTransactionRequest,
-  findTransferRequestProblem,
   parseChargeLink,
-  parseTransactionRequest,
   TransferRequestError,
 } from "@repo/payments/solana-pay";
 
 import { ENV } from "#/config/env";
-import {
-  chargeProblemMessage,
-  type PaymentLink,
-} from "#/features/pay/utils/payable-charge";
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import { m } from "#/paraglide/messages.js";
 
 /**
@@ -23,71 +15,35 @@ import { m } from "#/paraglide/messages.js";
  * Rebuilt from what the wallet read, it only carries what Uallet pays.
  */
 export function toPaymentLink(link: PaymentLink): string {
-  return link.kind === "charge-link"
-    ? encodeChargeLink(ENV.paymentRequestUrl, link.reference)
-    : encodeTransactionRequest(
-        ENV.paymentRequestUrl,
-        link.request,
-        PAYMENT_TOKEN.decimals,
-      );
+  return encodeChargeLink(ENV.paymentRequestUrl, link.reference);
 }
 
 function parseLink(value: string): PaymentLink | null {
   try {
-    return {
-      kind: "transaction-request",
-      request: parseTransactionRequest(
-        value,
-        ENV.paymentRequestUrl,
-        PAYMENT_TOKEN.decimals,
-      ),
-    };
-  } catch (error) {
-    if (!(error instanceof TransferRequestError)) throw error;
-  }
-
-  // The two forms are disjoint: a short link has no charge in its query.
-  try {
-    return {
-      kind: "charge-link",
-      reference: parseChargeLink(value, ENV.paymentRequestUrl),
-    };
+    return { reference: parseChargeLink(value, ENV.paymentRequestUrl) };
   } catch (error) {
     if (error instanceof TransferRequestError) return null;
     throw error;
   }
 }
 
-/** Why the wallet can't pay this link, or `null` if it can. */
-function rejectionOf(link: PaymentLink, payer: Address): string | null {
-  // A short link has no charge to check until the API answers.
-  if (link.kind !== "transaction-request") return null;
-  const problem = findTransferRequestProblem(link.request, {
-    payer,
-    token: PAYMENT_TOKEN,
-  });
-  return problem === null ? null : chargeProblemMessage(problem);
-}
-
 /**
  * Validates a scanned or pasted `solana:` link and transforms it into the
- * charge `payer` can pay. Only links to our API's payment endpoint are
- * charges: a long transaction request, or a stored charge's short link. Links
- * come from outside the app: the long form only says the charge is payable,
- * not that the merchant is who it claims; the short one is checked by the API.
+ * charge the wallet can pay. Only a link to our API's payment endpoint is a
+ * charge: a short link that names a stored charge. Links come from outside
+ * the app, and the API checks the charge: it isn't in the link.
  */
-export function createPaymentLinkSchema(payer: Address) {
+export function createPaymentLinkSchema() {
   return z
     .string()
     .trim()
     .min(1, { error: () => m.wallet_link_required(), abort: true })
     .transform((value, ctx) => {
       const link = parseLink(value);
-      const message = link ? rejectionOf(link, payer) : m.wallet_link_invalid();
-      if (!link || message) {
+      if (!link) {
         ctx.issues.push({
           code: "custom",
-          message: message ?? "",
+          message: m.wallet_link_invalid(),
           input: value,
         });
         return z.NEVER;
@@ -104,13 +60,10 @@ export type PaymentLinkCheck =
  * Checks a link that came in the URL, like `createPaymentLinkSchema`. An
  * empty one is just an invalid link: nobody pasted it.
  */
-export function checkPaymentLink(
-  link: string,
-  payer: Address,
-): PaymentLinkCheck {
+export function checkPaymentLink(link: string): PaymentLinkCheck {
   if (link.trim() === "")
     return { success: false, message: m.wallet_link_invalid() };
-  const result = createPaymentLinkSchema(payer).safeParse(link);
+  const result = createPaymentLinkSchema().safeParse(link);
   return result.success
     ? { success: true, link: result.data }
     : {

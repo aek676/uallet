@@ -10,12 +10,10 @@ import type {
 import { m } from "#/paraglide/messages.js";
 
 /**
- * A link the wallet can pay: a long transaction request, with the charge in
- * its query, or a stored charge's short link, which only names its reference.
+ * A link the wallet can pay: a stored charge's short link, which only names
+ * its reference. The API serves the charge.
  */
-export type PaymentLink =
-  | { kind: "transaction-request"; request: TransferRequest }
-  | { kind: "charge-link"; reference: Address };
+export type PaymentLink = { reference: Address };
 
 /**
  * The charge as the wallet shows and pays it. It has no `label`: the only name

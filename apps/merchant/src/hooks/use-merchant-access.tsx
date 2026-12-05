@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import type { ApiClient } from "@repo/api-client/client";
 import { useEmbeddedWallet } from "@repo/embedded-wallet/react";
 import type { Merchant } from "@repo/payments/merchant-registry";
 
@@ -24,7 +25,12 @@ export type MerchantAccess =
   | { status: "logged-out" }
   /** Logged in; the API is checking the registry. */
   | { status: "checking"; address: Address }
-  | (MerchantCheck & { address: Address; retry: () => void });
+  | (MerchantCheck & {
+      address: Address;
+      retry: () => void;
+      /** The client of the merchant's session, for the merchant's routes. */
+      api: ApiClient;
+    });
 
 const MerchantAccessContext = createContext<MerchantAccess | null>(null);
 
@@ -68,10 +74,20 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
     if (session.status === "error") return { status: "wallet-error" };
     if (session.status === "logged-out") return { status: "logged-out" };
     // A result for another account or an earlier attempt is stale.
-    return result?.address === session.address && result.attempt === attempt
-      ? { ...result.check, address: session.address, retry }
-      : { status: "checking", address: session.address };
-  }, [session, result, attempt, retry]);
+    const current =
+      result?.address === session.address && result.attempt === attempt
+        ? result
+        : undefined;
+    if (current === undefined || api === undefined) {
+      return { status: "checking", address: session.address };
+    }
+    return {
+      ...current.check,
+      address: session.address,
+      retry,
+      api,
+    };
+  }, [session, result, attempt, retry, api]);
 
   return (
     <MerchantAccessContext value={access}>{children}</MerchantAccessContext>
@@ -95,4 +111,13 @@ export function useMerchant(): Merchant {
     throw new Error("useMerchant must be used inside the login gate");
   }
   return access.merchant;
+}
+
+/** The API client of the merchant's session, for the merchant's routes. */
+export function useMerchantApi(): ApiClient {
+  const access = useMerchantAccess();
+  if (access.status !== "merchant") {
+    throw new Error("useMerchantApi must be used inside the login gate");
+  }
+  return access.api;
 }

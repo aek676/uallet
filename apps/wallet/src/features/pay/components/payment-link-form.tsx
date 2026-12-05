@@ -1,4 +1,3 @@
-import type { Address } from "@solana/kit";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { ScanLineIcon } from "lucide-react";
 import { useId } from "react";
@@ -21,20 +20,15 @@ import { createPaymentLinkSchema } from "#/features/pay/utils/payment-link";
 import { m } from "#/paraglide/messages.js";
 
 type PaymentLinkFormProps = {
-  payer: Address;
   onLink: (link: PaymentLink) => void;
   onScan: () => void;
 };
 
-export function PaymentLinkForm({
-  payer,
-  onLink,
-  onScan,
-}: PaymentLinkFormProps) {
+export function PaymentLinkForm({ onLink, onScan }: PaymentLinkFormProps) {
   const linkId = useId();
   const linkErrorId = useId();
 
-  const schema = z.object({ link: createPaymentLinkSchema(payer) });
+  const schema = z.object({ link: createPaymentLinkSchema() });
 
   const form = useForm({
     defaultValues: { link: "" },

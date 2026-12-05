@@ -65,11 +65,7 @@ const shortCharge: TransferRequest = {
   ...request,
   reference: [shortReference],
 };
-const longLink: PaymentLink = { kind: "transaction-request", request };
-const shortLink: PaymentLink = {
-  kind: "charge-link",
-  reference: shortReference,
-};
+const shortLink: PaymentLink = { reference: shortReference };
 
 /** What the API answers: the payment of `charge` by `account`. */
 async function apiResponse(
@@ -343,22 +339,6 @@ describe("requestPaymentTransaction", () => {
     });
   });
 
-  it("posts a long link as the charge's query", async () => {
-    const { api, seen } = recordingApi(async () =>
-      json(await apiResponse(request)),
-    );
-
-    await requestPaymentTransaction(api, longLink, payer.address);
-
-    const post = seen[1];
-    expect(`${post?.method} ${post?.path}`).toBe("POST /pay");
-    expect(post?.query.get("recipient")).toBe(MERCHANT);
-    expect(post?.query.get("amount")).toBe("1.2");
-    expect(post?.query.get("spl-token")).toBe(PAYMENT_TOKEN.mint);
-    expect(post?.query.getAll("reference")).toEqual(request.reference);
-    expect(post?.body).toEqual({ account: payer.address });
-  });
-
   it.each([
     [409, { error: "charge_not_payable", status: "expired" }, "expired"],
     [404, { error: "charge_not_found" }, "not-found"],
@@ -367,7 +347,7 @@ describe("requestPaymentTransaction", () => {
 
     const error = await requestPaymentTransaction(
       api,
-      longLink,
+      shortLink,
       payer.address,
     ).catch((caught: unknown) => caught);
 
@@ -383,7 +363,7 @@ describe("requestPaymentTransaction", () => {
 
     const error = await requestPaymentTransaction(
       api,
-      longLink,
+      shortLink,
       payer.address,
     ).catch((caught: unknown) => caught);
 
@@ -400,11 +380,14 @@ describe("requestPaymentTransaction", () => {
         : json(await apiResponse(request));
     });
 
-    await requestPaymentTransaction(api, longLink, payer.address);
+    await requestPaymentTransaction(api, shortLink, payer.address);
 
     expect(seen.filter(({ path }) => path === "/auth/session")).toHaveLength(2);
     expect(
-      seen.filter(({ method, path }) => method === "POST" && path === "/pay"),
+      seen.filter(
+        ({ method, path }) =>
+          method === "POST" && path === `/pay/${shortReference}`,
+      ),
     ).toHaveLength(2);
   });
 

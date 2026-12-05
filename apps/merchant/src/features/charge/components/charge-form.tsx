@@ -1,8 +1,8 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useId } from "react";
+import { LoaderCircleIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { z } from "zod";
 
-import type { Merchant } from "@repo/payments/merchant-registry";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -20,10 +20,6 @@ import {
 import { Input } from "@repo/ui/components/input";
 
 import { conceptSchema } from "#/features/charge/utils/concept";
-import {
-  type Charge,
-  createCharge,
-} from "#/features/charge/utils/create-charge";
 import { euroAmountSchema } from "#/features/charge/utils/euro-amount";
 import { m } from "#/paraglide/messages.js";
 
@@ -33,11 +29,13 @@ const chargeFormSchema = z.object({
 });
 
 type ChargeFormProps = {
-  merchant: Merchant;
-  onCharge: (charge: Charge) => void;
+  /** Creates the charge; `false` shows the form's error and stays here. */
+  onSubmit: (input: { amount: bigint; concept?: string }) => Promise<boolean>;
 };
 
-export function ChargeForm({ merchant, onCharge }: ChargeFormProps) {
+export function ChargeForm({ onSubmit }: ChargeFormProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const amountId = useId();
   const amountErrorId = useId();
   const conceptId = useId();
@@ -51,9 +49,13 @@ export function ChargeForm({ merchant, onCharge }: ChargeFormProps) {
     },
     validationLogic: revalidateLogic(),
     validators: { onDynamic: chargeFormSchema },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       const { amount, concept } = chargeFormSchema.parse(value);
-      onCharge(createCharge({ merchant, amount, concept }));
+      setSubmitting(true);
+      setFailed(false);
+      const created = await onSubmit({ amount, concept });
+      setSubmitting(false);
+      setFailed(!created);
     },
   });
 
@@ -142,9 +144,21 @@ export function ChargeForm({ merchant, onCharge }: ChargeFormProps) {
               );
             }}
           </form.Field>
-          <Button type="submit" size="lg">
-            {m.merchant_charge_form_submit()}
+          <Button type="submit" size="lg" disabled={submitting}>
+            {submitting ? (
+              <>
+                <LoaderCircleIcon className="animate-spin" />
+                {m.merchant_charge_form_submitting()}
+              </>
+            ) : (
+              m.merchant_charge_form_submit()
+            )}
           </Button>
+          {failed && (
+            <p role="alert" className="text-sm text-destructive">
+              {m.merchant_charge_create_failed()}
+            </p>
+          )}
         </form>
       </CardContent>
     </Card>
