@@ -73,7 +73,8 @@ function ChargeScreen() {
     case "pending":
     case "paid":
       // Paid charges mount the watcher too: it finds the payment again, and
-      // `knownPaid` keeps the screen from calling it expired until it does.
+      // `knownPaid` keeps it off the QR — showing a checking card — until it
+      // does.
       return (
         <ChargePayment
           key={charge.link}

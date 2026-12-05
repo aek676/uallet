@@ -12,7 +12,7 @@ type ChargeCheckingProps = {
 
 /**
  * Stands in for a charge the API already marked paid while the watcher finds
- * the payment again, so an expired one never reads as "Expired".
+ * the payment again: no QR, never "Expired".
  */
 export function ChargeChecking({ error, onRetry }: ChargeCheckingProps) {
   return (

@@ -52,17 +52,15 @@ export function ChargePayment({
     );
   }
 
-  if (charge.expiresAt.getTime() <= now) {
-    // The API already recorded the payment: say it's being found again, never
-    // "Expired". The paid branch takes over when the watcher finds it.
-    if (knownPaid) {
-      return (
-        <ChargeChecking error={state.status === "error"} onRetry={retry} />
-      );
-    }
+  // The API already recorded the payment: while the watcher finds it again,
+  // show that — never the QR (it's dead) or "Expired".
+  if (knownPaid) {
+    return <ChargeChecking error={state.status === "error"} onRetry={retry} />;
+  }
 
-    // Expired and unpaid. A payment that landed after expiry still wins, so a
-    // stopped watcher stays restartable; a running one keeps listening.
+  // Expired and unpaid. A payment that landed after expiry still wins, so a
+  // stopped watcher stays restartable; a running one keeps listening.
+  if (charge.expiresAt.getTime() <= now) {
     return (
       <DeadEndCard
         title={m.merchant_charge_expired_title()}
