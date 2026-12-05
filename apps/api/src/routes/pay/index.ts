@@ -1,4 +1,4 @@
-import { isAddress } from "@solana/kit";
+import { isAddress, isSignature } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { errorResponses } from "#/plugins/error-responses";
@@ -6,11 +6,16 @@ import type { ChargeBudget, RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
 import { PayModel } from "#/routes/pay/model";
-import type { BuildStoredPayment, ReadCharge } from "#/routes/pay/service";
+import type {
+  BuildStoredPayment,
+  ReadCharge,
+  ReportPayment,
+} from "#/routes/pay/service";
 
 export type PayRoutesDeps = {
   buildStoredPayment: BuildStoredPayment;
   readCharge: ReadCharge;
+  reportPayment: ReportPayment;
   sessionAuth: SessionAuth;
   rateLimit: RateLimitPlugin;
   chargeBudget: ChargeBudget;
@@ -19,6 +24,7 @@ export type PayRoutesDeps = {
 export function payRoutes({
   buildStoredPayment,
   readCharge,
+  reportPayment,
   sessionAuth,
   rateLimit,
   chargeBudget,
@@ -151,6 +157,68 @@ export function payRoutes({
           403: PayModel.payForbidden,
           404: PayModel.chargeNotFound,
           409: PayModel.chargeNotPayable,
+          429: PayModel.payRateLimited,
+          503: PayModel.payUnavailable,
+        },
+      },
+    )
+    .post(
+      "/pay/:reference/payment",
+      async ({ address, params, body, log, status }) => {
+        if (!isSignature(body.signature)) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        const result = await reportPayment(params.reference, body.signature);
+        if (!result.ok) {
+          switch (result.error) {
+            case "charge_not_found":
+              return status(404, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { address, err: result.cause },
+                "Couldn't read the transaction",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+
+        switch (result.outcome) {
+          case "marked_paid":
+            log.info(
+              { address, reference: result.charge.reference },
+              "Charge paid",
+            );
+            break;
+          case "already_paid":
+            log.info(
+              { address, reference: result.charge.reference },
+              "Payment reported for an already paid charge",
+            );
+            break;
+          case "not_the_payment":
+            log.info(
+              {
+                address,
+                reference: result.charge.reference,
+                reason: result.reason,
+              },
+              "Reported payment doesn't pay the charge",
+            );
+            break;
+        }
+        return result.charge;
+      },
+      {
+        auth: true,
+        rateLimit: ["reportPayment"],
+        params: PayModel.chargeParams,
+        body: PayModel.paymentBody,
+        response: {
+          200: PayModel.paymentReport,
+          400: PayModel.paymentInvalid,
+          401: PayModel.payUnauthorized,
+          404: PayModel.chargeNotFound,
           429: PayModel.payRateLimited,
           503: PayModel.payUnavailable,
         },

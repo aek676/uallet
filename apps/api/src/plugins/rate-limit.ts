@@ -23,6 +23,7 @@ export function createRateLimiters(
     registryReads: limiter("registryReads"),
     readCharge: limiter("readCharge"),
     payCharge: limiter("payCharge"),
+    reportPayment: limiter("reportPayment"),
     buildsPerCharge: limiter("buildsPerCharge"),
     charges: limiter("charges"),
   };

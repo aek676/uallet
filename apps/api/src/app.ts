@@ -9,6 +9,7 @@ import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import {
   createAccountSource,
+  createFinalizedTransactionSource,
   createLatestBlockhashSource,
 } from "#/lib/solana-rpc";
 import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
@@ -53,7 +54,14 @@ const merchantAuth = createMerchantAuth({
 
 const db = createDatabase(ENV.databaseUrl);
 const getLatestBlockhash = createLatestBlockhashSource(ENV.solanaRpcUrl);
+const getTransaction = createFinalizedTransactionSource(ENV.solanaRpcUrl);
 const charges = createChargesRepository(db);
+const chargesService = createChargesService({
+  charges,
+  token: PAYMENT_TOKEN,
+  paymentRequestUrl: ENV.paymentRequestUrl,
+  getTransaction,
+});
 
 export const app = new Elysia()
   .use(requestLogging)
@@ -80,6 +88,7 @@ export const app = new Elysia()
         token: PAYMENT_TOKEN,
       }),
       readCharge: createChargeReader({ charges, findMerchant }),
+      reportPayment: chargesService.reportPayment,
       sessionAuth,
       rateLimit,
       chargeBudget,
@@ -88,11 +97,7 @@ export const app = new Elysia()
   .use(merchantRoutes({ merchantAuth }))
   .use(
     chargesRoutes({
-      charges: createChargesService({
-        charges,
-        token: PAYMENT_TOKEN,
-        paymentRequestUrl: ENV.paymentRequestUrl,
-      }),
+      charges: chargesService,
       merchantAuth,
       rateLimit,
     }),

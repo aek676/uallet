@@ -47,10 +47,19 @@ describe("sessions in the composed app", () => {
         body: JSON.stringify({ account: ADDRESS }),
       }),
     );
+    const report = await app.handle(
+      new Request(`http://localhost/pay/${ADDRESS}/payment`, {
+        method: "POST",
+        headers: { authorization, "content-type": "application/json" },
+        body: JSON.stringify({ signature: "not-a-signature" }),
+      }),
+    );
     const me = await app.handle(
       new Request("http://localhost/wallet/me", { headers: { authorization } }),
     );
-    expect([read.status, build.status, me.status]).toEqual([401, 401, 401]);
+    expect([read.status, build.status, report.status, me.status]).toEqual([
+      401, 401, 401, 401,
+    ]);
   });
 
   it.each([
@@ -58,6 +67,7 @@ describe("sessions in the composed app", () => {
     ["POST", "/charges", { amount: "1200000" }],
     ["GET", `/charges/${ADDRESS}`, undefined],
     ["POST", `/charges/${ADDRESS}/cancel`, undefined],
+    ["POST", `/charges/${ADDRESS}/payment`, { signature: "not-a-signature" }],
   ])(
     "refuses a wallet session on the merchant's %s %s",
     async (method, path, body) => {

@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
+import { paymentFixture } from "@repo/payments/testing/payment-fixtures";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
 
 import { RATE_LIMITS, type RateLimitName } from "#/config/rate-limits";
@@ -20,7 +21,10 @@ import { migrateToLatest } from "#/lib/db/migrations";
 import type { FindMerchant } from "#/lib/merchant-lookup";
 import type { RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
-import type { GetLatestBlockhash } from "#/lib/solana-rpc";
+import type {
+  GetFinalizedTransaction,
+  GetLatestBlockhash,
+} from "#/lib/solana-rpc";
 import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import {
@@ -31,6 +35,7 @@ import {
 import { sessionAuth } from "#/plugins/session-auth";
 import type { NewCharge } from "#/routes/charges/repository";
 import { createChargesRepository } from "#/routes/charges/repository";
+import { createChargesService } from "#/routes/charges/service";
 import { payRoutes } from "#/routes/pay/index";
 import {
   createChargeReader,
@@ -102,17 +107,9 @@ async function stored(
   return charge;
 }
 
-/** A paid row, as #51 will write it from what it checks on-chain. */
-async function markPaid(reference: Address, paidAt: Date = NOW): Promise<void> {
-  await db
-    .updateTable("charges")
-    .set({ status: "paid", paid_signature: PAID_SIGNATURE, paid_at: paidAt })
-    .where("reference", "=", reference)
-    .execute();
-}
-
 type MakeAppOptions = {
   getLatestBlockhash?: GetLatestBlockhash;
+  getTransaction?: GetFinalizedTransaction;
   findMerchant?: FindMerchant;
   limits?: Partial<Record<RateLimitName, RateLimit>>;
 };
@@ -123,6 +120,7 @@ const allMerchantsRegistered: FindMerchant = () =>
 /** The feature as `src/app.ts` builds it, over the test database. */
 function makeApp({
   getLatestBlockhash = () => Promise.resolve(LIFETIME),
+  getTransaction = () => Promise.resolve(null),
   findMerchant = allMerchantsRegistered,
   limits,
 }: MakeAppOptions = {}) {
@@ -130,6 +128,12 @@ function makeApp({
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "wallet" });
   const limiters = createRateLimiters(limits ?? {});
+  const chargesService = createChargesService({
+    charges,
+    token: PAYMENT_TOKEN,
+    paymentRequestUrl: "http://localhost/pay",
+    getTransaction,
+  });
   const app = payRoutes({
     buildStoredPayment: createStoredPaymentBuilder({
       charges,
@@ -137,6 +141,7 @@ function makeApp({
       token: PAYMENT_TOKEN,
     }),
     readCharge: createChargeReader({ charges, findMerchant }),
+    reportPayment: chargesService.reportPayment,
     sessionAuth: sessionAuth(sessions),
     rateLimit: rateLimit(limiters),
     chargeBudget: createChargeBudget(limiters),
@@ -275,7 +280,7 @@ describe("GET /pay/:reference", () => {
   it("serves a paid charge with its stored status", async () => {
     const setup = makeApp();
     const charge = await stored(setup.charges);
-    await markPaid(charge.reference);
+    await setup.charges.markPaid(charge.reference, PAID_SIGNATURE, NOW);
 
     expect(await get(setup, charge.reference)).toMatchObject({
       body: { status: "paid" },
@@ -422,7 +427,7 @@ describe("POST /pay/:reference", () => {
     );
     const setup = makeApp({ getLatestBlockhash });
     const charge = await stored(setup.charges);
-    await markPaid(charge.reference);
+    await setup.charges.markPaid(charge.reference, PAID_SIGNATURE, NOW);
 
     expect(await pay(setup, charge.reference)).toMatchObject({
       status: 409,
@@ -628,5 +633,109 @@ describe("POST /pay/:reference", () => {
       body: { error: "account_mismatch" },
     });
     expect((await pay(setup, charge.reference)).status).toBe(200);
+  });
+});
+
+/** The fixture's charge, stored as the merchant's route would. */
+function fixtureCharge(setup: Setup, amount = paymentFixture.amount) {
+  return stored(setup.charges, {
+    reference: paymentFixture.reference[0],
+    merchant: paymentFixture.recipient,
+    amount,
+  });
+}
+
+function report(setup: Setup, charge: NewCharge) {
+  return call(setup, "POST", `/pay/${charge.reference}/payment`, {
+    body: { signature: paymentFixture.signature },
+  });
+}
+
+describe("POST /pay/:reference/payment", () => {
+  const PAID_AT = new Date(Number(paymentFixture.transaction.blockTime) * 1000);
+
+  it("marks the stored charge paid from the reported transaction", async () => {
+    const getTransaction = vi.fn<GetFinalizedTransaction>(() =>
+      Promise.resolve(paymentFixture.transaction),
+    );
+    const setup = makeApp({ getTransaction });
+    const charge = await fixtureCharge(setup);
+
+    const { status, body } = await report(setup, charge);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      reference: charge.reference,
+      status: "paid",
+      paidSignature: paymentFixture.signature,
+      paidAt: PAID_AT.toJSON(),
+    });
+    expect(getTransaction).toHaveBeenCalledWith(paymentFixture.signature);
+    expect(await setup.charges.findByReference(charge.reference)).toMatchObject(
+      {
+        status: "paid",
+        paid_signature: paymentFixture.signature,
+        paid_at: PAID_AT,
+      },
+    );
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: PAYER, reference: charge.reference },
+      "Charge paid",
+    );
+  });
+
+  it("is idempotent: re-reporting keeps the first payment", async () => {
+    const getTransaction = vi.fn<GetFinalizedTransaction>(() =>
+      Promise.resolve(paymentFixture.transaction),
+    );
+    const setup = makeApp({ getTransaction });
+    const charge = await fixtureCharge(setup);
+
+    await report(setup, charge);
+    const { status, body } = await report(setup, charge);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      status: "paid",
+      paidSignature: paymentFixture.signature,
+    });
+    expect(getTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to build a payment for a charge the report marked paid", async () => {
+    const getLatestBlockhash = vi.fn<GetLatestBlockhash>(() =>
+      Promise.resolve(LIFETIME),
+    );
+    const setup = makeApp({
+      getLatestBlockhash,
+      getTransaction: () => Promise.resolve(paymentFixture.transaction),
+    });
+    const charge = await fixtureCharge(setup);
+    await report(setup, charge);
+
+    expect(await pay(setup, charge.reference)).toMatchObject({
+      status: 409,
+      body: { error: "charge_not_payable", status: "paid" },
+    });
+    expect(getLatestBlockhash).not.toHaveBeenCalled();
+  });
+
+  it("leaves the charge pending when the transaction pays another amount", async () => {
+    const setup = makeApp({
+      getTransaction: () => Promise.resolve(paymentFixture.transaction),
+    });
+    const charge = await fixtureCharge(setup, paymentFixture.amount + 10_000n);
+
+    const { status, body } = await report(setup, charge);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ status: "pending" });
+    expect(await setup.charges.findByReference(charge.reference)).toMatchObject(
+      { status: "pending", paid_signature: null, paid_at: null },
+    );
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: PAYER, reference: charge.reference, reason: "wrong-amount" },
+      "Reported payment doesn't pay the charge",
+    );
   });
 });
