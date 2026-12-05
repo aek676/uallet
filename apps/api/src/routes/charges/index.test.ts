@@ -288,7 +288,7 @@ describe("GET /charges/:reference", () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
     const paidAt = new Date(NOW.getTime() + 60_000);
-    setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
+    await setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: {
@@ -304,7 +304,7 @@ describe("GET /charges/:reference", () => {
     const reference = await createdReference(setup);
     const paidAt = new Date(NOW.getTime() + FIFTEEN_MINUTES + 30_000);
     after(FIFTEEN_MINUTES + 60_000);
-    setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
+    await setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: {
@@ -319,7 +319,7 @@ describe("GET /charges/:reference", () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
     await cancel(setup, reference);
-    setup.repository.markPaid(address(reference), SIGNATURE, NOW);
+    await setup.repository.markPaid(address(reference), SIGNATURE, NOW);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: { status: "paid", paidSignature: SIGNATURE },
@@ -382,7 +382,7 @@ describe("POST /charges/:reference/cancel", () => {
   it("can't cancel a paid charge", async () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
-    setup.repository.markPaid(address(reference), SIGNATURE, NOW);
+    await setup.repository.markPaid(address(reference), SIGNATURE, NOW);
     expect(await cancel(setup, reference)).toMatchObject({
       status: 409,
       body: { error: "charge_not_cancellable", status: "paid" },

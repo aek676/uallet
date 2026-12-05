@@ -30,20 +30,7 @@ afterEach(async () => {
 describe("the Postgres charges repository", () => {
   chargesRepositoryContract(async () => {
     const db = await migratedDatabase();
-    return {
-      repository: createChargesRepository(db),
-      async markPaid(reference, paidSignature, paidAt) {
-        await db
-          .updateTable("charges")
-          .set({
-            status: "paid",
-            paid_signature: paidSignature,
-            paid_at: paidAt,
-          })
-          .where("reference", "=", reference)
-          .execute();
-      },
-    };
+    return { repository: createChargesRepository(db) };
   });
 });
 

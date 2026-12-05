@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import type { Address, Signature } from "@solana/kit";
 import type { Selectable } from "kysely";
 
 import type { Db } from "#/lib/db/index";
@@ -34,14 +34,27 @@ export type ChargesRepository = {
   /**
    * Cancels the merchant's charge if it's pending and not expired at `now`, in
    * one statement, so it never overwrites a payment marked at the same time.
-   * Only this way round: marking it paid (#51) takes any status, cancelled
-   * and expired too, since the chain wins. The cancelled charge, or
-   * `undefined` if nothing changed.
+   * Only this way round: `markPaid` takes any status, cancelled and expired
+   * too, since the chain wins. The cancelled charge, or `undefined` if nothing
+   * changed.
    */
   cancel(
     reference: Address,
     merchant: Address,
     now: Date,
+  ): Promise<StoredCharge | undefined>;
+  /**
+   * Marks the charge paid with what was checked on-chain, whatever its status:
+   * the chain wins over cancelled and expired, so there's no `expires_at`
+   * condition. One statement, conditional on `status <> 'paid'`: the first
+   * valid signature wins and it never overwrites a paid charge. The paid
+   * charge, or `undefined` if it was already paid (or the reference is
+   * unknown).
+   */
+  markPaid(
+    reference: Address,
+    paidSignature: Signature,
+    paidAt: Date,
   ): Promise<StoredCharge | undefined>;
 };
 
@@ -88,6 +101,20 @@ export function createChargesRepository(db: Db): ChargesRepository {
         .where("merchant", "=", merchant)
         .where("status", "=", "pending")
         .where("expires_at", ">", now)
+        .returningAll()
+        .executeTakeFirst();
+    },
+
+    markPaid(reference, paidSignature, paidAt) {
+      return db
+        .updateTable("charges")
+        .set({
+          status: "paid",
+          paid_signature: paidSignature,
+          paid_at: paidAt,
+        })
+        .where("reference", "=", reference)
+        .where("status", "<>", "paid")
         .returningAll()
         .executeTakeFirst();
     },

@@ -1,10 +1,4 @@
-import {
-  type Address,
-  address,
-  getBase58Decoder,
-  type Signature,
-  signature,
-} from "@solana/kit";
+import { address, getBase58Decoder, signature } from "@solana/kit";
 import { beforeEach, expect, it } from "vitest";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
@@ -18,15 +12,6 @@ import type {
 
 export type ChargesRepositoryFixture = {
   repository: ChargesRepository;
-  /**
-   * Stands in for #51's write until the repository has it: marks the charge
-   * paid whatever its status.
-   */
-  markPaid(
-    reference: Address,
-    paidSignature: Signature,
-    paidAt: Date,
-  ): Promise<void>;
 };
 
 const MERCHANT = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
@@ -37,6 +22,9 @@ const BEFORE_EXPIRY = new Date("2026-12-02T12:14:59.999Z");
 const AFTER_EXPIRY = new Date("2026-12-02T12:15:30.000Z");
 const SIGNATURE = signature(
   getBase58Decoder().decode(new Uint8Array(64).fill(7)),
+);
+const OTHER_SIGNATURE = signature(
+  getBase58Decoder().decode(new Uint8Array(64).fill(8)),
 );
 
 function newCharge(overrides: Partial<NewCharge> = {}): NewCharge {
@@ -126,7 +114,11 @@ export function chargesRepositoryContract(
   it("finds a paid charge by its reference", async () => {
     const charge = newCharge();
     await fixture.repository.insert(charge);
-    await fixture.markPaid(charge.reference, SIGNATURE, BEFORE_EXPIRY);
+    await fixture.repository.markPaid(
+      charge.reference,
+      SIGNATURE,
+      BEFORE_EXPIRY,
+    );
     expect(
       await fixture.repository.findByReference(charge.reference),
     ).toStrictEqual({
@@ -191,7 +183,11 @@ export function chargesRepositoryContract(
   it("doesn't cancel a paid charge", async () => {
     const charge = newCharge();
     await fixture.repository.insert(charge);
-    await fixture.markPaid(charge.reference, SIGNATURE, BEFORE_EXPIRY);
+    await fixture.repository.markPaid(
+      charge.reference,
+      SIGNATURE,
+      BEFORE_EXPIRY,
+    );
 
     expect(
       await fixture.repository.cancel(
@@ -210,14 +206,44 @@ export function chargesRepositoryContract(
     });
   });
 
-  // The chain wins: cancelling and expiring are the API's own, a payment
-  // isn't, and a transaction that's already signed can still land.
-  it("marks a cancelled charge paid", async () => {
+  it("marks a pending charge paid and answers the row", async () => {
     const charge = newCharge();
     await fixture.repository.insert(charge);
-    await fixture.repository.cancel(charge.reference, MERCHANT, BEFORE_EXPIRY);
-    await fixture.markPaid(charge.reference, SIGNATURE, BEFORE_EXPIRY);
+    const paid = {
+      ...pending(charge),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    } as const;
 
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toStrictEqual(paid);
+    expect(
+      await fixture.repository.find(charge.reference, MERCHANT),
+    ).toStrictEqual(paid);
+  });
+
+  it("keeps the first payment when the charge is marked paid twice", async () => {
+    const charge = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.repository.markPaid(
+      charge.reference,
+      SIGNATURE,
+      BEFORE_EXPIRY,
+    );
+
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        OTHER_SIGNATURE,
+        AFTER_EXPIRY,
+      ),
+    ).toBeUndefined();
     expect(
       await fixture.repository.find(charge.reference, MERCHANT),
     ).toStrictEqual({
@@ -228,19 +254,61 @@ export function chargesRepositoryContract(
     });
   });
 
+  // The chain wins: cancelling and expiring are the API's own, a payment
+  // isn't, and a transaction that's already signed can still land.
+  it("marks a cancelled charge paid", async () => {
+    const charge = newCharge();
+    await fixture.repository.insert(charge);
+    await fixture.repository.cancel(charge.reference, MERCHANT, BEFORE_EXPIRY);
+    const paid = {
+      ...pending(charge),
+      status: "paid",
+      paid_signature: SIGNATURE,
+      paid_at: BEFORE_EXPIRY,
+    } as const;
+
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toStrictEqual(paid);
+    expect(
+      await fixture.repository.find(charge.reference, MERCHANT),
+    ).toStrictEqual(paid);
+  });
+
   it("marks a charge paid after it expires", async () => {
     const charge = newCharge();
     await fixture.repository.insert(charge);
-    await fixture.markPaid(charge.reference, SIGNATURE, AFTER_EXPIRY);
-
-    expect(
-      await fixture.repository.find(charge.reference, MERCHANT),
-    ).toStrictEqual({
+    const paid = {
       ...pending(charge),
       status: "paid",
       paid_signature: SIGNATURE,
       paid_at: AFTER_EXPIRY,
-    });
+    } as const;
+
+    expect(
+      await fixture.repository.markPaid(
+        charge.reference,
+        SIGNATURE,
+        AFTER_EXPIRY,
+      ),
+    ).toStrictEqual(paid);
+    expect(
+      await fixture.repository.find(charge.reference, MERCHANT),
+    ).toStrictEqual(paid);
+  });
+
+  it("marks nothing paid for an unknown reference", async () => {
+    expect(
+      await fixture.repository.markPaid(
+        createReference(),
+        SIGNATURE,
+        BEFORE_EXPIRY,
+      ),
+    ).toBeUndefined();
   });
 
   it("doesn't cancel another merchant's charge", async () => {

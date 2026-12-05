@@ -1,24 +1,16 @@
-import type { Address, Signature } from "@solana/kit";
+import type { Address } from "@solana/kit";
 
 import type {
   ChargesRepository,
   StoredCharge,
 } from "#/routes/charges/repository";
 
-export type MemoryChargesRepository = ChargesRepository & {
-  /**
-   * What #51 will do once a payment is checked on-chain, whatever the
-   * charge's status: the chain wins over cancelled and expired.
-   */
-  markPaid(reference: Address, paidSignature: Signature, paidAt: Date): void;
-};
-
 /**
  * The repository in memory, for the routes' unit tests. The contract in
  * `repository-contract.ts` runs against it and against Postgres, so it can't
  * drift from the real one.
  */
-export function createMemoryChargesRepository(): MemoryChargesRepository {
+export function createMemoryChargesRepository(): ChargesRepository {
   const rows = new Map<Address, StoredCharge>();
   const owned = (reference: Address, merchant: Address) => {
     const charge = rows.get(reference);
@@ -63,13 +55,17 @@ export function createMemoryChargesRepository(): MemoryChargesRepository {
 
     markPaid(reference, paidSignature, paidAt) {
       const charge = rows.get(reference);
-      if (charge === undefined) throw new Error(`No charge ${reference}`);
-      rows.set(reference, {
+      if (charge === undefined || charge.status === "paid") {
+        return Promise.resolve(undefined);
+      }
+      const paid = {
         ...charge,
-        status: "paid",
+        status: "paid" as const,
         paid_signature: paidSignature,
         paid_at: paidAt,
-      });
+      };
+      rows.set(reference, paid);
+      return Promise.resolve({ ...paid });
     },
   };
 }

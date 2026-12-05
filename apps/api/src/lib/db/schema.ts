@@ -9,7 +9,7 @@ export interface Database {
  * Stored, never computed: expired is a pending charge past `expires_at`.
  * Cancelling and expiring are the API's own and only happen to a pending
  * charge. `paid` copies the chain, so it's final and wins: a payment that
- * lands on a cancelled or expired charge still makes it paid (#51).
+ * lands on a cancelled or expired charge still makes it paid.
  */
 export type ChargeStatus = "pending" | "paid" | "cancelled";
 

@@ -24,8 +24,8 @@ export interface PaymentFixture {
   /** The transaction the RPC serves at `finalized`, with its block's time. */
   transaction: PaymentTransaction & { blockTime: bigint | null };
   signature: Signature;
-  /** The charge references it mentions. */
-  reference: Address[];
+  /** The charge references it mentions: at least one, as a payment has. */
+  reference: [Address, ...Address[]];
   /** What the merchant received, in base units. */
   amount: bigint;
   recipient: Address;
@@ -63,6 +63,14 @@ function load({ meta, transaction }: FixtureJson): PaymentTransaction {
   };
 }
 
+function referencesOf(json: FixtureJson): [Address, ...Address[]] {
+  const [first, ...rest] = json.reference.map((key) => address(key));
+  if (first === undefined) {
+    throw new Error("The payment fixture has no reference");
+  }
+  return [first, ...rest];
+}
+
 function fixture(
   json: FixtureJson,
   { blockTime, amount }: { blockTime: bigint; amount: bigint },
@@ -70,7 +78,7 @@ function fixture(
   return {
     transaction: { ...load(json), blockTime },
     signature: signature(json.signature),
-    reference: json.reference.map((key) => address(key)),
+    reference: referencesOf(json),
     amount,
     recipient: MERCHANT,
   };
