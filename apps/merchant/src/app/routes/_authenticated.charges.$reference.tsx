@@ -26,7 +26,7 @@ function ChargeScreen() {
   const api = useMerchantApi();
   const { reference } = Route.useParams();
   const navigate = Route.useNavigate();
-  const state = useChargeRecord(api, reference);
+  const state = useChargeRecord(reference);
 
   function goHome() {
     // Replace: back or forward never bring a closed charge back.

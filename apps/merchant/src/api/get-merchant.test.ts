@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiSessions } from "@repo/api-client/session";
 
-import { loadMerchant } from "#/api/get-merchant";
+import { getMerchant } from "#/api/get-merchant";
 
 const BASE_URL = "https://api.test";
 const MERCHANT = address("11111111111111111111111111111111");
@@ -59,11 +59,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("loadMerchant", () => {
+describe("getMerchant", () => {
   it("reads the merchant, with the name of its attestation", async () => {
     const { api, requests } = setup({});
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
       status: "merchant",
       merchant: { address: MERCHANT, name: "Cafetería Central" },
     });
@@ -78,7 +78,7 @@ describe("loadMerchant", () => {
       session: () => json({ error: "not_a_merchant" }, 403),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
       status: "not-a-merchant",
     });
     expect(requests).toEqual(["POST /auth/merchant-session"]);
@@ -89,7 +89,7 @@ describe("loadMerchant", () => {
       me: () => json({ error: "not_a_merchant" }, 403),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
       status: "not-a-merchant",
     });
   });
@@ -99,7 +99,7 @@ describe("loadMerchant", () => {
       session: () => json({ error: "invalid_token" }, 401),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
       status: "error",
       reason: "expired",
     });
@@ -135,7 +135,7 @@ describe("loadMerchant", () => {
     async (_, routes) => {
       const { api } = setup(routes);
 
-      await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+      await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
         status: "error",
         reason: "unavailable",
       });
@@ -149,7 +149,7 @@ describe("loadMerchant", () => {
       vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
     );
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(getMerchant(api, MERCHANT)).resolves.toEqual({
       status: "error",
       reason: "unavailable",
     });

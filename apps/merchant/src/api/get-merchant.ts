@@ -1,4 +1,5 @@
 import type { Address } from "@solana/kit";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { ApiSessionError } from "@repo/api-client/session";
@@ -25,7 +26,7 @@ export type MerchantCheck =
  * `not_a_merchant`, in `error.value` with no `response`) or the route itself,
  * when the attestation went away while the session lived.
  */
-export async function loadMerchant(
+export async function getMerchant(
   api: ApiClient,
   address: Address,
   signal?: AbortSignal,
@@ -58,4 +59,24 @@ export async function loadMerchant(
   } catch {
     return { status: "error", reason: "unavailable" };
   }
+}
+
+/**
+ * The merchant check as a query, per address. It always answers: a failed
+ * check is data (`error`), and `refetch` runs it again. It never runs again on
+ * its own: each attempt opens a session, which reads the registry on-chain and
+ * counts against the API's rate limit.
+ */
+export function getMerchantQueryOptions(
+  api: ApiClient | undefined,
+  address: Address | undefined,
+) {
+  return queryOptions({
+    queryKey: ["merchant", address, "me"],
+    // Logged out: nothing to check.
+    queryFn:
+      api && address
+        ? ({ signal }) => getMerchant(api, address, signal)
+        : skipToken,
+  });
 }

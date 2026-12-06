@@ -1,13 +1,9 @@
 import type { Address } from "@solana/kit";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
-import type { ApiClient } from "@repo/api-client/client";
-
-import { type StoredCharge } from "#/features/charge/api/charge-schemas";
-import {
-  readStoredCharge,
-  type ReadStoredChargeResult,
-} from "#/features/charge/api/get-charge";
+import type { StoredCharge } from "#/features/charge/api/charge-schemas";
+import { getStoredChargeQueryOptions } from "#/features/charge/api/get-charge";
+import { useMerchantAccess } from "#/hooks/use-merchant-access";
 
 export type ChargeRecordState =
   | { status: "loading" }
@@ -17,43 +13,26 @@ export type ChargeRecordState =
   | { status: "failed"; retry: () => void }
   | { status: "ready"; record: StoredCharge };
 
-type Result = {
-  reference: Address;
-  attempt: number;
-  result: ReadStoredChargeResult;
-};
-
 /**
  * Loads `reference` once, with the merchant's session. It never retries on
  * its own: the failed state carries the `retry` for the screen's button. The
  * charge isn't polled: the screen computes its expiry from `expiresAt`.
  */
-export function useChargeRecord(
-  api: ApiClient,
-  reference: Address,
-): ChargeRecordState {
-  const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<Result>();
+export function useChargeRecord(reference: Address): ChargeRecordState {
+  const access = useMerchantAccess();
+  if (access.status !== "merchant") {
+    throw new Error("useChargeRecord must be used inside the login gate");
+  }
+  const query = useQuery(
+    getStoredChargeQueryOptions(access.api, access.address, reference),
+  );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void readStoredCharge(api, reference, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setLoaded({ reference, attempt, result });
-    });
-    return () => controller.abort();
-  }, [api, reference, attempt]);
-
-  const retry = useCallback(() => setAttempt((count) => count + 1), []);
-
-  return useMemo<ChargeRecordState>(() => {
-    // A result for another reference or an earlier attempt is stale.
-    if (loaded?.reference !== reference || loaded.attempt !== attempt) {
-      return { status: "loading" };
-    }
-    const { result } = loaded;
-    if (result.ok) return { status: "ready", record: result.record };
-    return result.error === "not-found"
-      ? { status: "not-found" }
-      : { status: "failed", retry };
-  }, [loaded, reference, attempt, retry]);
+  if (query.isFetching && query.data === undefined)
+    return { status: "loading" };
+  if (query.isError) {
+    return { status: "failed", retry: () => void query.refetch() };
+  }
+  if (query.data === undefined) return { status: "loading" };
+  if (query.data === null) return { status: "not-found" };
+  return { status: "ready", record: query.data };
 }

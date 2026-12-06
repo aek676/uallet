@@ -1,19 +1,21 @@
 import type { Address } from "@solana/kit";
+import { useQuery } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
   use,
   useCallback,
-  useEffect,
   useMemo,
-  useState,
 } from "react";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { useEmbeddedWallet } from "@repo/embedded-wallet/react";
 import type { Merchant } from "@repo/payments/merchant-registry";
 
-import { loadMerchant, type MerchantCheck } from "#/api/get-merchant";
+import {
+  type MerchantCheck,
+  getMerchantQueryOptions,
+} from "#/api/get-merchant";
 import { apiClient } from "#/lib/api-client";
 
 /** Who is using the app: the embedded wallet's session, then the API's check. */
@@ -34,8 +36,6 @@ export type MerchantAccess =
 
 const MerchantAccessContext = createContext<MerchantAccess | null>(null);
 
-type Result = { address: Address; attempt: number; check: MerchantCheck };
-
 /**
  * Checks, once per login, whether the logged-in account is a registered
  * merchant. Above the router: the header shows the merchant's name and the
@@ -50,44 +50,27 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
   const address = loggedIn?.address;
   const identity = loggedIn?.identity;
 
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<Result>();
-
   const api = useMemo(
     () => (address && identity ? apiClient({ address, identity }) : undefined),
     [address, identity],
   );
 
-  useEffect(() => {
-    if (!api || !address) return undefined;
-    const controller = new AbortController();
-    void loadMerchant(api, address, controller.signal).then((check) => {
-      if (!controller.signal.aborted) setResult({ address, attempt, check });
-    });
-    return () => controller.abort();
-  }, [api, address, attempt]);
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const { data, isFetching, refetch } = useQuery(
+    getMerchantQueryOptions(api, address),
+  );
+  const retry = useCallback(() => void refetch(), [refetch]);
 
   const access = useMemo<MerchantAccess>(() => {
     if (session.status === "loading") return { status: "loading" };
     if (session.status === "error") return { status: "wallet-error" };
     if (session.status === "logged-out") return { status: "logged-out" };
-    // A result for another account or an earlier attempt is stale.
-    const current =
-      result?.address === session.address && result.attempt === attempt
-        ? result
-        : undefined;
-    if (current === undefined || api === undefined) {
+    // Checking again keeps the last answer until the new one arrives: it
+    // isn't the answer yet.
+    if (data === undefined || isFetching || api === undefined) {
       return { status: "checking", address: session.address };
     }
-    return {
-      ...current.check,
-      address: session.address,
-      retry,
-      api,
-    };
-  }, [session, result, attempt, retry, api]);
+    return { ...data, address: session.address, retry, api };
+  }, [session, data, isFetching, retry, api]);
 
   return (
     <MerchantAccessContext value={access}>{children}</MerchantAccessContext>

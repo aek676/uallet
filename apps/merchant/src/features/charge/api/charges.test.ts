@@ -9,7 +9,7 @@ import { encodeChargeLink } from "@repo/payments/solana-pay";
 import { cancelStoredCharge } from "#/features/charge/api/cancel-charge";
 import { type StoredCharge } from "#/features/charge/api/charge-schemas";
 import { createStoredCharge } from "#/features/charge/api/create-charge";
-import { readStoredCharge } from "#/features/charge/api/get-charge";
+import { getStoredCharge } from "#/features/charge/api/get-charge";
 import { reportStoredChargePayment } from "#/features/charge/api/report-charge-payment";
 import { toScreenCharge } from "#/features/charge/utils/charge";
 
@@ -163,11 +163,11 @@ describe("createStoredCharge", () => {
   });
 });
 
-describe("readStoredCharge", () => {
+describe("getStoredCharge", () => {
   it("reads a pending charge", async () => {
     const { api, seen } = setup(() => json(RECORD));
 
-    await expect(readStoredCharge(api, REFERENCE)).resolves.toEqual({
+    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
       ok: true,
       record: RECORD,
     });
@@ -183,7 +183,7 @@ describe("readStoredCharge", () => {
     async (status) => {
       const { api } = setup(() => json({ ...RECORD, status }));
 
-      await expect(readStoredCharge(api, REFERENCE)).resolves.toMatchObject({
+      await expect(getStoredCharge(api, REFERENCE)).resolves.toMatchObject({
         ok: true,
         record: { status },
       });
@@ -199,7 +199,7 @@ describe("readStoredCharge", () => {
     };
     const { api } = setup(() => json(paid));
 
-    await expect(readStoredCharge(api, REFERENCE)).resolves.toEqual({
+    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
       ok: true,
       record: paid,
     });
@@ -208,7 +208,7 @@ describe("readStoredCharge", () => {
   it("is not-found when the API doesn't know the charge", async () => {
     const { api } = setup(() => json({ error: "charge_not_found" }, 404));
 
-    await expect(readStoredCharge(api, REFERENCE)).resolves.toEqual({
+    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
       ok: false,
       error: "not-found",
     });
@@ -228,7 +228,7 @@ describe("readStoredCharge", () => {
   ] as const)("is unavailable when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(readStoredCharge(api, REFERENCE)).resolves.toEqual({
+    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
       ok: false,
       error: "unavailable",
     });

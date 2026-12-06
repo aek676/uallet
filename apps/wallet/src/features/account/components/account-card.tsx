@@ -1,4 +1,5 @@
 import type { Address } from "@solana/kit";
+import { useQueryClient } from "@tanstack/react-query";
 import { CopyIcon, LoaderCircleIcon, LogOutIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -26,6 +27,7 @@ type AccountCardProps = {
 
 export function AccountCard({ address, user }: AccountCardProps) {
   const wallet = useEmbeddedWallet();
+  const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function copyAddress() {
@@ -43,6 +45,8 @@ export function AccountCard({ address, user }: AccountCardProps) {
       // The spinner stays until the page reloads or the login form replaces
       // this card.
       await wallet.logout();
+      // Nothing of this account stays for the next one.
+      queryClient.clear();
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);
       toast.error(m.log_out_failed());
