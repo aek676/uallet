@@ -91,6 +91,61 @@ describe("createMerchantLookup", () => {
     expect(fetchAccount).toHaveBeenCalledTimes(2);
   });
 
+  it("shares one read between concurrent lookups", async () => {
+    const { fetchAccount, findMerchant } = setup();
+    const read = Promise.withResolvers<MaybeEncodedAccount>();
+    fetchAccount.mockImplementationOnce(() => read.promise);
+
+    const lookups = [findMerchant(MERCHANT), findMerchant(MERCHANT)];
+    read.resolve(registered());
+
+    for (const lookup of await Promise.all(lookups)) {
+      expect(lookup).toEqual({
+        ok: true,
+        merchant: { address: MERCHANT, name: "Cafetería Central" },
+      });
+    }
+    expect(fetchAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the chain on a fresh lookup even while another read is in flight", async () => {
+    const { fetchAccount, findMerchant } = setup();
+    const display = Promise.withResolvers<MaybeEncodedAccount>();
+    fetchAccount.mockImplementationOnce(() => display.promise);
+
+    const shown = findMerchant(MERCHANT);
+    const login = findMerchant(MERCHANT, { fresh: true });
+    display.resolve(missing);
+
+    await expect(login).resolves.toMatchObject({ ok: true });
+    await expect(shown).resolves.toMatchObject({
+      ok: false,
+      error: "not_a_merchant",
+    });
+    expect(fetchAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't let an older read evict a newer one", async () => {
+    const { fetchAccount, findMerchant } = setup();
+    const older = Promise.withResolvers<MaybeEncodedAccount>();
+    const newer = Promise.withResolvers<MaybeEncodedAccount>();
+    fetchAccount
+      .mockImplementationOnce(() => older.promise)
+      .mockImplementationOnce(() => newer.promise);
+
+    const slow = findMerchant(MERCHANT, { fresh: true });
+    const login = findMerchant(MERCHANT, { fresh: true });
+    older.resolve(missing);
+    await expect(slow).resolves.toMatchObject({ error: "not_a_merchant" });
+
+    const joining = findMerchant(MERCHANT);
+    newer.resolve(registered());
+
+    await expect(login).resolves.toMatchObject({ ok: true });
+    await expect(joining).resolves.toMatchObject({ ok: true });
+    expect(fetchAccount).toHaveBeenCalledTimes(2);
+  });
+
   it("reuses an answer for 60 s", async () => {
     const { fetchAccount, findMerchant } = setup();
     await findMerchant(MERCHANT);

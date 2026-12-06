@@ -6,6 +6,8 @@ import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
 
 const ADDRESS = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
+const OTHER_ADDRESS = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
+const REFERENCE = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 
 let logs: ReturnType<typeof spyOnRequestLogs>;
 
@@ -24,15 +26,31 @@ function makeApp(limiters = createRateLimiters()) {
   const handler = vi.fn<() => string>(() => "ok");
   const app = new Elysia()
     .use(rateLimit(limiters))
-    .macro({ verified: { resolve: () => ({ address: ADDRESS }) } })
+    .macro({
+      verified: {
+        resolve: ({ headers }) => ({
+          address: headers["x-payer"] === "other" ? OTHER_ADDRESS : ADDRESS,
+        }),
+      },
+    })
     .post("/both", handler, {
       verified: true,
       rateLimit: ["merchantSession", "registryReads"],
     })
     .post("/global", handler, { rateLimit: ["registryReads"] })
-    .post("/unverified", handler, { rateLimit: ["session"] });
-  const post = (path: string) =>
-    app.handle(new Request(`http://localhost${path}`, { method: "POST" }));
+    .post("/unverified", handler, { rateLimit: ["session"] })
+    .post("/charge/:reference", handler, {
+      verified: true,
+      rateLimit: ["buildsPerCharge"],
+    })
+    .post("/no-reference", handler, { rateLimit: ["buildsPerCharge"] });
+  const post = (path: string, headers?: Record<string, string>) =>
+    app.handle(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        ...(headers === undefined ? {} : { headers }),
+      }),
+    );
   return { handler, post };
 }
 
@@ -76,6 +94,46 @@ describe("rateLimit", () => {
   it("refuses to run a per-address limit without a verified address", async () => {
     const { handler, post } = makeApp();
     expect((await post("/unverified")).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("keys a per-charge limit by the reference, so payers share it", async () => {
+    const { post } = makeApp(
+      createRateLimiters({
+        buildsPerCharge: { burst: 1, refillMs: 10_000 },
+      }),
+    );
+
+    expect((await post(`/charge/${REFERENCE}`)).status).toBe(200);
+    const response = await post(`/charge/${REFERENCE}`, { "x-payer": "other" });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("10");
+    expect(logs.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: OTHER_ADDRESS,
+        limit: "buildsPerCharge",
+        retryAfter: 10,
+      }),
+      "Rate limited",
+    );
+  });
+
+  it("spends nothing on a reference that isn't an address", async () => {
+    const { handler, post } = makeApp(
+      createRateLimiters({
+        buildsPerCharge: { burst: 1, refillMs: 10_000 },
+      }),
+    );
+
+    expect((await post("/charge/abc")).status).toBe(200);
+    expect((await post("/charge/abc")).status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a per-charge limit on a route without the parameter", async () => {
+    const { handler, post } = makeApp();
+    expect((await post("/no-reference")).status).toBe(500);
     expect(handler).not.toHaveBeenCalled();
   });
 });
