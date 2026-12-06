@@ -3,8 +3,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { varlockVitePlugin } from "@varlock/vite-integration";
 import react from "@vitejs/plugin-react";
+import { playwright } from "@vitest/browser-playwright";
 import { ENV } from "varlock/env";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [
@@ -31,5 +32,49 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },
+  },
+  test: {
+    // `*.test.ts` run in Node, `*.test.tsx` in Chromium (Vitest Browser Mode).
+    // Both projects inherit this file's plugins.
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      {
+        // Vite optimizes a dependency the first time a test imports it and
+        // then reloads the page, which fails the run on a cold cache (CI).
+        // Listing what the tests import avoids it: add the dependencies
+        // Vitest reports ("optimized dependencies changed") when a test adds
+        // one. Those that aren't the app's own go through the package that
+        // imports them.
+        optimizeDeps: {
+          include: [
+            "@repo/ui > @base-ui/react/button",
+            "@repo/ui > class-variance-authority",
+            "@repo/ui > cn",
+            "lucide-react",
+            "react",
+            "react-dom",
+            "react/jsx-dev-runtime",
+            "react/jsx-runtime",
+          ],
+        },
+        test: {
+          name: "browser",
+          include: ["src/**/*.test.tsx"],
+          setupFiles: ["./src/testing/browser-setup.ts"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
   },
 });
