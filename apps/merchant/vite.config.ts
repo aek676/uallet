@@ -34,7 +34,7 @@ export default defineConfig({
     },
   },
   test: {
-    api: { port: 51215 },
+    api: { port: 51215, strictPort: false },
     projects: [
       {
         test: {
@@ -66,8 +66,6 @@ export default defineConfig({
         },
         test: {
           name: "browser",
-          // Projects inherit the root `api`, so this project's browser server
-          // would also try 51215: give it Vitest's default browser port.
           api: { port: 23315 },
           include: ["src/**/*.test.tsx"],
           setupFiles: ["./src/testing/browser-setup.ts"],

@@ -33,6 +33,6 @@ export default defineConfig({
     },
   },
   test: {
-    api: { port: 51213 },
+    api: { port: 51213, strictPort: false },
   },
 });
