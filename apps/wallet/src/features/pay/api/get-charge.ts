@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
+import { isApiError, unwrap } from "@repo/api-client/errors";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { addressSchema } from "@repo/payments/schemas";
 import { findTransferRequestProblem } from "@repo/payments/solana-pay";
@@ -64,35 +65,54 @@ async function verifiedCharge(
 }
 
 /**
- * Loads the charge behind `link` and its merchant from the chain: the API's
- * `GET`, then the wallet's RPC. Never rejects.
+ * `GET /pay/:reference` with the payer's session: the charge, parsed. A body
+ * that isn't one rejects with a `ZodError`.
  */
-export async function getCharge(
+export const getCharge = ({
+  api,
+  reference,
+  signal,
+}: {
+  api: ApiClient;
+  reference: Address;
+  signal?: AbortSignal;
+}) =>
+  api
+    .pay({ reference })
+    .get({ fetch: { signal } })
+    .then(unwrap)
+    .then((data) => chargeResponseSchema.parse(data));
+
+/**
+ * Why `getCharge` failed. A 404 is final; an answer that isn't a charge too.
+ * Anything else (no response, 401, 429, 5xx) may work if tried again, by hand.
+ */
+function chargeFailureOf(error: unknown): ChargeLoadResult {
+  if (error instanceof z.ZodError) {
+    return { ok: false, retryable: false, problem: "invalid" };
+  }
+  return isApiError(error) && error.status === 404
+    ? { ok: false, retryable: false, problem: "not-found" }
+    : apiUnavailable();
+}
+
+/**
+ * Loads the charge behind `link` and its merchant from the chain: the API's
+ * `GET`, then the wallet's RPC, and checks it can be paid. Never rejects.
+ */
+export async function loadPayableCharge(
   link: PaymentLink,
   deps: LoadChargeDeps,
 ): Promise<ChargeLoadResult> {
   const { reference } = link;
   const { api, payer, signal } = deps;
-  let data: unknown;
+  let charge: z.infer<typeof chargeResponseSchema>;
   try {
-    const result = await api.pay({ reference }).get({ fetch: { signal } });
-    if (result.error) {
-      // No response: the API or its session didn't answer. 401 and 429 come
-      // here too: trying again, by hand, may work.
-      if (!result.response) return apiUnavailable();
-      return result.error.status === 404
-        ? { ok: false, retryable: false, problem: "not-found" }
-        : apiUnavailable();
-    }
-    data = result.data;
-  } catch {
-    return apiUnavailable();
+    charge = await getCharge({ api, reference, signal });
+  } catch (error) {
+    return chargeFailureOf(error);
   }
 
-  const parsed = chargeResponseSchema.safeParse(data);
-  if (!parsed.success)
-    return { ok: false, retryable: false, problem: "invalid" };
-  const charge = parsed.data;
   if (charge.reference !== reference || BigInt(charge.amount) <= 0n) {
     return { ok: false, retryable: false, problem: "invalid" };
   }
@@ -129,7 +149,7 @@ export function getChargeQueryOptions(
 ) {
   return queryOptions({
     queryKey: ["wallet", deps.payer, "charges", link.reference],
-    queryFn: ({ signal }) => getCharge(link, { ...deps, signal }),
+    queryFn: ({ signal }) => loadPayableCharge(link, { ...deps, signal }),
     gcTime: 0,
   });
 }

@@ -46,7 +46,11 @@ export function getEarlierPaymentQueryOptions(
             const [charge] = request.reference;
             return (
               charge !== undefined &&
-              (await reportPaidCharge(api, charge, signature)) === "refused"
+              (await reportPaidCharge({
+                api,
+                reference: charge,
+                signature,
+              })) === "refused"
             );
           },
         );

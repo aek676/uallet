@@ -72,13 +72,21 @@ export function usePayment() {
         recordSentPayment(charge.request, signature, true);
         const timing = toPaymentTiming(signature, marks, confirmedAt);
         if (timing) paymentTimings.add(timing);
-        void reportPaidCharge(api, charge.link.reference, signature);
+        void reportPaidCharge({
+          api,
+          reference: charge.link.reference,
+          signature,
+        });
         return { signature, timing };
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
           recordSentPayment(charge.request, failure.signature, false);
-          void reportPaidCharge(api, charge.link.reference, failure.signature);
+          void reportPaidCharge({
+            api,
+            reference: charge.link.reference,
+            signature: failure.signature,
+          });
         }
         throw sendError;
       }
