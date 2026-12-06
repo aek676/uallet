@@ -2,10 +2,15 @@ import { isAddress } from "@solana/kit";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 
+import { isApiError } from "@repo/api-client/errors";
+
 import { DeadEndCard } from "#/components/dead-end-card";
 import { LoadErrorScreen } from "#/components/load-error-screen";
 import { LoadingScreen } from "#/components/loading-screen";
-import { useCancelCharge } from "#/features/charge/api/cancel-charge";
+import {
+  notCancellableStatusOf,
+  useCancelCharge,
+} from "#/features/charge/api/cancel-charge";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
 import { useChargeRecord } from "#/features/charge/hooks/use-charge-record";
 import { toScreenCharge } from "#/features/charge/utils/charge";
@@ -34,22 +39,22 @@ function ChargeScreen() {
   }
 
   async function cancelCharge() {
-    const result = await cancel();
-    if (result.ok) {
+    try {
+      await cancel();
       goHome();
-      return;
-    }
-    switch (result.error) {
-      case "not-found":
+    } catch (error) {
+      if (isApiError(error) && error.status === 404) {
         goHome();
         return;
-      case "not-cancellable":
-        // A paid charge stays: the watcher is about to show "Paid".
-        if (result.status === "paid") return;
+      }
+      const status = notCancellableStatusOf(error);
+      // A paid charge stays: the watcher is about to show "Paid".
+      if (status === "paid") return;
+      if (status) {
         goHome();
         return;
-      case "unavailable":
-        toast.error(m.merchant_charge_cancel_failed());
+      }
+      toast.error(m.merchant_charge_cancel_failed());
     }
   }
 

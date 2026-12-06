@@ -1,8 +1,10 @@
 import type { Address } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
 
+import { isApiError } from "@repo/api-client/errors";
+
 import type { StoredCharge } from "#/features/charge/api/charge-schemas";
-import { getStoredChargeQueryOptions } from "#/features/charge/api/get-charge";
+import { getChargeQueryOptions } from "#/features/charge/api/get-charge";
 import { useMerchantAccess } from "#/hooks/use-merchant-access";
 
 export type ChargeRecordState =
@@ -24,15 +26,17 @@ export function useChargeRecord(reference: Address): ChargeRecordState {
     throw new Error("useChargeRecord must be used inside the login gate");
   }
   const query = useQuery(
-    getStoredChargeQueryOptions(access.api, access.address, reference),
+    getChargeQueryOptions(access.api, access.address, reference),
   );
 
-  if (query.isFetching && query.data === undefined)
+  if (query.isFetching && query.data === undefined) {
     return { status: "loading" };
+  }
   if (query.isError) {
-    return { status: "failed", retry: () => void query.refetch() };
+    return isApiError(query.error) && query.error.status === 404
+      ? { status: "not-found" }
+      : { status: "failed", retry: () => void query.refetch() };
   }
   if (query.data === undefined) return { status: "loading" };
-  if (query.data === null) return { status: "not-found" };
   return { status: "ready", record: query.data };
 }

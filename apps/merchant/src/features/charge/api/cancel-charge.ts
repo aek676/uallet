@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
+import { isApiError, unwrap } from "@repo/api-client/errors";
 
 import { statusSchema } from "#/features/charge/api/charge-schemas";
 import { useMerchantApi } from "#/hooks/use-merchant-access";
@@ -12,52 +13,34 @@ const notCancellableSchema = z.object({
   status: statusSchema.exclude(["pending"]),
 });
 
-export type CancelStoredChargeResult =
-  | { ok: true }
-  | {
-      ok: false;
-      error: "not-cancellable";
-      status: "paid" | "cancelled" | "expired";
-    }
-  | { ok: false; error: "not-found" | "unavailable" };
+/**
+ * `POST /charges/:reference/cancel` with the merchant's session. A 404 is a
+ * charge the API doesn't know for this merchant; a 409 says why it wasn't
+ * cancelled (`notCancellableStatusOf`).
+ */
+export const cancelCharge = ({
+  api,
+  reference,
+}: {
+  api: ApiClient;
+  reference: Address;
+}) => api.charges({ reference }).cancel.post().then(unwrap);
 
 /**
- * `POST /charges/:reference/cancel` with the merchant's session. A 409 says
- * why it wasn't cancelled: a paid charge stays, so the screen keeps watching
- * it. Never rejects.
+ * The status that kept the charge from being cancelled (the 409's), or
+ * `undefined` when `error` isn't that refusal. A paid charge stays, so the
+ * screen keeps watching it.
  */
-export async function cancelStoredCharge(
-  api: ApiClient,
-  reference: Address,
-): Promise<CancelStoredChargeResult> {
-  try {
-    const { error, response } = await api.charges({ reference }).cancel.post();
-    if (error) {
-      if (response?.status === 404) {
-        return { ok: false, error: "not-found" };
-      }
-      if (response?.status === 409) {
-        const parsed = notCancellableSchema.safeParse(error.value);
-        if (parsed.success) {
-          return {
-            ok: false,
-            error: "not-cancellable",
-            status: parsed.data.status,
-          };
-        }
-      }
-      return { ok: false, error: "unavailable" };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, error: "unavailable" };
-  }
+export function notCancellableStatusOf(error: unknown) {
+  if (!isApiError(error) || error.status !== 409) return undefined;
+  const parsed = notCancellableSchema.safeParse(error.body);
+  return parsed.success ? parsed.data.status : undefined;
 }
 
-/** Cancels `reference` with the merchant's session. It resolves even on failure: read `ok`. */
+/** Cancels `reference` with the merchant's session. */
 export function useCancelCharge(reference: Address) {
   const api = useMerchantApi();
   return useMutation({
-    mutationFn: () => cancelStoredCharge(api, reference),
+    mutationFn: () => cancelCharge({ api, reference }),
   });
 }

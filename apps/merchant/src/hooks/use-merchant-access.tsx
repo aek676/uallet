@@ -15,6 +15,8 @@ import type { Merchant } from "@repo/payments/merchant-registry";
 import {
   type MerchantCheck,
   getMerchantQueryOptions,
+  merchantCheckFromData,
+  merchantCheckFromError,
 } from "#/api/get-merchant";
 import { apiClient } from "#/lib/api-client";
 
@@ -55,7 +57,7 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
     [address, identity],
   );
 
-  const { data, isFetching, refetch } = useQuery(
+  const { data, error, isFetching, refetch } = useQuery(
     getMerchantQueryOptions(api, address),
   );
   const retry = useCallback(() => void refetch(), [refetch]);
@@ -66,11 +68,15 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
     if (session.status === "logged-out") return { status: "logged-out" };
     // Checking again keeps the last answer until the new one arrives: it
     // isn't the answer yet.
-    if (data === undefined || isFetching || api === undefined) {
+    if (isFetching || api === undefined) {
       return { status: "checking", address: session.address };
     }
-    return { ...data, address: session.address, retry, api };
-  }, [session, data, isFetching, retry, api]);
+    let check: MerchantCheck;
+    if (error) check = merchantCheckFromError(error);
+    else if (data) check = merchantCheckFromData(session.address, data);
+    else return { status: "checking", address: session.address };
+    return { ...check, address: session.address, retry, api };
+  }, [session, data, error, isFetching, retry, api]);
 
   return (
     <MerchantAccessContext value={access}>{children}</MerchantAccessContext>

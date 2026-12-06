@@ -1,16 +1,24 @@
 import { address, getBase58Decoder, signature } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ApiClient } from "@repo/api-client/client";
+import { isApiError } from "@repo/api-client/errors";
 import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import { encodeChargeLink } from "@repo/payments/solana-pay";
 
-import { cancelStoredCharge } from "#/features/charge/api/cancel-charge";
+import {
+  cancelCharge,
+  notCancellableStatusOf,
+} from "#/features/charge/api/cancel-charge";
 import { type StoredCharge } from "#/features/charge/api/charge-schemas";
-import { createStoredCharge } from "#/features/charge/api/create-charge";
-import { getStoredCharge } from "#/features/charge/api/get-charge";
-import { reportStoredChargePayment } from "#/features/charge/api/report-charge-payment";
+import { createCharge } from "#/features/charge/api/create-charge";
+import { getCharge } from "#/features/charge/api/get-charge";
+import {
+  paysAnotherCharge,
+  reportChargePayment,
+} from "#/features/charge/api/report-charge-payment";
 import { toScreenCharge } from "#/features/charge/utils/charge";
 
 const BASE_URL = "https://api.test";
@@ -91,26 +99,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("createStoredCharge", () => {
+/** What `promise` rejected with; fails when it resolves. */
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {
+      throw new Error("Expected a rejection");
+    },
+    (reason: unknown) => reason,
+  );
+}
+
+const FAILURES = [
+  ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
+  ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
+  ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+] as const;
+
+const created = () =>
+  json({
+    reference: REFERENCE,
+    link: RECORD.link,
+    expiresAt: RECORD.expiresAt,
+  });
+
+function report(api: ApiClient) {
+  return reportChargePayment({
+    api,
+    reference: REFERENCE,
+    signature: PAID_SIGNATURE,
+  });
+}
+
+describe("createCharge", () => {
   it("posts the amount and concept with the merchant session", async () => {
-    const { api, seen } = setup(() =>
-      json({
-        reference: REFERENCE,
-        link: RECORD.link,
-        expiresAt: RECORD.expiresAt,
-      }),
-    );
+    const { api, seen } = setup(created);
 
     await expect(
-      createStoredCharge(api, {
-        amount: 1_200_000n,
-        concept: "Café con leche",
-      }),
+      createCharge({ api, amount: 1_200_000n, concept: "Café con leche" }),
     ).resolves.toEqual({
-      ok: true,
       reference: REFERENCE,
       link: RECORD.link,
-      expiresAt: new Date(RECORD.expiresAt),
+      expiresAt: RECORD.expiresAt,
     });
     expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /auth/merchant-session",
@@ -123,54 +152,44 @@ describe("createStoredCharge", () => {
   });
 
   it("omits the concept when it has none", async () => {
-    const { api, seen } = setup(() =>
-      json({
-        reference: REFERENCE,
-        link: RECORD.link,
-        expiresAt: RECORD.expiresAt,
-      }),
-    );
+    const { api, seen } = setup(created);
 
-    await createStoredCharge(api, { amount: 1_200_000n });
+    await createCharge({ api, amount: 1_200_000n });
 
     expect(seen[1]?.body).toEqual({ amount: "1200000" });
   });
 
   it.each(["invalid_amount", "invalid_concept"] as const)(
-    "reads the API's %s",
+    "rejects with the API's %s",
     async (code) => {
       const { api } = setup(() => json({ error: code }, 400));
 
-      await expect(createStoredCharge(api, { amount: 1n })).resolves.toEqual({
-        ok: false,
-        error: code,
+      await expect(createCharge({ api, amount: 1n })).rejects.toMatchObject({
+        status: 400,
+        code,
       });
     },
   );
 
   it.each([
-    ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
-    ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
-    ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+    ...FAILURES,
     ["the answer isn't a charge", () => json({ reference: "abc" })],
-  ] as const)("is unavailable when %s", async (_, answer) => {
+  ] as const)("rejects when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(createStoredCharge(api, { amount: 1n })).resolves.toEqual({
-      ok: false,
-      error: "unavailable",
-    });
+    await expect(createCharge({ api, amount: 1n })).rejects.toBeInstanceOf(
+      Error,
+    );
   });
 });
 
-describe("getStoredCharge", () => {
+describe("getCharge", () => {
   it("reads a pending charge", async () => {
     const { api, seen } = setup(() => json(RECORD));
 
-    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: true,
-      record: RECORD,
-    });
+    await expect(getCharge({ api, reference: REFERENCE })).resolves.toEqual(
+      RECORD,
+    );
     expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /auth/merchant-session",
       `GET /charges/${REFERENCE}`,
@@ -183,10 +202,9 @@ describe("getStoredCharge", () => {
     async (status) => {
       const { api } = setup(() => json({ ...RECORD, status }));
 
-      await expect(getStoredCharge(api, REFERENCE)).resolves.toMatchObject({
-        ok: true,
-        record: { status },
-      });
+      await expect(
+        getCharge({ api, reference: REFERENCE }),
+      ).resolves.toMatchObject({ status });
     },
   );
 
@@ -199,25 +217,21 @@ describe("getStoredCharge", () => {
     };
     const { api } = setup(() => json(paid));
 
-    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: true,
-      record: paid,
-    });
+    await expect(getCharge({ api, reference: REFERENCE })).resolves.toEqual(
+      paid,
+    );
   });
 
-  it("is not-found when the API doesn't know the charge", async () => {
+  it("rejects with a 404 when the API doesn't know the charge", async () => {
     const { api } = setup(() => json({ error: "charge_not_found" }, 404));
 
-    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: false,
-      error: "not-found",
-    });
+    const error = await rejection(getCharge({ api, reference: REFERENCE }));
+
+    expect(isApiError(error) && error.status).toBe(404);
   });
 
   it.each([
-    ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
-    ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
-    ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+    ...FAILURES,
     ["the amount isn't base units", () => json({ ...RECORD, amount: "12.5" })],
     [
       "the reference isn't an address",
@@ -225,23 +239,22 @@ describe("getStoredCharge", () => {
     ],
     ["the status is unknown", () => json({ ...RECORD, status: "lost" })],
     ["the link is missing", () => json({ ...RECORD, link: undefined })],
-  ] as const)("is unavailable when %s", async (_, answer) => {
+  ] as const)("rejects when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(getStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: false,
-      error: "unavailable",
-    });
+    await expect(
+      getCharge({ api, reference: REFERENCE }),
+    ).rejects.toBeInstanceOf(Error);
   });
 });
 
-describe("cancelStoredCharge", () => {
-  it("cancels the charge and keeps its answer out of the result", async () => {
+describe("cancelCharge", () => {
+  it("cancels the charge", async () => {
     const { api, seen } = setup(() => json({ ...RECORD, status: "cancelled" }));
 
-    await expect(cancelStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: true,
-    });
+    await expect(
+      cancelCharge({ api, reference: REFERENCE }),
+    ).resolves.toMatchObject({ status: "cancelled" });
     expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /auth/merchant-session",
       `POST /charges/${REFERENCE}/cancel`,
@@ -255,39 +268,36 @@ describe("cancelStoredCharge", () => {
         json({ error: "charge_not_cancellable", status }, 409),
       );
 
-      await expect(cancelStoredCharge(api, REFERENCE)).resolves.toEqual({
-        ok: false,
-        error: "not-cancellable",
-        status,
-      });
+      const error = await rejection(
+        cancelCharge({ api, reference: REFERENCE }),
+      );
+
+      expect(notCancellableStatusOf(error)).toBe(status);
     },
   );
 
-  it("is not-found when the API doesn't know the charge", async () => {
+  it("rejects with a 404 when the API doesn't know the charge", async () => {
     const { api } = setup(() => json({ error: "charge_not_found" }, 404));
 
-    await expect(cancelStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: false,
-      error: "not-found",
-    });
+    const error = await rejection(cancelCharge({ api, reference: REFERENCE }));
+
+    expect(isApiError(error) && error.status).toBe(404);
+    expect(notCancellableStatusOf(error)).toBeUndefined();
   });
 
   it.each([
-    ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
-    ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
-    ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+    ...FAILURES,
     ["the 409 isn't a refusal", () => json({ error: "other" }, 409)],
-  ] as const)("is unavailable when %s", async (_, answer) => {
+  ] as const)("is no refusal when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(cancelStoredCharge(api, REFERENCE)).resolves.toEqual({
-      ok: false,
-      error: "unavailable",
-    });
+    const error = await rejection(cancelCharge({ api, reference: REFERENCE }));
+
+    expect(notCancellableStatusOf(error)).toBeUndefined();
   });
 });
 
-describe("reportStoredChargePayment", () => {
+describe("reportChargePayment", () => {
   it("posts the signature with the merchant session and reads the record", async () => {
     const paid = {
       ...RECORD,
@@ -297,9 +307,7 @@ describe("reportStoredChargePayment", () => {
     };
     const { api, seen } = setup(() => json(paid));
 
-    await expect(
-      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
-    ).resolves.toEqual({ ok: true, record: paid });
+    await expect(report(api)).resolves.toEqual(paid);
     expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /auth/merchant-session",
       `POST /charges/${REFERENCE}/payment`,
@@ -310,12 +318,13 @@ describe("reportStoredChargePayment", () => {
     });
   });
 
-  it("is not-found when the API doesn't know the charge", async () => {
+  it("rejects with a 404 when the API doesn't know the charge", async () => {
     const { api } = setup(() => json({ error: "charge_not_found" }, 404));
 
-    await expect(
-      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
-    ).resolves.toEqual({ ok: false, error: "not-found" });
+    const error = await rejection(report(api));
+
+    expect(isApiError(error) && error.status).toBe(404);
+    expect(paysAnotherCharge(error)).toBe(false);
   });
 
   it("says when the transaction already paid another charge", async () => {
@@ -323,20 +332,16 @@ describe("reportStoredChargePayment", () => {
       json({ error: "payment_pays_another_charge" }, 409),
     );
 
-    await expect(
-      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
-    ).resolves.toEqual({ ok: false, error: "pays-another-charge" });
+    expect(paysAnotherCharge(await rejection(report(api)))).toBe(true);
   });
 
-  it("is unavailable when a 409 isn't that refusal", async () => {
+  it("is no refusal when a 409 isn't that one", async () => {
     const { api } = setup(() => json({ error: "other" }, 409));
 
-    await expect(
-      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
-    ).resolves.toEqual({ ok: false, error: "unavailable" });
+    expect(paysAnotherCharge(await rejection(report(api)))).toBe(false);
   });
 
-  it("passes its signal to the request: an abort is unavailable", async () => {
+  it("passes its signal to the request: an abort rejects", async () => {
     const { api, seen } = setup(
       ({ signal }) =>
         new Promise<Response>((_, reject) => {
@@ -347,37 +352,33 @@ describe("reportStoredChargePayment", () => {
     );
     const controller = new AbortController();
 
-    const reported = reportStoredChargePayment(
+    const reported = reportChargePayment({
       api,
-      REFERENCE,
-      PAID_SIGNATURE,
-      controller.signal,
-    );
+      reference: REFERENCE,
+      signature: PAID_SIGNATURE,
+      signal: controller.signal,
+    });
     await vi.waitFor(() => {
       expect(seen).toHaveLength(2);
     });
     controller.abort();
 
-    await expect(reported).resolves.toEqual({
-      ok: false,
-      error: "unavailable",
-    });
+    const error = await rejection(reported);
+    expect(isApiError(error) && error.status).toBeUndefined();
   });
 
   it.each([
-    ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
-    ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
-    ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+    ...FAILURES,
     [
       "the answer isn't a charge record",
       () => json({ reference: "abc", status: "paid" }),
     ],
-  ] as const)("is unavailable when %s", async (_, answer) => {
+  ] as const)("rejects when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(
-      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
-    ).resolves.toEqual({ ok: false, error: "unavailable" });
+    const error = await rejection(report(api));
+
+    expect(paysAnotherCharge(error)).toBe(false);
   });
 });
 

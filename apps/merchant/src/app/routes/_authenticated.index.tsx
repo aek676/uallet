@@ -13,15 +13,16 @@ function NewCharge() {
 
   return (
     <ChargeForm
-      onSubmit={async (input) => {
-        const result = await createCharge(input);
-        if (!result.ok) return false;
-        void navigate({
-          to: "/charges/$reference",
-          params: { reference: result.reference },
-        });
-        return true;
-      }}
+      // The form shows one message for any failure.
+      onSubmit={(input) =>
+        createCharge(input).then(
+          ({ reference }) => {
+            void navigate({ to: "/charges/$reference", params: { reference } });
+            return true;
+          },
+          () => false,
+        )
+      }
     />
   );
 }
