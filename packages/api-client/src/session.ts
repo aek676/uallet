@@ -1,6 +1,7 @@
 import type { Address } from "@solana/kit";
 
 import { createApiClient, type ApiClient, type SessionKind } from "./client";
+import { retryAfterMsOf } from "./errors";
 
 /**
  * Where the user's identity token comes from: the embedded wallet's session
@@ -73,13 +74,6 @@ export class ApiSessionError extends Error {
     this.code = code;
     this.retryAfterMs = retryAfterMs;
   }
-}
-
-function retryAfterMsOf(response: Response): number | undefined {
-  const header = response.headers.get("retry-after");
-  return header !== null && /^\d+$/.test(header)
-    ? Number(header) * 1000
-    : undefined;
 }
 
 type CacheEntry = { promise: Promise<ApiSession>; expiresAt?: number };
