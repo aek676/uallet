@@ -1,11 +1,13 @@
 import type { Address, Signature } from "@solana/kit";
-import { queryOptions } from "@tanstack/react-query";
+import { useClient } from "@solana/react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import type { ApiClient } from "@repo/api-client/client";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
 import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { findEarlierPayment } from "#/features/pay/utils/earlier-payment";
+import { useConnectedAccount } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 
 /** Charges have one payment: a handful is plenty. */
@@ -60,4 +62,20 @@ export function getEarlierPaymentQueryOptions(
     },
     gcTime: 0,
   });
+}
+
+/**
+ * Whether `request` already looks paid, checked once while the student reads
+ * the confirmation. It never delays paying: until it answers, and if it
+ * fails, it's `null`.
+ */
+export function useEarlierPayment(
+  request: Pick<TransferRequest, "reference">,
+): Signature | null {
+  const { rpc } = useClient<SolanaClient>();
+  const { api, address } = useConnectedAccount();
+  const { data } = useQuery(
+    getEarlierPaymentQueryOptions(request, { api, rpc, payer: address }),
+  );
+  return data ?? null;
 }

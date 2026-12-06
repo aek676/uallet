@@ -1,5 +1,6 @@
 import type { Address } from "@solana/kit";
-import { queryOptions } from "@tanstack/react-query";
+import { useClient } from "@solana/react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
@@ -19,6 +20,8 @@ import type {
   PayableCharge,
   PaymentLink,
 } from "#/features/pay/utils/payable-charge";
+import { useConnectedAccount } from "#/hooks/use-connected-account";
+import type { SolanaClient } from "#/lib/solana-client";
 
 export type ChargeLoadResult =
   | { ok: true; charge: PayableCharge }
@@ -152,4 +155,11 @@ export function getChargeQueryOptions(
     queryFn: ({ signal }) => loadPayableCharge(link, { ...deps, signal }),
     gcTime: 0,
   });
+}
+
+/** The charge behind `link`, loaded once for the connected account. */
+export function useCharge(link: PaymentLink) {
+  const { api, address } = useConnectedAccount();
+  const { rpc } = useClient<SolanaClient>();
+  return useQuery(getChargeQueryOptions(link, { api, rpc, payer: address }));
 }
