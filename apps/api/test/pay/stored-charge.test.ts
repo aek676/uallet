@@ -667,9 +667,9 @@ describe("POST /pay/:reference/payment", () => {
     expect(body).toMatchObject({
       reference: charge.reference,
       status: "paid",
-      paidSignature: paymentFixture.signature,
-      paidAt: PAID_AT.toJSON(),
     });
+    expect(body).not.toHaveProperty("paidSignature");
+    expect(body).not.toHaveProperty("paidAt");
     expect(getTransaction).toHaveBeenCalledWith(paymentFixture.signature);
     expect(await setup.charges.findByReference(charge.reference)).toMatchObject(
       {
@@ -695,10 +695,12 @@ describe("POST /pay/:reference/payment", () => {
     const { status, body } = await report(setup, charge);
 
     expect(status).toBe(200);
-    expect(body).toMatchObject({
-      status: "paid",
-      paidSignature: paymentFixture.signature,
-    });
+    expect(body).toMatchObject({ status: "paid" });
+    expect(body).not.toHaveProperty("paidSignature");
+    expect(body).not.toHaveProperty("paidAt");
+    expect(await setup.charges.findByReference(charge.reference)).toMatchObject(
+      { paid_signature: paymentFixture.signature },
+    );
     expect(getTransaction).toHaveBeenCalledTimes(1);
   });
 

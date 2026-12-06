@@ -19,8 +19,11 @@ import {
 } from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
-import type { PayModel } from "#/routes/pay/model";
-import type { ReportPayment, ReportPaymentResult } from "#/routes/pay/service";
+import type {
+  ReportedCharge,
+  ReportPayment,
+  ReportPaymentResult,
+} from "#/routes/pay/service";
 
 const PAYER = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 const MERCHANT = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
@@ -44,7 +47,8 @@ function pendingCharge(overrides: Partial<StoredCharge> = {}): StoredCharge {
   };
 }
 
-function toReport(charge: StoredCharge): PayModel["paymentReport"] {
+/** The merchant's view, settlement included, as the charges service gives it. */
+function toReport(charge: StoredCharge): ReportedCharge {
   return {
     reference: charge.reference,
     amount: charge.amount.toString(),
@@ -230,10 +234,12 @@ describe("POST /pay/:reference/payment", () => {
     expect(body).toMatchObject({
       reference: charge.reference,
       status: "paid",
-      paidSignature: paymentFixture.signature,
-      paidAt: new Date(
-        Number(paymentFixture.transaction.blockTime) * 1000,
-      ).toJSON(),
+    });
+    expect(body).not.toHaveProperty("paidSignature");
+    expect(body).not.toHaveProperty("paidAt");
+    expect(setup.charges.get(charge.reference)).toMatchObject({
+      status: "paid",
+      paid_signature: paymentFixture.signature,
     });
     expect(getTransaction).toHaveBeenCalledWith(paymentFixture.signature);
     expect(logs.info).toHaveBeenCalledWith(
@@ -254,6 +260,8 @@ describe("POST /pay/:reference/payment", () => {
 
     expect(status).toBe(200);
     expect(body).toMatchObject({ status: "paid" });
+    expect(body).not.toHaveProperty("paidSignature");
+    expect(body).not.toHaveProperty("paidAt");
     expect(getTransaction).toHaveBeenCalledTimes(1);
   });
 

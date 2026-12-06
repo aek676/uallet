@@ -80,15 +80,21 @@ export type BuildStoredPayment = (
 ) => Promise<BuildStoredPaymentResult>;
 
 /**
- * What the wallet's report answers: the merchant's charge record, structurally
- * (this feature doesn't import the charges one).
+ * The merchant's charge record, structurally (this feature doesn't import the
+ * charges one), with its settlement. The route drops the settlement before it
+ * answers a wallet.
  */
+export type ReportedCharge = PayModel["paymentReport"] & {
+  paidSignature?: string;
+  paidAt?: string;
+};
+
 export type ReportPaymentResult =
-  | { ok: true; charge: PayModel["paymentReport"]; outcome: "marked_paid" }
-  | { ok: true; charge: PayModel["paymentReport"]; outcome: "already_paid" }
+  | { ok: true; charge: ReportedCharge; outcome: "marked_paid" }
+  | { ok: true; charge: ReportedCharge; outcome: "already_paid" }
   | {
       ok: true;
-      charge: PayModel["paymentReport"];
+      charge: ReportedCharge;
       outcome: "not_the_payment";
       reason: PaymentRejection | null;
     }

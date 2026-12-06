@@ -23,7 +23,11 @@ export const PayModel = {
     status: t.UnionEnum(["pending", "paid", "cancelled", "expired"]),
     expiresAt: t.String(),
   }),
-  /** The merchant's charge record, which a report answers. */
+  /**
+   * What a wallet's report answers: the merchant's charge record without its
+   * settlement (`paidSignature`, `paidAt`), which any session that knows the
+   * reference could otherwise read without having paid.
+   */
   paymentReport: t.Object({
     reference: t.String(),
     amount: t.String({ pattern: "^[0-9]{1,18}$" }),
@@ -33,8 +37,6 @@ export const PayModel = {
     createdAt: t.String(),
     expiresAt: t.String(),
     link: t.String(),
-    paidSignature: t.Optional(t.String()),
-    paidAt: t.Optional(t.String()),
   }),
   storedInvalid: errorResponse(["invalid_body", "invalid_charge"]),
   chargeNotFound: errorResponse(["charge_not_found"]),

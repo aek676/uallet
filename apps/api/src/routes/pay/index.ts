@@ -9,6 +9,7 @@ import { PayModel } from "#/routes/pay/model";
 import type {
   BuildStoredPayment,
   ReadCharge,
+  ReportedCharge,
   ReportPayment,
 } from "#/routes/pay/service";
 
@@ -20,6 +21,24 @@ export type PayRoutesDeps = {
   rateLimit: RateLimitPlugin;
   chargeBudget: ChargeBudget;
 };
+
+/**
+ * Field by field, not by relying on the response schema to strip: the charge
+ * comes with the merchant's settlement (`paidSignature`, `paidAt`), and a
+ * wallet that merely knows the reference must not learn which transaction paid.
+ */
+function toPaymentReport(charge: ReportedCharge): PayModel["paymentReport"] {
+  return {
+    reference: charge.reference,
+    amount: charge.amount,
+    mint: charge.mint,
+    ...(charge.concept === undefined ? {} : { concept: charge.concept }),
+    status: charge.status,
+    createdAt: charge.createdAt,
+    expiresAt: charge.expiresAt,
+    link: charge.link,
+  };
+}
 
 export function payRoutes({
   buildStoredPayment,
@@ -213,7 +232,7 @@ export function payRoutes({
             );
             break;
         }
-        return result.charge;
+        return toPaymentReport(result.charge);
       },
       {
         auth: true,
