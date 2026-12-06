@@ -8,6 +8,7 @@ import {
   type PaymentMarks,
   toPaymentTiming,
 } from "#/features/pay/utils/payment-timing";
+import { reportPaidCharge } from "#/features/pay/utils/report-payment";
 import {
   requestPaymentTransaction,
   sendPayment,
@@ -71,11 +72,13 @@ export function usePayment() {
         recordSentPayment(charge.request, signature, true);
         const timing = toPaymentTiming(signature, marks, confirmedAt);
         if (timing) paymentTimings.add(timing);
+        void reportPaidCharge(api, charge.link.reference, signature);
         return { signature, timing };
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
           recordSentPayment(charge.request, failure.signature, false);
+          void reportPaidCharge(api, charge.link.reference, failure.signature);
         }
         throw sendError;
       }

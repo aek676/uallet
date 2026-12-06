@@ -51,11 +51,14 @@
     "@varlock/infisical-plugin": "catalog:env",
     "@varlock/vite-integration": "catalog:env",
     "@vitejs/plugin-react": "catalog:build",
+    "@vitest/browser-playwright": "catalog:test",
     "oxlint": "catalog:lint",
+    "playwright": "catalog:test",
     "tailwindcss": "catalog:styles",
     "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
-    "vitest": "catalog:test"
+    "vitest": "catalog:test",
+    "vitest-browser-react": "catalog:test"
   }
 }

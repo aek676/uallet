@@ -2,6 +2,8 @@
 node_modules
 .turbo
 *.log
+# Vitest Browser Mode: screenshots of failed tests
+.vitest
 dist
 dist-ssr
 *.local

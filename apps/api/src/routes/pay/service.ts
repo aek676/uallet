@@ -2,6 +2,7 @@ import {
   type Address,
   getBase64EncodedWireTransaction,
   isAddress,
+  type Signature,
 } from "@solana/kit";
 import type { Selectable } from "kysely";
 
@@ -12,6 +13,7 @@ import {
   type TransferRequestProblem,
 } from "@repo/payments/solana-pay";
 import { buildPaymentTransaction } from "@repo/payments/transfer";
+import type { PaymentRejection } from "@repo/payments/validate-payment";
 
 import { chargeStatusAt } from "#/lib/charge-status";
 import type { ChargesTable } from "#/lib/db/schema";
@@ -76,6 +78,34 @@ export type BuildStoredPayment = (
   account: Address,
   reference: string,
 ) => Promise<BuildStoredPaymentResult>;
+
+/**
+ * The merchant's charge record, structurally (this feature doesn't import the
+ * charges one), with its settlement. The route drops the settlement before it
+ * answers a wallet.
+ */
+export type ReportedCharge = PayModel["paymentReport"] & {
+  paidSignature?: string;
+  paidAt?: string;
+};
+
+export type ReportPaymentResult =
+  | { ok: true; charge: ReportedCharge; outcome: "marked_paid" }
+  | { ok: true; charge: ReportedCharge; outcome: "already_paid" }
+  | {
+      ok: true;
+      charge: ReportedCharge;
+      outcome: "not_the_payment";
+      reason: PaymentRejection | null;
+    }
+  | { ok: false; error: "charge_not_found" }
+  | { ok: false; error: "payment_pays_another_charge" }
+  | { ok: false; error: "rpc_unavailable"; cause: unknown };
+
+export type ReportPayment = (
+  reference: string,
+  signature: Signature,
+) => Promise<ReportPaymentResult>;
 
 export function createStoredPaymentBuilder({
   charges,

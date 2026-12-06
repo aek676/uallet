@@ -1,3 +1,4 @@
+import { isSignature } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { errorResponses } from "#/plugins/error-responses";
@@ -112,6 +113,86 @@ export function chargesRoutes({
           403: ChargesModel.forbidden,
           404: ChargesModel.notFound,
           409: ChargesModel.notCancellable,
+          503: ChargesModel.unavailable,
+        },
+      },
+    )
+    .post(
+      "/:reference/payment",
+      async ({ merchant, params, body, log, status }) => {
+        if (!isSignature(body.signature)) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        // Another merchant's charge is 404, like every route under /charges.
+        const owned = await charges.get(merchant, params.reference);
+        if (!owned.ok) return status(404, { error: owned.error });
+
+        const result = await charges.reportPayment(
+          params.reference,
+          body.signature,
+        );
+        if (!result.ok) {
+          switch (result.error) {
+            case "charge_not_found":
+              return status(404, { error: result.error });
+            case "payment_pays_another_charge":
+              log.info(
+                {
+                  address: merchant.address,
+                  reference: params.reference,
+                },
+                "Reported payment pays another charge",
+              );
+              return status(409, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { address: merchant.address, err: result.cause },
+                "Couldn't read the transaction",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+
+        switch (result.outcome) {
+          case "marked_paid":
+            log.info(
+              { address: merchant.address, reference: result.charge.reference },
+              "Charge paid",
+            );
+            break;
+          case "already_paid":
+            log.info(
+              { address: merchant.address, reference: result.charge.reference },
+              "Payment reported for an already paid charge",
+            );
+            break;
+          case "not_the_payment":
+            log.info(
+              {
+                address: merchant.address,
+                reference: result.charge.reference,
+                reason: result.reason,
+              },
+              "Reported payment doesn't pay the charge",
+            );
+            break;
+        }
+        return result.charge;
+      },
+      {
+        merchantAuth: true,
+        rateLimit: ["reportPayment"],
+        params: ChargesModel.params,
+        body: ChargesModel.paymentBody,
+        response: {
+          200: ChargesModel.charge,
+          400: ChargesModel.paymentInvalid,
+          401: ChargesModel.unauthorized,
+          403: ChargesModel.forbidden,
+          404: ChargesModel.notFound,
+          409: ChargesModel.paymentConflict,
+          429: ChargesModel.rateLimited,
           503: ChargesModel.unavailable,
         },
       },

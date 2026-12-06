@@ -14,11 +14,13 @@ import { getMerchantAttestationAddress } from "@repo/payments/merchant-registry"
 import { createReference } from "@repo/payments/reference";
 import { parseChargeLink } from "@repo/payments/solana-pay";
 import { merchantAttestationAccount } from "@repo/payments/testing/merchant-attestation";
+import { paymentFixture } from "@repo/payments/testing/payment-fixtures";
 
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import type { RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
-import type { FetchAccount } from "#/lib/solana-rpc";
+import type { FetchAccount, GetFinalizedTransaction } from "#/lib/solana-rpc";
+import { inOrder, repeat } from "#/lib/testing/in-order";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { merchantAuth } from "#/plugins/merchant-auth";
 import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
@@ -34,6 +36,9 @@ const NOW = new Date("2026-12-02T12:00:00.000Z");
 const FIFTEEN_MINUTES = 15 * 60_000;
 const SIGNATURE = signature(
   getBase58Decoder().decode(new Uint8Array(64).fill(7)),
+);
+const OTHER_SIGNATURE = signature(
+  getBase58Decoder().decode(new Uint8Array(64).fill(8)),
 );
 
 let logs: ReturnType<typeof spyOnRequestLogs>;
@@ -82,8 +87,20 @@ const Created = z.object({
 });
 const WithLink = z.object({ link: z.string() });
 
+type MakeAppOptions = {
+  limit?: RateLimit;
+  reportPaymentLimit?: RateLimit;
+  createReference?: () => Address;
+  getTransaction?: GetFinalizedTransaction;
+};
+
 /** The feature as `src/app.ts` builds it, with charges in memory. */
-function makeApp({ limit }: { limit?: RateLimit } = {}) {
+function makeApp({
+  limit,
+  reportPaymentLimit,
+  createReference: newReference = createReference,
+  getTransaction = () => Promise.resolve(null),
+}: MakeAppOptions = {}) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "merchant" });
   const repository = createMemoryChargesRepository();
@@ -92,13 +109,20 @@ function makeApp({ limit }: { limit?: RateLimit } = {}) {
       charges: repository,
       token: PAYMENT_TOKEN,
       paymentRequestUrl: ENDPOINT,
+      getTransaction,
+      createReference: newReference,
     }),
     merchantAuth: merchantAuth({
       sessions,
       findMerchant: createMerchantLookup({ fetchAccount }),
     }),
     rateLimit: rateLimit(
-      createRateLimiters(limit === undefined ? {} : { charges: limit }),
+      createRateLimiters({
+        ...(limit === undefined ? {} : { charges: limit }),
+        ...(reportPaymentLimit === undefined
+          ? {}
+          : { reportPayment: reportPaymentLimit }),
+      }),
     ),
   });
   return { app, key, sessions, repository };
@@ -140,10 +164,10 @@ const create = (setup: Setup, body: unknown, options = {}) =>
 
 async function createdReference(
   setup: Setup,
-  { concept }: { concept?: string } = {},
+  { concept, amount = "1200000" }: { concept?: string; amount?: string } = {},
 ) {
   const { status, body } = await create(setup, {
-    amount: "1200000",
+    amount,
     ...(concept === undefined ? {} : { concept }),
   });
   if (status !== 200) throw new Error(`Couldn't create a charge: ${status}`);
@@ -152,6 +176,55 @@ async function createdReference(
 
 const cancel = (setup: Setup, reference: string, options = {}) =>
   call(setup, "POST", `/charges/${reference}/cancel`, options);
+
+const report = (
+  setup: Setup,
+  reference: string,
+  body: unknown = { signature: paymentFixture.signature },
+  options: { as?: Address; signer?: SessionTokens } = {},
+) => call(setup, "POST", `/charges/${reference}/payment`, { body, ...options });
+
+const FIXTURE_REFERENCE = paymentFixture.reference[0];
+
+/** A setup that makes the fixture's charge and serves its transaction. */
+function fixtureSetup(
+  transaction: Awaited<
+    ReturnType<GetFinalizedTransaction>
+  > = paymentFixture.transaction,
+) {
+  const getTransaction = vi.fn<GetFinalizedTransaction>(() =>
+    Promise.resolve(transaction),
+  );
+  const setup = makeApp({
+    createReference: () => FIXTURE_REFERENCE,
+    getTransaction,
+  });
+  return { setup, getTransaction };
+}
+
+async function createFixtureCharge(
+  setup: Setup,
+  amount: bigint = paymentFixture.amount,
+) {
+  const reference = await createdReference(setup, {
+    amount: amount.toString(),
+  });
+  return { reference, amount };
+}
+
+/** The fixture's transaction with its `meta.err` set. */
+function failedFixtureTransaction() {
+  const transaction = paymentFixture.transaction;
+  return {
+    ...transaction,
+    meta: {
+      ...transaction.meta,
+      err: { InstructionError: [2, "Custom"] },
+    },
+  };
+}
+
+const PAID_AT = new Date(Number(paymentFixture.transaction.blockTime) * 1000);
 
 describe("POST /charges", () => {
   it("stores a pending charge for 15 minutes and returns its link", async () => {
@@ -288,7 +361,7 @@ describe("GET /charges/:reference", () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
     const paidAt = new Date(NOW.getTime() + 60_000);
-    setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
+    await setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: {
@@ -304,7 +377,7 @@ describe("GET /charges/:reference", () => {
     const reference = await createdReference(setup);
     const paidAt = new Date(NOW.getTime() + FIFTEEN_MINUTES + 30_000);
     after(FIFTEEN_MINUTES + 60_000);
-    setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
+    await setup.repository.markPaid(address(reference), SIGNATURE, paidAt);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: {
@@ -319,7 +392,7 @@ describe("GET /charges/:reference", () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
     await cancel(setup, reference);
-    setup.repository.markPaid(address(reference), SIGNATURE, NOW);
+    await setup.repository.markPaid(address(reference), SIGNATURE, NOW);
 
     expect(await call(setup, "GET", `/charges/${reference}`)).toMatchObject({
       body: { status: "paid", paidSignature: SIGNATURE },
@@ -382,7 +455,7 @@ describe("POST /charges/:reference/cancel", () => {
   it("can't cancel a paid charge", async () => {
     const setup = makeApp();
     const reference = await createdReference(setup);
-    setup.repository.markPaid(address(reference), SIGNATURE, NOW);
+    await setup.repository.markPaid(address(reference), SIGNATURE, NOW);
     expect(await cancel(setup, reference)).toMatchObject({
       status: 409,
       body: { error: "charge_not_cancellable", status: "paid" },
@@ -401,6 +474,263 @@ describe("POST /charges/:reference/cancel", () => {
   });
 });
 
+describe("POST /charges/:reference/payment", () => {
+  it("marks the charge paid with the transaction's signature and blockTime", async () => {
+    const { setup, getTransaction } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+
+    const { status, body } = await report(setup, reference);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      reference,
+      status: "paid",
+      paidSignature: paymentFixture.signature,
+      paidAt: PAID_AT.toJSON(),
+    });
+    expect(getTransaction).toHaveBeenCalledWith(paymentFixture.signature);
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference },
+      "Charge paid",
+    );
+  });
+
+  it("is idempotent: a paid charge answers without reading the transaction again", async () => {
+    const { setup, getTransaction } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+
+    await report(setup, reference);
+    const { status, body } = await report(setup, reference);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      status: "paid",
+      paidSignature: paymentFixture.signature,
+    });
+    expect(getTransaction).toHaveBeenCalledTimes(1);
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference },
+      "Payment reported for an already paid charge",
+    );
+  });
+
+  it("keeps the first signature when another one is reported", async () => {
+    const { setup, getTransaction } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+    await report(setup, reference);
+
+    const { status, body } = await report(setup, reference, {
+      signature: OTHER_SIGNATURE,
+    });
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      status: "paid",
+      paidSignature: paymentFixture.signature,
+    });
+    expect(getTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't let one transaction pay two charges of the same merchant", async () => {
+    const secondReference = createReference();
+    const transaction = {
+      ...paymentFixture.transaction,
+      transaction: {
+        ...paymentFixture.transaction.transaction,
+        message: {
+          ...paymentFixture.transaction.transaction.message,
+          accountKeys: [
+            ...paymentFixture.transaction.transaction.message.accountKeys,
+            secondReference,
+          ],
+        },
+      },
+    };
+    const setup = makeApp({
+      getTransaction: () => Promise.resolve(transaction),
+    });
+    const charge = {
+      reference: FIXTURE_REFERENCE,
+      merchant: MERCHANT,
+      amount: paymentFixture.amount,
+      mint: PAYMENT_TOKEN.mint,
+      message: null,
+      created_at: NOW,
+      expires_at: new Date(NOW.getTime() + FIFTEEN_MINUTES),
+    };
+    await setup.repository.insert(charge);
+    await setup.repository.insert({ ...charge, reference: secondReference });
+
+    expect(await report(setup, FIXTURE_REFERENCE)).toMatchObject({
+      status: 200,
+      body: { status: "paid" },
+    });
+    expect(await report(setup, secondReference)).toMatchObject({
+      status: 409,
+      body: { error: "payment_pays_another_charge" },
+    });
+    expect(
+      await call(setup, "GET", `/charges/${secondReference}`),
+    ).toMatchObject({ body: { status: "pending" } });
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference: secondReference },
+      "Reported payment pays another charge",
+    );
+  });
+
+  it("leaves the charge pending when the transaction pays another amount", async () => {
+    const { setup, getTransaction } = fixtureSetup();
+    await createFixtureCharge(setup, paymentFixture.amount + 10_000n);
+
+    const { status, body } = await report(setup, FIXTURE_REFERENCE);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ status: "pending" });
+    expect(body).not.toHaveProperty("paidSignature");
+    expect(getTransaction).toHaveBeenCalledTimes(1);
+    expect(logs.info).toHaveBeenCalledWith(
+      {
+        address: MERCHANT,
+        reference: FIXTURE_REFERENCE,
+        reason: "wrong-amount",
+      },
+      "Reported payment doesn't pay the charge",
+    );
+  });
+
+  it("leaves the charge pending when the transaction failed", async () => {
+    const { setup } = fixtureSetup(failedFixtureTransaction());
+    await createFixtureCharge(setup);
+
+    const { status, body } = await report(setup, FIXTURE_REFERENCE);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ status: "pending" });
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference: FIXTURE_REFERENCE, reason: "failed" },
+      "Reported payment doesn't pay the charge",
+    );
+  });
+
+  it("leaves the charge pending while the RPC doesn't have the transaction", async () => {
+    const { setup } = fixtureSetup(null);
+    await createFixtureCharge(setup);
+
+    const { status, body } = await report(setup, FIXTURE_REFERENCE);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ status: "pending" });
+    expect(logs.info).toHaveBeenCalledWith(
+      { address: MERCHANT, reference: FIXTURE_REFERENCE, reason: null },
+      "Reported payment doesn't pay the charge",
+    );
+  });
+
+  it("answers 503 when the transaction can't be read", async () => {
+    const cause = new Error("fetch failed");
+    const getTransaction = vi.fn<GetFinalizedTransaction>(() =>
+      Promise.reject(cause),
+    );
+    const setup = makeApp({
+      createReference: () => FIXTURE_REFERENCE,
+      getTransaction,
+    });
+    await createFixtureCharge(setup);
+
+    expect(await report(setup, FIXTURE_REFERENCE)).toMatchObject({
+      status: 503,
+      body: { error: "rpc_unavailable" },
+    });
+    expect(logs.warn).toHaveBeenCalledWith(
+      { address: MERCHANT, err: cause },
+      "Couldn't read the transaction",
+    );
+  });
+
+  it.each([
+    ["an unknown reference", "unknown"],
+    ["another merchant's charge", "other"],
+    ["a reference that isn't an address", "malformed"],
+  ])("answers 404 to %s", async (_, kind) => {
+    const { setup, getTransaction } = fixtureSetup();
+    const references: Record<string, string> = {
+      unknown: createReference(),
+      other: await createdReference(setup),
+      malformed: "not-an-address",
+    };
+    const as = kind === "other" ? OTHER_MERCHANT : MERCHANT;
+
+    expect(
+      await report(setup, references[kind] ?? "", undefined, { as }),
+    ).toMatchObject({ status: 404, body: { error: "charge_not_found" } });
+    expect(getTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no signature", {}],
+    ["a signature that isn't base58", { signature: "not-a-signature" }],
+  ])("rejects a body with %s", async (_, body) => {
+    const { setup, getTransaction } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+
+    expect(await report(setup, reference, body)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_body" },
+    });
+    expect(getTransaction).not.toHaveBeenCalled();
+  });
+
+  it("marks a cancelled charge paid", async () => {
+    const { setup } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+    await cancel(setup, reference);
+
+    expect(await report(setup, reference)).toMatchObject({
+      status: 200,
+      body: {
+        status: "paid",
+        paidSignature: paymentFixture.signature,
+        paidAt: PAID_AT.toJSON(),
+      },
+    });
+  });
+
+  it("marks a charge paid after it expires", async () => {
+    const { setup } = fixtureSetup();
+    const { reference } = await createFixtureCharge(setup);
+    after(FIFTEEN_MINUTES);
+
+    expect(await report(setup, reference)).toMatchObject({
+      status: 200,
+      body: {
+        status: "paid",
+        paidSignature: paymentFixture.signature,
+        paidAt: PAID_AT.toJSON(),
+      },
+    });
+  });
+
+  it("is rate-limited per merchant", async () => {
+    const limited = makeApp({
+      createReference: () => FIXTURE_REFERENCE,
+      getTransaction: () => Promise.resolve(paymentFixture.transaction),
+      reportPaymentLimit: { burst: 2, refillMs: 60_000 },
+    });
+    await createFixtureCharge(limited);
+
+    const results = await inOrder(
+      repeat(3, () => report(limited, FIXTURE_REFERENCE)),
+    );
+    expect(results.map(({ status }) => status)).toEqual([200, 200, 429]);
+    expect(results.at(-1)?.headers.get("retry-after")).toBe("60");
+    expect(
+      await report(limited, FIXTURE_REFERENCE, undefined, {
+        as: OTHER_MERCHANT,
+      }),
+    ).toMatchObject({ status: 404 });
+  });
+});
+
 describe("sessions", () => {
   it("refuses a wallet session, though it's signed with the same key", async () => {
     const setup = makeApp();
@@ -410,9 +740,10 @@ describe("sessions", () => {
       create(setup, { amount: "1200000" }, { signer }),
       call(setup, "GET", `/charges/${reference}`, { signer }),
       cancel(setup, reference, { signer }),
+      report(setup, reference, undefined, { signer }),
     ]);
     expect(results.map(({ status, body }) => ({ status, body }))).toEqual(
-      Array.from({ length: 3 }, () => ({
+      Array.from({ length: 4 }, () => ({
         status: 401,
         body: { error: "invalid_session" },
       })),

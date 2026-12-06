@@ -4,7 +4,10 @@ import {
   createSolanaRpc,
   fetchEncodedAccount,
   type MaybeEncodedAccount,
+  type Signature,
 } from "@solana/kit";
+
+import type { PaymentTransaction } from "@repo/payments/validate-payment";
 
 const RPC_TIMEOUT_MS = 5_000;
 
@@ -31,4 +34,28 @@ export function createAccountSource(rpcUrl: string): FetchAccount {
       commitment: "confirmed",
       abortSignal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
+}
+
+/**
+ * A transaction's JSON at `finalized`, with its block's time (Kit's
+ * `UnixTimestamp` is a `bigint`), or `null` while the RPC doesn't have it.
+ */
+export type GetFinalizedTransaction = (
+  signature: Signature,
+) => Promise<(PaymentTransaction & { blockTime: bigint | null }) | null>;
+
+export function createFinalizedTransactionSource(
+  rpcUrl: string,
+): GetFinalizedTransaction {
+  const rpc = createSolanaRpc(rpcUrl);
+  return async (signature) =>
+    rpc
+      .getTransaction(signature, {
+        commitment: "finalized",
+        encoding: "json",
+        // Payments are v0 today; read v1 too, since an RPC errors on newer
+        // transactions without this.
+        maxSupportedTransactionVersion: 1,
+      })
+      .send({ abortSignal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
 }
