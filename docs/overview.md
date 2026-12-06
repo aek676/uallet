@@ -53,23 +53,13 @@ Which extensions the final token enables is still to be decided.
 | Network fee  | Paid by the payer, in SOL                                                                                            | Sponsored by the university         |
 | Wallet       | Embedded wallet (email or Google login)                                                                              | A smart wallet (non-custodial)      |
 | Access       | Anyone who logs in (only the email form checks for a university address, in the client)                              | Members of the university           |
-| Merchant     | Logs in with the embedded wallet; only addresses in the on-chain registry get in, with the name of their attestation | Logins checked against the registry |
-| Verification | In the merchant's browser                                                                                            | Also in a backend                   |
+| Merchant     | Logs in with the embedded wallet; only addresses in the on-chain registry get in, with the name of their attestation | An admin app to manage the registry |
+| Verification | The merchant's browser, and the API re-verifies each reported payment at `finalized`                                 | A backend that watches the chain    |
 | Top-up       | Faucets (test funds)                                                                                                 | Euros into the campus bank account  |
 | Cash out     | None                                                                                                                 | Merchants only                      |
 | Issuer       | Circle (EURC)                                                                                                        | To be defined (issuing, cash-out)   |
 
-## What's in the repo
-
-- `apps/wallet`: the payer's app. See its [README](../apps/wallet/README.md).
-- `apps/merchant`: the shop's app, which shows the QR. See its
-  [README](../apps/merchant/README.md).
-- `apps/api`: the backend, which builds the payment transactions. See its
-  [README](../apps/api/README.md).
-- `packages/payments`: the shared payment logic, with no UI and no network calls.
-- `packages/ui`: the design system (shadcn/ui components and tokens).
-
-How the pieces fit together, and why: [architecture.md](architecture.md).
+Code layout and how the pieces fit together, and why: [architecture.md](architecture.md); each workspace's setup is in its README.
 
 ## Glossary
 
