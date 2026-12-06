@@ -11,6 +11,7 @@ const config = {
     issuer: ENV.WEB3AUTH_ISSUER,
   },
   solanaRpcUrl: ENV.SOLANA_RPC_URL,
+  databaseUrl: ENV.DATABASE_URL,
 } as const;
 
 export { config as ENV };
