@@ -107,7 +107,7 @@ describe("reportPaymentUntilAgreed", () => {
   it("agrees at the first report", async () => {
     const { api, seen } = setup([() => json(PAID)]);
 
-    await expect(report(api, [])).resolves.toBe(true);
+    await expect(report(api, [])).resolves.toBe("agreed");
     expect(seen).toEqual([
       "POST /auth/merchant-session",
       `POST /charges/${REFERENCE}/payment`,
@@ -124,7 +124,7 @@ describe("reportPaymentUntilAgreed", () => {
     const agreed = report(api, [250, 500]);
     await vi.runAllTimersAsync();
 
-    await expect(agreed).resolves.toBe(true);
+    await expect(agreed).resolves.toBe("agreed");
     expect(seen).toEqual([
       "POST /auth/merchant-session",
       `POST /charges/${REFERENCE}/payment`,
@@ -139,7 +139,7 @@ describe("reportPaymentUntilAgreed", () => {
     const agreed = report(api, [250]);
     await vi.runAllTimersAsync();
 
-    await expect(agreed).resolves.toBe(false);
+    await expect(agreed).resolves.toBe("unanswered");
     expect(seen).toHaveLength(3);
   });
 
@@ -152,7 +152,19 @@ describe("reportPaymentUntilAgreed", () => {
         }),
     ]);
 
-    await expect(report(api, [])).resolves.toBe(false);
+    await expect(report(api, [])).resolves.toBe("unanswered");
+  });
+
+  it("stops at a refusal: the payment pays another charge", async () => {
+    const { api, seen } = setup([
+      () => json({ error: "payment_pays_another_charge" }, 409),
+    ]);
+
+    await expect(report(api, [250, 500])).resolves.toBe("rejected");
+    expect(seen).toEqual([
+      "POST /auth/merchant-session",
+      `POST /charges/${REFERENCE}/payment`,
+    ]);
   });
 
   it("stops when the caller aborts", async () => {
@@ -166,7 +178,7 @@ describe("reportPaymentUntilAgreed", () => {
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
 
-    await expect(agreed).resolves.toBe(false);
+    await expect(agreed).resolves.toBe("unanswered");
   });
 
   it("stops at once when the caller aborts during a request", async () => {
@@ -181,7 +193,7 @@ describe("reportPaymentUntilAgreed", () => {
     expect(seen).toHaveLength(2);
     controller.abort();
 
-    await expect(agreed).resolves.toBe(false);
+    await expect(agreed).resolves.toBe("unanswered");
   });
 
   it("gives up on a stalled request and tries again", async () => {
@@ -194,7 +206,7 @@ describe("reportPaymentUntilAgreed", () => {
     });
     await vi.runAllTimersAsync();
 
-    await expect(agreed).resolves.toBe(true);
+    await expect(agreed).resolves.toBe("agreed");
     expect(seen).toEqual([
       "POST /auth/merchant-session",
       `POST /charges/${REFERENCE}/payment`,
@@ -202,7 +214,7 @@ describe("reportPaymentUntilAgreed", () => {
     ]);
   });
 
-  it("resolves false when every attempt stalls", async () => {
+  it("is unanswered when every attempt stalls", async () => {
     const { api, seen } = setup([stalls, stalls, stalls]);
 
     const agreed = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
@@ -213,13 +225,13 @@ describe("reportPaymentUntilAgreed", () => {
     // Three deadlines and two waits: bounded, whatever the API does.
     await vi.advanceTimersByTimeAsync(3 * 1000 + 250 + 500);
 
-    await expect(agreed).resolves.toBe(false);
+    await expect(agreed).resolves.toBe("unanswered");
     expect(seen).toHaveLength(4);
   });
 
   it("never rejects when the API fails", async () => {
     const { api } = setup([() => Promise.reject(new TypeError("offline"))]);
 
-    await expect(report(api, [])).resolves.toBe(false);
+    await expect(report(api, [])).resolves.toBe("unanswered");
   });
 });

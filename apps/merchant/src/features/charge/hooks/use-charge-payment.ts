@@ -1,3 +1,4 @@
+import type { Signature } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 import { useEffect, useState } from "react";
 
@@ -27,7 +28,9 @@ export type ChargePaymentState =
  * per charge (`key`): it doesn't start over when the charge changes.
  *
  * It keeps how each payment was detected in `chargeTimings`, once per
- * payment.
+ * payment. A transaction the API refuses because it paid another charge is
+ * ignored and the wait goes on; only the API's silence falls back to showing
+ * "Paid" from the local validation.
  */
 export function useChargePayment(charge: Charge) {
   const client = useClient<SolanaClient>();
@@ -36,23 +39,37 @@ export function useChargePayment(charge: Charge) {
 
   const { dispatch, data, isError, isRunning } = useAction(
     async (abortSignal: AbortSignal) => {
-      const payment = await waitForPayment(
-        createRpcPaymentSource(client),
-        charge.request,
-        PAYMENT_TOKEN,
-        { abortSignal, onChecking: setChecking },
-      );
-      // Reloading a paid charge finds its payment again: count it once.
-      const known = chargeTimings
-        .getSnapshot()
-        .some((timing) => timing.signature === payment.signature);
-      if (!known) chargeTimings.add(toChargeTiming(payment));
-      // Let the API verify the same transaction and record it. The screen
-      // stays on "Checking" meanwhile; a slow API doesn't hold "Paid" back.
-      await reportPaymentUntilAgreed(api, charge.reference, payment.signature, {
-        abortSignal,
-      });
-      return payment;
+      // Transactions the API says paid another charge: not this one's payment.
+      const refused = new Set<Signature>();
+      for (;;) {
+        const payment = await waitForPayment(
+          createRpcPaymentSource(client),
+          charge.request,
+          PAYMENT_TOKEN,
+          { abortSignal, onChecking: setChecking, ignoredSignatures: refused },
+        );
+        // Let the API verify the same transaction and record it. The screen
+        // stays on "Checking" meanwhile. The API's refusal wins, but a slow or
+        // silent API doesn't hold "Paid" back.
+        const outcome = await reportPaymentUntilAgreed(
+          api,
+          charge.reference,
+          payment.signature,
+          { abortSignal },
+        );
+        if (outcome === "rejected") {
+          refused.add(payment.signature);
+          // `waitForPayment` stays "checking" once a payment validated.
+          setChecking(false);
+          continue;
+        }
+        // Reloading a paid charge finds its payment again: count it once.
+        const known = chargeTimings
+          .getSnapshot()
+          .some((timing) => timing.signature === payment.signature);
+        if (!known) chargeTimings.add(toChargeTiming(payment));
+        return payment;
+      }
     },
   );
 

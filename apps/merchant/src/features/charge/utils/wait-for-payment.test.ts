@@ -320,6 +320,26 @@ describe("waitForPayment", () => {
     expect(source.getTransaction).toHaveBeenCalledTimes(2);
   });
 
+  it("skips ignored signatures without fetching them, and finds a later payment", async () => {
+    const { source, notify } = fakeSource();
+    source.getEarlier.mockResolvedValue([candidate(SIG_A)]);
+
+    const paid = waitForPayment(source, request, EURC, {
+      ...options(),
+      ignoredSignatures: new Set([SIG_A]),
+    });
+    notify(candidate(SIG_A));
+    await vi.waitFor(() =>
+      expect(source.getEarlier.mock.calls.length).toBeGreaterThanOrEqual(3),
+    );
+    expect(source.getTransaction).not.toHaveBeenCalled();
+
+    notify(candidate(SIG_B));
+    expect((await paid).signature).toBe(SIG_B);
+    expect(source.getTransaction).toHaveBeenCalledTimes(1);
+    expect(source.getTransaction.mock.calls[0]?.[0]).toBe(SIG_B);
+  });
+
   it("keeps looking back when the subscription breaks", async () => {
     const { source, notify } = fakeSource();
 

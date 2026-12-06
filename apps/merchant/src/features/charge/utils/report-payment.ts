@@ -28,14 +28,24 @@ export type ReportPaymentOptions = {
 };
 
 /**
+ * How the API took a report: `agreed` (it recorded the payment), `rejected`
+ * (the transaction already paid another charge, so it isn't this charge's
+ * payment) or `unanswered` (no verdict in time).
+ */
+export type ReportOutcome = "agreed" | "rejected" | "unanswered";
+
+/**
  * Reports `signature` to the API until its record says the charge is paid by
  * that signature, retrying a few times: the API may not have the transaction
  * at `finalized` yet, or its write may race this read. A failed request spends
  * a try too, and so does one that outlasts its own deadline
- * (`attemptTimeoutMs`): the next retry follows. Resolves `true` once the API
- * agrees, `false` when it doesn't in time or `abortSignal` fires, which ends
- * the wait at once, even in the middle of a request. Never rejects: the
- * merchant's own validation at `finalized` is enough to show "Paid".
+ * (`attemptTimeoutMs`): the next retry follows. Resolves `agreed` once the API
+ * agrees, `rejected` at once, without retrying, when it refuses because the
+ * transaction paid another charge, and `unanswered` when it says nothing in
+ * time or `abortSignal` fires, which ends the wait at once, even in the middle
+ * of a request. Never rejects: the API's refusal wins, but its silence
+ * doesn't, since the merchant's own validation at `finalized` is enough to
+ * show "Paid".
  */
 export async function reportPaymentUntilAgreed(
   api: ApiClient,
@@ -46,7 +56,7 @@ export async function reportPaymentUntilAgreed(
     retryDelaysMs = RETRY_DELAYS_MS,
     attemptTimeoutMs = ATTEMPT_TIMEOUT_MS,
   }: ReportPaymentOptions,
-): Promise<boolean> {
+): Promise<ReportOutcome> {
   try {
     for (const wait of [0, ...retryDelaysMs]) {
       if (wait > 0) await delay(wait, abortSignal);
@@ -67,19 +77,22 @@ export async function reportPaymentUntilAgreed(
           ),
           abortSignal,
         );
+        if (!result.ok && result.error === "pays-another-charge") {
+          return "rejected";
+        }
         if (
           result.ok &&
           result.record.status === "paid" &&
           result.record.paidSignature === signature
         ) {
-          return true;
+          return "agreed";
         }
       } finally {
         clearTimeout(timer);
       }
     }
-    return false;
+    return "unanswered";
   } catch {
-    return false;
+    return "unanswered";
   }
 }

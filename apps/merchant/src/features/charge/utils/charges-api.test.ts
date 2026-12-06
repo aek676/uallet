@@ -320,6 +320,24 @@ describe("reportStoredChargePayment", () => {
     ).resolves.toEqual({ ok: false, error: "not-found" });
   });
 
+  it("says when the transaction already paid another charge", async () => {
+    const { api } = setup(() =>
+      json({ error: "payment_pays_another_charge" }, 409),
+    );
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "pays-another-charge" });
+  });
+
+  it("is unavailable when a 409 isn't that refusal", async () => {
+    const { api } = setup(() => json({ error: "other" }, 409));
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "unavailable" });
+  });
+
   it("passes its signal to the request: an abort is unavailable", async () => {
     const { api, seen } = setup(
       ({ signal }) =>

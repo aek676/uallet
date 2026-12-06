@@ -176,7 +176,8 @@ sequenceDiagram
    settles at most one charge per merchant and mint: a partial unique index
    decides it in that same `UPDATE`, so a signature that already paid another
    charge of that merchant and mint answers 409 `payment_pays_another_charge`
-   and changes nothing. Any other status (cancelled, expired) becomes paid too:
+   and changes nothing: the merchant's screen ignores that transaction and
+   keeps waiting. Any other status (cancelled, expired) becomes paid too:
    the chain wins. The wallet reports its `confirmed` payment to
    `POST /pay/:reference/payment` too, best effort, so a report usually arrives
    before the merchant's; whoever reports first marks it, and the other one
@@ -327,7 +328,10 @@ Details: [`tools/registry`](../tools/registry/README.md).
   signature, the API reads the transaction at `finalized` and checks it against
   the stored charge, so marking paid doesn't depend on the reporter. A report
   that doesn't pay the charge exactly changes nothing. The merchant still
-  validates in its browser to show "Paid"; the API's record is what turns a
+  validates in its browser to show "Paid", but the API's refusal wins: on a 409
+  `payment_pays_another_charge` the screen ignores that transaction and keeps
+  waiting for another one. Only a report the API doesn't answer in time still
+  shows "Paid" from the local validation. The API's record is also what turns a
   second build into a 409.
 - **"Already paid" is best effort on the wallet's screen.** Anyone can mention a
   reference in a transaction, and two devices can pay at once. The API's record
