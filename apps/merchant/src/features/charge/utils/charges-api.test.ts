@@ -10,6 +10,7 @@ import {
   cancelStoredCharge,
   createStoredCharge,
   readStoredCharge,
+  reportStoredChargePayment,
   type StoredCharge,
   toScreenCharge,
 } from "#/features/charge/utils/charges-api";
@@ -285,6 +286,100 @@ describe("cancelStoredCharge", () => {
       ok: false,
       error: "unavailable",
     });
+  });
+});
+
+describe("reportStoredChargePayment", () => {
+  it("posts the signature with the merchant session and reads the record", async () => {
+    const paid = {
+      ...RECORD,
+      status: "paid",
+      paidSignature: PAID_SIGNATURE,
+      paidAt: "2026-12-04T12:05:00.000Z",
+    };
+    const { api, seen } = setup(() => json(paid));
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: true, record: paid });
+    expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "POST /auth/merchant-session",
+      `POST /charges/${REFERENCE}/payment`,
+    ]);
+    expect(seen[1]).toMatchObject({
+      authorization: "Bearer session-token",
+      body: { signature: PAID_SIGNATURE },
+    });
+  });
+
+  it("is not-found when the API doesn't know the charge", async () => {
+    const { api } = setup(() => json({ error: "charge_not_found" }, 404));
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "not-found" });
+  });
+
+  it("says when the transaction already paid another charge", async () => {
+    const { api } = setup(() =>
+      json({ error: "payment_pays_another_charge" }, 409),
+    );
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "pays-another-charge" });
+  });
+
+  it("is unavailable when a 409 isn't that refusal", async () => {
+    const { api } = setup(() => json({ error: "other" }, 409));
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "unavailable" });
+  });
+
+  it("passes its signal to the request: an abort is unavailable", async () => {
+    const { api, seen } = setup(
+      ({ signal }) =>
+        new Promise<Response>((_, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    const controller = new AbortController();
+
+    const reported = reportStoredChargePayment(
+      api,
+      REFERENCE,
+      PAID_SIGNATURE,
+      controller.signal,
+    );
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(2);
+    });
+    controller.abort();
+
+    await expect(reported).resolves.toEqual({
+      ok: false,
+      error: "unavailable",
+    });
+  });
+
+  it.each([
+    ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
+    ["the API answers 429", () => json({ error: "rate_limited" }, 429)],
+    ["the API answers 503", () => json({ error: "rpc_unavailable" }, 503)],
+    [
+      "the answer isn't a charge record",
+      () => json({ reference: "abc", status: "paid" }),
+    ],
+  ] as const)("is unavailable when %s", async (_, answer) => {
+    const { api } = setup(answer);
+
+    await expect(
+      reportStoredChargePayment(api, REFERENCE, PAID_SIGNATURE),
+    ).resolves.toEqual({ ok: false, error: "unavailable" });
   });
 });
 

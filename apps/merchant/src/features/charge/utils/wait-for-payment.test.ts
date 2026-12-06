@@ -320,6 +320,26 @@ describe("waitForPayment", () => {
     expect(source.getTransaction).toHaveBeenCalledTimes(2);
   });
 
+  it("skips ignored signatures without fetching them, and finds a later payment", async () => {
+    const { source, notify } = fakeSource();
+    source.getEarlier.mockResolvedValue([candidate(SIG_A)]);
+
+    const paid = waitForPayment(source, request, EURC, {
+      ...options(),
+      ignoredSignatures: new Set([SIG_A]),
+    });
+    notify(candidate(SIG_A));
+    await vi.waitFor(() =>
+      expect(source.getEarlier.mock.calls.length).toBeGreaterThanOrEqual(3),
+    );
+    expect(source.getTransaction).not.toHaveBeenCalled();
+
+    notify(candidate(SIG_B));
+    expect((await paid).signature).toBe(SIG_B);
+    expect(source.getTransaction).toHaveBeenCalledTimes(1);
+    expect(source.getTransaction.mock.calls[0]?.[0]).toBe(SIG_B);
+  });
+
   it("keeps looking back when the subscription breaks", async () => {
     const { source, notify } = fakeSource();
 
@@ -427,6 +447,28 @@ describe("waitForPayment", () => {
     await paid;
     // Not back to waiting once paid: the screen goes straight to "Pagado".
     expect(onChecking.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it("stays quiet about the candidates it abandons once paid", async () => {
+    const { source, notify } = fakeSource();
+    // A's transaction never shows up (it's being retried); B pays.
+    source.getTransaction.mockImplementation((sig: Signature) =>
+      sig === SIG_A ? Promise.resolve(null) : Promise.resolve(payment()),
+    );
+    const onChecking = vi.fn<(checking: boolean) => void>();
+
+    const paid = waitForPayment(source, request, EURC, {
+      ...options(),
+      retryDelaysMs: [50],
+      onChecking,
+    });
+    notify(candidate(SIG_A));
+    notify(candidate(SIG_B));
+    await paid;
+    // Let A's aborted retry unwind.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(onChecking).not.toHaveBeenCalledWith(false);
   });
 
   it("throws for a charge without reference", async () => {

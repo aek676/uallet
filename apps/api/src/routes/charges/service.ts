@@ -1,4 +1,4 @@
-import { type Address, isAddress } from "@solana/kit";
+import { type Address, isAddress, type Signature } from "@solana/kit";
 
 import {
   type ChargeAmountProblem,
@@ -11,8 +11,13 @@ import type { Token } from "@repo/payments/config";
 import type { Merchant } from "@repo/payments/merchant-registry";
 import { createReference } from "@repo/payments/reference";
 import { encodeChargeLink } from "@repo/payments/solana-pay";
+import {
+  type PaymentRejection,
+  validatePayment,
+} from "@repo/payments/validate-payment";
 
 import { chargeStatusAt } from "#/lib/charge-status";
+import type { GetFinalizedTransaction } from "#/lib/solana-rpc";
 import type { ChargesModel } from "#/routes/charges/model";
 import type {
   ChargesRepository,
@@ -23,7 +28,8 @@ import type {
  * How long a charge can be paid: long enough to scan and pay, short enough
  * that an old QR left on a screen can't be paid later. Like cancelling, it's
  * the API's own: neither stops a transaction that's already signed, so a
- * payment that lands afterwards still makes the charge paid (#51).
+ * payment that lands afterwards still makes the charge paid once it's
+ * reported and checked on-chain.
  */
 export const CHARGE_TTL_MS = 15 * 60_000;
 
@@ -46,6 +52,20 @@ export type CancelChargeResult =
   | GetChargeResult
   | ({ ok: false } & ChargesModel["notCancellable"]);
 
+export type ReportPaymentResult =
+  | { ok: true; charge: Charge; outcome: "marked_paid" }
+  | { ok: true; charge: Charge; outcome: "already_paid" }
+  | {
+      ok: true;
+      charge: Charge;
+      outcome: "not_the_payment";
+      /** `null`: the RPC doesn't have the transaction (yet). */
+      reason: PaymentRejection | null;
+    }
+  | { ok: false; error: "charge_not_found" }
+  | { ok: false; error: "payment_pays_another_charge" }
+  | { ok: false; error: "rpc_unavailable"; cause: unknown };
+
 export type ChargesService = {
   create(
     merchant: Merchant,
@@ -53,6 +73,10 @@ export type ChargesService = {
   ): Promise<CreateChargeResult>;
   get(merchant: Merchant, reference: string): Promise<GetChargeResult>;
   cancel(merchant: Merchant, reference: string): Promise<CancelChargeResult>;
+  reportPayment: (
+    reference: string,
+    signature: Signature,
+  ) => Promise<ReportPaymentResult>;
 };
 
 export type ChargesServiceDeps = {
@@ -60,6 +84,8 @@ export type ChargesServiceDeps = {
   token: Token;
   /** The API's `/pay`, where the charge's link points (`/pay/<reference>`). */
   paymentRequestUrl: string;
+  /** The payment's transaction, read at `finalized`, or `null` if not there. */
+  getTransaction: GetFinalizedTransaction;
   ttlMs?: number;
   createReference?: () => Address;
 };
@@ -68,6 +94,7 @@ export function createChargesService({
   charges,
   token,
   paymentRequestUrl,
+  getTransaction,
   ttlMs = CHARGE_TTL_MS,
   createReference: newReference = createReference,
 }: ChargesServiceDeps): ChargesService {
@@ -152,6 +179,94 @@ export function createChargesService({
         );
       }
       return { ok: false, error: "charge_not_cancellable", status };
+    },
+
+    reportPayment: async (reference, paymentSignature) => {
+      if (!isAddress(reference)) {
+        return { ok: false, error: "charge_not_found" };
+      }
+      const charge = await charges.findByReference(reference);
+      if (charge === undefined) {
+        return { ok: false, error: "charge_not_found" };
+      }
+      // Idempotent without the RPC: a paid charge keeps its first signature.
+      if (charge.status === "paid") {
+        return {
+          ok: true,
+          charge: toView(charge, new Date()),
+          outcome: "already_paid",
+        };
+      }
+
+      let transaction: Awaited<ReturnType<GetFinalizedTransaction>>;
+      try {
+        transaction = await getTransaction(paymentSignature);
+      } catch (cause) {
+        return { ok: false, error: "rpc_unavailable", cause };
+      }
+      if (transaction === null) {
+        return {
+          ok: true,
+          charge: toView(charge, new Date()),
+          outcome: "not_the_payment",
+          reason: null,
+        };
+      }
+
+      // The row's own request, rebuilt: a report can't say what the payment
+      // should be, only which transaction to check.
+      const validation = validatePayment(
+        transaction,
+        {
+          recipient: charge.merchant,
+          amount: charge.amount,
+          splToken: charge.mint,
+          reference: [charge.reference],
+        },
+        token,
+      );
+      if (!validation.valid) {
+        return {
+          ok: true,
+          charge: toView(charge, new Date()),
+          outcome: "not_the_payment",
+          reason: validation.reason,
+        };
+      }
+
+      // From the chain, so it can be checked again; the column requires one.
+      const paidAt =
+        transaction.blockTime === null
+          ? new Date()
+          : new Date(Number(transaction.blockTime) * 1000);
+      const paid = await charges.markPaid(
+        charge.reference,
+        paymentSignature,
+        paidAt,
+      );
+      if (paid === "pays_another_charge") {
+        return { ok: false, error: "payment_pays_another_charge" };
+      }
+      if (paid !== undefined) {
+        return {
+          ok: true,
+          charge: toView(paid, paidAt),
+          outcome: "marked_paid",
+        };
+      }
+
+      // Another report marked it paid first: it keeps that signature.
+      const current = await charges.findByReference(charge.reference);
+      if (current === undefined) {
+        throw new Error(
+          `Charge ${reference} disappeared after marking it paid`,
+        );
+      }
+      return {
+        ok: true,
+        charge: toView(current, new Date()),
+        outcome: "already_paid",
+      };
     },
   };
 }

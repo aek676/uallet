@@ -18,6 +18,7 @@ export const ChargesModel = {
     link: t.String(),
     expiresAt: t.String(),
   }),
+  paymentBody: t.Object({ signature: t.String() }),
   charge: t.Object({
     reference: t.String(),
     amount: baseUnits,
@@ -35,6 +36,8 @@ export const ChargesModel = {
     "invalid_amount",
     "invalid_concept",
   ]),
+  paymentInvalid: errorResponse(["invalid_body"]),
+  paymentConflict: errorResponse(["payment_pays_another_charge"]),
   unauthorized: errorResponse(["invalid_session"]),
   forbidden: errorResponse(["not_a_merchant"]),
   notFound: errorResponse(["charge_not_found"]),

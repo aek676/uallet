@@ -107,6 +107,27 @@ jobs:
         with:
           turbo-cache: true
 
+      - name: Get Playwright's version
+        id: playwright
+        run: echo "version=$(aube --filter merchant exec --no-install node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Chromium from the cache
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium
+        run: aube --filter merchant exec --no-install playwright install --with-deps chromium
+
+      - name: Save Chromium to the cache
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Test
         run: aube exec --no-install turbo run test --continue=dependencies-successful
 

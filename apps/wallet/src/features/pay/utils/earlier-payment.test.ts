@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   type FindSignatures,
+  type IsRefused,
   findEarlierPayment,
 } from "#/features/pay/utils/earlier-payment";
 
@@ -38,6 +39,33 @@ describe("findEarlierPayment", () => {
     await expect(
       findEarlierPayment({ reference: [REFERENCE] }, find, signal),
     ).resolves.toBe(SIG_B);
+  });
+
+  it("skips a transaction the API refused", async () => {
+    const find = vi.fn<FindSignatures>(() =>
+      Promise.resolve([
+        { signature: SIG_A, err: null },
+        { signature: SIG_B, err: null },
+      ]),
+    );
+    const refused = vi.fn<IsRefused>((sig) => Promise.resolve(sig === SIG_A));
+
+    await expect(
+      findEarlierPayment({ reference: [REFERENCE] }, find, signal, refused),
+    ).resolves.toBe(SIG_B);
+    expect(refused).toHaveBeenCalledWith(SIG_A, signal);
+  });
+
+  it("is null when the API refused every transaction", async () => {
+    const find = vi.fn<FindSignatures>(() =>
+      Promise.resolve([{ signature: SIG_A, err: null }]),
+    );
+
+    await expect(
+      findEarlierPayment({ reference: [REFERENCE] }, find, signal, () =>
+        Promise.resolve(true),
+      ),
+    ).resolves.toBeNull();
   });
 
   it("is null when nothing mentions the reference", async () => {

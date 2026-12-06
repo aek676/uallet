@@ -4,14 +4,7 @@ import { createMemoryChargesRepository } from "#/routes/charges/testing/memory-r
 import { chargesRepositoryContract } from "#/routes/charges/testing/repository-contract";
 
 describe("the in-memory charges repository", () => {
-  chargesRepositoryContract(() => {
-    const repository = createMemoryChargesRepository();
-    return Promise.resolve({
-      repository,
-      markPaid: (reference, paidSignature, paidAt) => {
-        repository.markPaid(reference, paidSignature, paidAt);
-        return Promise.resolve();
-      },
-    });
-  });
+  chargesRepositoryContract(() =>
+    Promise.resolve({ repository: createMemoryChargesRepository() }),
+  );
 });

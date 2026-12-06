@@ -30,20 +30,7 @@ afterEach(async () => {
 describe("the Postgres charges repository", () => {
   chargesRepositoryContract(async () => {
     const db = await migratedDatabase();
-    return {
-      repository: createChargesRepository(db),
-      async markPaid(reference, paidSignature, paidAt) {
-        await db
-          .updateTable("charges")
-          .set({
-            status: "paid",
-            paid_signature: paidSignature,
-            paid_at: paidAt,
-          })
-          .where("reference", "=", reference)
-          .execute();
-      },
-    };
+    return { repository: createChargesRepository(db) };
   });
 });
 
@@ -102,5 +89,26 @@ describe("the charges table", () => {
     ],
   ])("refuses %s", async (_, row) => {
     await expect(insert(row)).rejects.toThrow(/violates check constraint/);
+  });
+
+  const paid = {
+    status: "paid",
+    paid_signature: "sig",
+    paid_at: new Date("2026-12-02T12:01:00Z"),
+  };
+
+  it("refuses two paid charges with the same signature for one merchant and mint", async () => {
+    await insert(paid);
+    await expect(insert(paid)).rejects.toThrow(/violates unique constraint/);
+  });
+
+  it("takes two paid charges with the same signature for different merchants", async () => {
+    await insert(paid);
+    await expect(
+      insert({
+        ...paid,
+        merchant: address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99"),
+      }),
+    ).resolves.toBeDefined();
   });
 });

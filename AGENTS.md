@@ -41,6 +41,9 @@ the rest.
   `test:integration` on a Postgres container that Testcontainers starts
   (Docker). Each file creates its own database with `createTestDatabase()`
   (`#test/database`).
+- `apps/merchant` has two Vitest projects: `*.test.ts` runs in Node and
+  `*.test.tsx` in headless Chromium (Vitest Browser Mode, `vitest-browser-react`).
+  Install the browser once with `aube --filter merchant exec playwright install chromium`.
 - Workspaces: `wallet`, `merchant`, `api`, `registry` (`tools/registry`),
   `@repo/api-client`, `@repo/embedded-wallet`, `@repo/payments`,
   `@repo/i18n`, `@repo/ui`, `@repo/oxlint-config`,

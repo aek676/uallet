@@ -58,6 +58,11 @@ export interface WaitForPaymentOptions {
   retryDelaysMs?: readonly number[];
   /** How often to ask again for the transactions that mention the reference. */
   lookBackIntervalMs?: number;
+  /**
+   * Transactions to skip, never fetched nor validated: the ones the API
+   * refused because they paid another charge.
+   */
+  ignoredSignatures?: ReadonlySet<Signature>;
 }
 
 const RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
@@ -108,6 +113,7 @@ export async function waitForPayment(
     onChecking,
     retryDelaysMs = RETRY_DELAYS_MS,
     lookBackIntervalMs = LOOK_BACK_INTERVAL_MS,
+    ignoredSignatures,
   }: WaitForPaymentOptions,
 ): Promise<DetectedPayment> {
   // The subscription takes one address. The wallet includes every reference
@@ -141,7 +147,7 @@ export async function waitForPayment(
   ): Promise<DetectedPayment | null> {
     // Failed and simulated transactions can't pay anything: skip the request.
     if (err !== null || signature === SIMULATION_SIGNATURE) return null;
-    if (seen.has(signature)) return null;
+    if (ignoredSignatures?.has(signature) || seen.has(signature)) return null;
     seen.add(signature);
     const noticedAt = Date.now();
 
@@ -158,7 +164,8 @@ export async function waitForPayment(
       checking -= 1;
       // Once paid, stay "checking" until the caller shows it: going back to
       // waiting first flashes "Esperando pago…" before "Pagado".
-      if (checking === 0 && !paid) onChecking?.(false);
+      // Not once we're done: the caller owns the state from then on.
+      if (checking === 0 && !paid && !signal.aborted) onChecking?.(false);
     }
   }
 

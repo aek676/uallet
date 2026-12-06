@@ -3,8 +3,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { varlockVitePlugin } from "@varlock/vite-integration";
 import react from "@vitejs/plugin-react";
+import { playwright } from "@vitest/browser-playwright";
 import { ENV } from "varlock/env";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [
@@ -31,5 +32,49 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },
+  },
+  test: {
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      {
+        optimizeDeps: {
+          include: [
+            "@repo/api-client > @elysiajs/eden/treaty2",
+            "@repo/ui > @base-ui/react/button",
+            "@repo/ui > class-variance-authority",
+            "@repo/ui > cn",
+            "@solana/kit",
+            "@solana/react",
+            "@tanstack/react-router",
+            "lucide-react",
+            "qrcode.react",
+            "react",
+            "react-dom",
+            "react/jsx-dev-runtime",
+            "react/jsx-runtime",
+            "sonner",
+            "varlock/env",
+            "zod",
+          ],
+        },
+        test: {
+          name: "browser",
+          include: ["src/**/*.test.tsx"],
+          setupFiles: ["./src/testing/browser-setup.ts"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
+        },
+      },
+    ],
   },
 });
