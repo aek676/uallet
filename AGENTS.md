@@ -190,6 +190,14 @@ the rest.
   login gate builds. Treaty returns `{ data, error }`. A session or network
   failure is a 503 `error` with the cause in `error.value` and `response`
   undefined (package README, "Requests").
+- `wallet` and `merchant` read the API with TanStack Query and write with
+  `useMutation`; calls live in `api/` (`src/api` when shared,
+  `src/features/<name>/api` otherwise), one file per operation next to its
+  query options. Query keys start with the account's address, and
+  `queryClient` (`#/lib/query-client`: no retries, refetching or staleness) is
+  cleared on logout. Processes with their own deadlines and retries
+  (`reportPaymentUntilAgreed`) and everything on-chain (`useAction`,
+  `useTrackedData` from `@solana/react`) stay out of Query.
 - The merchant app checks the account once per login in
   `MerchantAccessProvider` (`#/hooks/use-merchant-access`), above the router:
   behind its login gate, `useMerchant()` gives the merchant (address and
