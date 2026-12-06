@@ -183,17 +183,18 @@ export type ReportStoredChargePaymentResult =
  * `POST /charges/:reference/payment` with the merchant's session: asks the API
  * to verify `signature` at `finalized` and mark the charge paid, and answers
  * its record. A charge that isn't this merchant's is a 404, like an unknown
- * one. Never rejects.
+ * one. Aborting `signal` ends the request as `unavailable`. Never rejects.
  */
 export async function reportStoredChargePayment(
   api: ApiClient,
   reference: Address,
   signature: Signature,
+  signal?: AbortSignal,
 ): Promise<ReportStoredChargePaymentResult> {
   try {
     const { data, error, response } = await api
       .charges({ reference })
-      .payment.post({ signature });
+      .payment.post({ signature }, { fetch: { signal } });
     if (error) {
       return response?.status === 404
         ? { ok: false, error: "not-found" }

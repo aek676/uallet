@@ -320,6 +320,34 @@ describe("reportStoredChargePayment", () => {
     ).resolves.toEqual({ ok: false, error: "not-found" });
   });
 
+  it("passes its signal to the request: an abort is unavailable", async () => {
+    const { api, seen } = setup(
+      ({ signal }) =>
+        new Promise<Response>((_, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    const controller = new AbortController();
+
+    const reported = reportStoredChargePayment(
+      api,
+      REFERENCE,
+      PAID_SIGNATURE,
+      controller.signal,
+    );
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(2);
+    });
+    controller.abort();
+
+    await expect(reported).resolves.toEqual({
+      ok: false,
+      error: "unavailable",
+    });
+  });
+
   it.each([
     ["the API is unreachable", () => Promise.reject(new TypeError("offline"))],
     ["the API answers 429", () => json({ error: "rate_limited" }, 429)],

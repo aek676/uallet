@@ -6,6 +6,10 @@ import { reportStoredChargePayment } from "#/features/charge/utils/charges-api";
 
 const RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
 
+// Above the API's own 5 s RPC timeout (`apps/api/src/lib/solana-rpc.ts`), so a
+// slow but working API still answers before the attempt is given up.
+const ATTEMPT_TIMEOUT_MS = 10_000;
+
 function delay(ms: number, abortSignal: AbortSignal): Promise<void> {
   return getAbortablePromise(
     new Promise<void>((resolve) => {
@@ -19,33 +23,59 @@ export type ReportPaymentOptions = {
   abortSignal: AbortSignal;
   /** Waits before each retry; the first report is immediate. */
   retryDelaysMs?: readonly number[];
+  /** How long one report may take before it is given up as failed. */
+  attemptTimeoutMs?: number;
 };
 
 /**
  * Reports `signature` to the API until its record says the charge is paid by
  * that signature, retrying a few times: the API may not have the transaction
  * at `finalized` yet, or its write may race this read. A failed request spends
- * a try too. Resolves `true` once the API agrees, `false` when it doesn't in
- * time or `abortSignal` fires. Never rejects: the merchant's own validation
- * at `finalized` is enough to show "Paid".
+ * a try too, and so does one that outlasts its own deadline
+ * (`attemptTimeoutMs`): the next retry follows. Resolves `true` once the API
+ * agrees, `false` when it doesn't in time or `abortSignal` fires, which ends
+ * the wait at once, even in the middle of a request. Never rejects: the
+ * merchant's own validation at `finalized` is enough to show "Paid".
  */
 export async function reportPaymentUntilAgreed(
   api: ApiClient,
   reference: Address,
   signature: Signature,
-  { abortSignal, retryDelaysMs = RETRY_DELAYS_MS }: ReportPaymentOptions,
+  {
+    abortSignal,
+    retryDelaysMs = RETRY_DELAYS_MS,
+    attemptTimeoutMs = ATTEMPT_TIMEOUT_MS,
+  }: ReportPaymentOptions,
 ): Promise<boolean> {
   try {
     for (const wait of [0, ...retryDelaysMs]) {
       if (wait > 0) await delay(wait, abortSignal);
       abortSignal.throwIfAborted();
-      const result = await reportStoredChargePayment(api, reference, signature);
-      if (
-        result.ok &&
-        result.record.status === "paid" &&
-        result.record.paidSignature === signature
-      ) {
-        return true;
+
+      // `setTimeout` rather than `AbortSignal.timeout`: it follows fake timers.
+      const deadline = new AbortController();
+      const timer = setTimeout(() => {
+        deadline.abort();
+      }, attemptTimeoutMs);
+      try {
+        const result = await getAbortablePromise(
+          reportStoredChargePayment(
+            api,
+            reference,
+            signature,
+            AbortSignal.any([abortSignal, deadline.signal]),
+          ),
+          abortSignal,
+        );
+        if (
+          result.ok &&
+          result.record.status === "paid" &&
+          result.record.paidSignature === signature
+        ) {
+          return true;
+        }
+      } finally {
+        clearTimeout(timer);
       }
     }
     return false;

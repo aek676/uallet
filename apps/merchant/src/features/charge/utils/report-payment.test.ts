@@ -30,7 +30,16 @@ const PAID = {
   paidAt: "2026-12-04T12:05:00.000Z",
 };
 
-type Answer = () => Response | Promise<Response>;
+type Answer = (signal: AbortSignal) => Response | Promise<Response>;
+
+/** A request that never answers, but fails when aborted, like a real fetch. */
+function stalls(signal: AbortSignal): Promise<Response> {
+  return new Promise((_, reject) => {
+    signal.addEventListener("abort", () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    });
+  });
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -61,7 +70,7 @@ function setup(answers: Answer[]) {
       if (answer === undefined) {
         return Promise.reject(new Error("Unexpected report"));
       }
-      return Promise.resolve(answer());
+      return Promise.resolve(answer(request.signal));
     }),
   );
   const { apiClient } = createApiSessions({
@@ -158,6 +167,54 @@ describe("reportPaymentUntilAgreed", () => {
     controller.abort();
 
     await expect(agreed).resolves.toBe(false);
+  });
+
+  it("stops at once when the caller aborts during a request", async () => {
+    const { api, seen } = setup([() => new Promise<Response>(() => {})]);
+    const controller = new AbortController();
+
+    const agreed = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+      abortSignal: controller.signal,
+      attemptTimeoutMs: 10_000,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toHaveLength(2);
+    controller.abort();
+
+    await expect(agreed).resolves.toBe(false);
+  });
+
+  it("gives up on a stalled request and tries again", async () => {
+    const { api, seen } = setup([stalls, () => json(PAID)]);
+
+    const agreed = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+      abortSignal: new AbortController().signal,
+      retryDelaysMs: [250],
+      attemptTimeoutMs: 1000,
+    });
+    await vi.runAllTimersAsync();
+
+    await expect(agreed).resolves.toBe(true);
+    expect(seen).toEqual([
+      "POST /auth/merchant-session",
+      `POST /charges/${REFERENCE}/payment`,
+      `POST /charges/${REFERENCE}/payment`,
+    ]);
+  });
+
+  it("resolves false when every attempt stalls", async () => {
+    const { api, seen } = setup([stalls, stalls, stalls]);
+
+    const agreed = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+      abortSignal: new AbortController().signal,
+      retryDelaysMs: [250, 500],
+      attemptTimeoutMs: 1000,
+    });
+    // Three deadlines and two waits: bounded, whatever the API does.
+    await vi.advanceTimersByTimeAsync(3 * 1000 + 250 + 500);
+
+    await expect(agreed).resolves.toBe(false);
+    expect(seen).toHaveLength(4);
   });
 
   it("never rejects when the API fails", async () => {
