@@ -44,6 +44,8 @@ export function useChargePayment(charge: Charge) {
     async (abortSignal: AbortSignal) => {
       for (;;) {
         // A watcher that failed mid-check doesn't report the end of it: the
+        // next one starts from waiting.
+        setChecking(false);
         const payment = await waitForPayment(
           createRpcPaymentSource(client),
           charge.request,
