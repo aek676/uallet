@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import { DeadEndCard } from "#/components/dead-end-card";
 import { LoadErrorScreen } from "#/components/load-error-screen";
 import { LoadingScreen } from "#/components/loading-screen";
-import { cancelStoredCharge } from "#/features/charge/api/cancel-charge";
+import { useCancelCharge } from "#/features/charge/api/cancel-charge";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
 import { useChargeRecord } from "#/features/charge/hooks/use-charge-record";
 import { toScreenCharge } from "#/features/charge/utils/charge";
-import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
+import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
 export const Route = createFileRoute("/_authenticated/charges/$reference")({
@@ -23,10 +23,10 @@ export const Route = createFileRoute("/_authenticated/charges/$reference")({
 
 function ChargeScreen() {
   const merchant = useMerchant();
-  const api = useMerchantApi();
   const { reference } = Route.useParams();
   const navigate = Route.useNavigate();
   const state = useChargeRecord(reference);
+  const { mutateAsync: cancel } = useCancelCharge(reference);
 
   function goHome() {
     // Replace: back or forward never bring a closed charge back.
@@ -34,7 +34,7 @@ function ChargeScreen() {
   }
 
   async function cancelCharge() {
-    const result = await cancelStoredCharge(api, reference);
+    const result = await cancel();
     if (result.ok) {
       goHome();
       return;

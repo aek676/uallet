@@ -1,21 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { createStoredCharge } from "#/features/charge/api/create-charge";
+import { useCreateCharge } from "#/features/charge/api/create-charge";
 import { ChargeForm } from "#/features/charge/components/charge-form";
-import { useMerchantApi } from "#/hooks/use-merchant-access";
 
 export const Route = createFileRoute("/_authenticated/")({
   component: NewCharge,
 });
 
 function NewCharge() {
-  const api = useMerchantApi();
+  const { mutateAsync: createCharge } = useCreateCharge();
   const navigate = Route.useNavigate();
 
   return (
     <ChargeForm
       onSubmit={async (input) => {
-        const result = await createStoredCharge(api, input);
+        const result = await createCharge(input);
         if (!result.ok) return false;
         void navigate({
           to: "/charges/$reference",

@@ -1,8 +1,11 @@
 import type { Address } from "@solana/kit";
+import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { addressSchema } from "@repo/payments/schemas";
+
+import { useMerchantApi } from "#/hooks/use-merchant-access";
 
 const createdChargeSchema = z.object({
   reference: addressSchema,
@@ -61,4 +64,13 @@ export async function createStoredCharge(
   } catch {
     return { ok: false, error: "unavailable" };
   }
+}
+
+/** Creates a charge with the merchant's session. It resolves even on failure: read `ok`. */
+export function useCreateCharge() {
+  const api = useMerchantApi();
+  return useMutation({
+    mutationFn: (input: CreateStoredChargeInput) =>
+      createStoredCharge(api, input),
+  });
 }

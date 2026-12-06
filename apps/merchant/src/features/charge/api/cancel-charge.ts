@@ -1,9 +1,11 @@
 import type { Address } from "@solana/kit";
+import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
 
 import { statusSchema } from "#/features/charge/api/charge-schemas";
+import { useMerchantApi } from "#/hooks/use-merchant-access";
 
 const notCancellableSchema = z.object({
   error: z.literal("charge_not_cancellable"),
@@ -50,4 +52,12 @@ export async function cancelStoredCharge(
   } catch {
     return { ok: false, error: "unavailable" };
   }
+}
+
+/** Cancels `reference` with the merchant's session. It resolves even on failure: read `ok`. */
+export function useCancelCharge(reference: Address) {
+  const api = useMerchantApi();
+  return useMutation({
+    mutationFn: () => cancelStoredCharge(api, reference),
+  });
 }
