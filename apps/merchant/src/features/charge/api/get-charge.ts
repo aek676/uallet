@@ -1,10 +1,11 @@
 import type { Address } from "@solana/kit";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { unwrap } from "@repo/api-client/errors";
 
 import { chargeRecordSchema } from "#/features/charge/api/charge-schemas";
+import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
 
 /**
  * `GET /charges/:reference` with the merchant's session. A charge that isn't
@@ -40,3 +41,10 @@ export const getChargeQueryOptions = (
     queryFn: ({ signal }) => getCharge({ api, reference, signal }),
     gcTime: 0,
   });
+
+/** The charge, read once with the merchant's session. Only behind the login gate. */
+export function useCharge(reference: Address) {
+  const api = useMerchantApi();
+  const { address } = useMerchant();
+  return useQuery(getChargeQueryOptions(api, address, reference));
+}

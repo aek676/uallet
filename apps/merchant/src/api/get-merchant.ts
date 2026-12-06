@@ -64,6 +64,11 @@ export function merchantCheckFromError(error: unknown): MerchantCheck {
  * error (`merchantCheckFromError`), and `refetch` runs it again. It never
  * runs again on its own: each attempt opens a session, which reads the
  * registry on-chain and counts against the API's rate limit.
+ *
+ * It has no `useX` hook, unlike the other queries: it is the query that opens
+ * the login gate. The client the hooks need only exists once the check passes
+ * (`useMerchantApi` throws before), only `MerchantAccessProvider` runs it, and
+ * `useMerchant()` is already the hook for the checked merchant.
  */
 export const getMerchantQueryOptions = (
   api: ApiClient | undefined,

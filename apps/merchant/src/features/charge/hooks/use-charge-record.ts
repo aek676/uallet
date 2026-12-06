@@ -1,11 +1,9 @@
 import type { Address } from "@solana/kit";
-import { useQuery } from "@tanstack/react-query";
 
 import { isApiError } from "@repo/api-client/errors";
 
 import type { StoredCharge } from "#/features/charge/api/charge-schemas";
-import { getChargeQueryOptions } from "#/features/charge/api/get-charge";
-import { useMerchantAccess } from "#/hooks/use-merchant-access";
+import { useCharge } from "#/features/charge/api/get-charge";
 
 export type ChargeRecordState =
   | { status: "loading" }
@@ -21,13 +19,7 @@ export type ChargeRecordState =
  * charge isn't polled: the screen computes its expiry from `expiresAt`.
  */
 export function useChargeRecord(reference: Address): ChargeRecordState {
-  const access = useMerchantAccess();
-  if (access.status !== "merchant") {
-    throw new Error("useChargeRecord must be used inside the login gate");
-  }
-  const query = useQuery(
-    getChargeQueryOptions(access.api, access.address, reference),
-  );
+  const query = useCharge(reference);
 
   if (query.isFetching && query.data === undefined) {
     return { status: "loading" };
