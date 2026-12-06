@@ -122,7 +122,7 @@ English by default, Spanish as an option. The language is the one picked in the 
 
 2. **The charge is loaded before the confirmation**, with the session's `GET /pay/:reference`, which answers the stored charge. Then the wallet reads the merchant's attestation from its own RPC (`getAccountInfo` on the registry's PDA, at `confirmed`) and shows the name in it. The `label` of the API is ignored: if the merchant isn't registered, or its attestation isn't valid, the charge can't be paid.
 
-3. **The confirmation screen** shows the amount, the concept, the verified merchant name and, under **Merchant's address**, its **full** address. Meanwhile it asks once whether a successful transaction already mentions the charge's `reference`: if so, it says the charge is already paid, links it and hides **Pay**.
+3. **The confirmation screen** shows the amount, the concept, the verified merchant name and, under **Merchant's address**, its **full** address. Meanwhile it asks once whether a successful transaction already mentions the charge's `reference`: if so, it reports that transaction to the API (best effort) and, unless the API refuses it because it already paid another charge (409), it says the charge is already paid, links it and hides **Pay**.
 
 4. **Pay** ([`sendPayment`](src/features/pay/utils/send-payment.ts)):
    1. Asks the API for the transaction: `POST /pay/<reference>` with `{ account }`, through `apiClient`, together with our RPC for the latest blockhash (`confirmed`). It never fetches the link's URL, as Solana Pay would: that it is our endpoint is already checked, the session only goes to our API, and the API is that endpoint (checked on load, see [Environment variables](#2-environment-variables)).

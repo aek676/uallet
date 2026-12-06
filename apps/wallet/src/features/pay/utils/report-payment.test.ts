@@ -75,9 +75,9 @@ describe("reportPaidCharge", () => {
   it("posts the signature with the wallet session", async () => {
     const { api, seen } = setup(() => json({}));
 
-    await expect(
-      reportPaidCharge(api, REFERENCE, SIGNATURE),
-    ).resolves.toBeUndefined();
+    await expect(reportPaidCharge(api, REFERENCE, SIGNATURE)).resolves.toBe(
+      "reported",
+    );
 
     expect(seen.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /auth/session",
@@ -100,8 +100,18 @@ describe("reportPaidCharge", () => {
   ] as const)("never rejects when %s", async (_, answer) => {
     const { api } = setup(answer);
 
-    await expect(
-      reportPaidCharge(api, REFERENCE, SIGNATURE),
-    ).resolves.toBeUndefined();
+    await expect(reportPaidCharge(api, REFERENCE, SIGNATURE)).resolves.toBe(
+      "reported",
+    );
+  });
+
+  it("says when the API refuses the transaction", async () => {
+    const { api } = setup(() =>
+      json({ error: "payment_pays_another_charge" }, 409),
+    );
+
+    await expect(reportPaidCharge(api, REFERENCE, SIGNATURE)).resolves.toBe(
+      "refused",
+    );
   });
 });
