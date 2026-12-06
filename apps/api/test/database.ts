@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { sql } from "kysely";
-import { inject } from "vitest";
+import { inject, onTestFinished } from "vitest";
 
 import { createDatabase, type Db } from "#/lib/db/index";
 
@@ -17,5 +17,23 @@ export async function createTestDatabase(): Promise<Db> {
     await admin.destroy();
   }
   url.pathname = `/${name}`;
-  return createDatabase(url.href);
+  const db = createDatabase(url.href);
+  onTestFinished(async () => {
+    await db.destroy();
+    await dropDatabase(name);
+  });
+  return db;
+}
+
+async function dropDatabase(name: string): Promise<void> {
+  const admin = createDatabase(inject("databaseUrl"));
+  try {
+    await sql`
+      DROP DATABASE IF EXISTS ${sql.id(name)}
+      WITH
+        (FORCE)
+    `.execute(admin);
+  } finally {
+    await admin.destroy();
+  }
 }

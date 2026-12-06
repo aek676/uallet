@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { sql } from "kysely";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { Db } from "#/lib/db/index";
 import { MIGRATIONS_FOLDER, migrateToLatest } from "#/lib/db/migrations";
@@ -51,10 +51,6 @@ async function tables() {
 // A new, empty database for each test: none depends on what another applied.
 beforeEach(async () => {
   db = await createTestDatabase();
-});
-
-afterEach(async () => {
-  await db.destroy();
 });
 
 afterAll(async () => {

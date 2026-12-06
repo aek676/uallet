@@ -1,6 +1,6 @@
 import { address } from "@solana/kit";
 import { sql } from "kysely";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
@@ -11,21 +11,14 @@ import { createChargesRepository } from "#/routes/charges/repository";
 import { chargesRepositoryContract } from "#/routes/charges/testing/repository-contract";
 import { createTestDatabase } from "#test/database";
 
-const databases: Db[] = [];
-
 async function migratedDatabase(): Promise<Db> {
   const db = await createTestDatabase();
-  databases.push(db);
   const { error } = await migrateToLatest(db);
   if (error !== undefined) {
     throw new Error("Couldn't migrate the test database", { cause: error });
   }
   return db;
 }
-
-afterEach(async () => {
-  await Promise.all(databases.splice(0).map((db) => db.destroy()));
-});
 
 describe("the Postgres charges repository", () => {
   chargesRepositoryContract(async () => {
