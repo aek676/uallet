@@ -177,7 +177,7 @@ Validating takes ~70 ms (p95 82 ms). With a notification, the merchant knows wit
 
 A test that renders React goes in a `.test.tsx`; everything else stays in Node. Browser Mode can't `vi.spyOn` a module's exports: mock a module with `vi.mock(import("#/…"), factory)`. When a browser test imports a dependency for the first time, Vitest may report "optimized dependencies changed" and reload: add it to the `browser` project's `optimizeDeps.include` in [`vite.config.ts`](vite.config.ts), so a cold cache (CI) doesn't fail the run.
 
-The browser project needs Chromium, which Playwright downloads once to `~/.cache/ms-playwright` (CI also installs the system libraries with `--with-deps`):
+The browser project needs Chromium, which Playwright downloads once to `~/.cache/ms-playwright` (CI caches the download, keyed by Playwright's version, and still installs the system libraries with `--with-deps`):
 
 ```sh
 aube --filter merchant exec playwright install chromium
