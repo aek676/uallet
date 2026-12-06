@@ -18,7 +18,6 @@ const ANNOUNCEMENT_COMMITMENT = "confirmed";
 /** A reference is unique per charge: it should only ever see one payment. */
 const EARLIER_LIMIT = 20;
 
-/** Payment candidates and transactions from the Solana RPC. */
 export function createRpcPaymentSource({
   rpc,
   rpcSubscriptions,

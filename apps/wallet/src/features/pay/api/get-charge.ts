@@ -157,7 +157,6 @@ export function getChargeQueryOptions(
   });
 }
 
-/** The charge behind `link`, loaded once for the connected account. */
 export function useCharge(link: PaymentLink) {
   const { api, address } = useConnectedAccount();
   const { rpc } = useClient<SolanaClient>();

@@ -42,10 +42,7 @@ export function AccountCard({ address, user }: AccountCardProps) {
   async function logout() {
     setLoggingOut(true);
     try {
-      // The spinner stays until the page reloads or the login form replaces
-      // this card.
       await wallet.logout();
-      // Nothing of this account stays for the next one.
       queryClient.clear();
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);

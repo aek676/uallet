@@ -15,13 +15,11 @@ import {
 import { m } from "#/paraglide/messages.js";
 
 type ChargeLoadCardProps = {
-  /** `null` while the charge loads. */
   failure: ChargeLoadFailure | null;
   onRetry: () => void;
   onCancel: () => void;
 };
 
-/** The wait for a charge that couldn't be loaded yet. */
 export function ChargeLoadCard({
   failure,
   onRetry,

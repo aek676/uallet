@@ -15,7 +15,6 @@ import { m } from "#/paraglide/messages.js";
 type DeadEndCardProps = {
   title: string;
   description: string;
-  /** An extra footer action, before "New charge". */
   action?: ReactNode;
 };
 

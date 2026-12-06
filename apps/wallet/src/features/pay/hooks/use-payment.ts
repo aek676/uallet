@@ -22,12 +22,6 @@ import { paymentTimings } from "#/stores/payment-timings";
  * Pays a charge (`sendPayment`) and waits for `confirmed`. Never retries on
  * its own: only the student can decide to try again, after seeing what
  * happened.
- *
- * It times each payment from the tap and keeps it in `paymentTimings`. A
- * payment that went out (confirmed, or `unknown`) goes to `sentPayments`.
- *
- * It pays from the connected account (`useConnectedAccount`), so it only works
- * behind the login.
  */
 export function usePayment() {
   const { signer, api } = useConnectedAccount();
@@ -97,7 +91,6 @@ export function usePayment() {
     pay: dispatch,
     paying: isRunning,
     signature: data?.signature,
-    /** `null` if the payment couldn't be timed. */
     timing: data?.timing ?? null,
     failure: error === undefined ? null : classifyPaymentFailure(error),
   };

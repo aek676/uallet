@@ -21,7 +21,6 @@ export type PaymentLink = { reference: Address };
  */
 export type ChargeRequest = Omit<TransferRequest, "label">;
 
-/** A charge the wallet can pay, and the merchant verified on-chain. */
 export interface PayableCharge {
   request: ChargeRequest;
   merchant: Merchant;
@@ -66,7 +65,6 @@ const CHARGE_MESSAGES: Record<ChargeProblem | ChargeLoadFailure, () => string> =
     "registry-unavailable": m.wallet_merchant_check_failed,
   };
 
-/** What the student reads when a charge can't be paid, or its load failed. */
 export function chargeProblemMessage(
   problem: ChargeProblem | ChargeLoadFailure,
 ): string {

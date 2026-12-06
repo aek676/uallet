@@ -5,7 +5,6 @@ import { createSampleStore } from "@repo/payments/sample-store";
 import { addressSchema, signatureSchema } from "@repo/payments/schemas";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
-/** A payment this device sent for a charge. */
 export interface SentPayment {
   /** The charge's first reference, the one `findEarlierPayment` checks. */
   reference: Address;
@@ -41,7 +40,6 @@ export function recordSentPayment(
   }
 }
 
-/** The last payment this device sent for `request`, if any. */
 export function findSentPayment(
   payments: readonly SentPayment[],
   request: Pick<TransferRequest, "reference">,

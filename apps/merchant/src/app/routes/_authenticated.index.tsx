@@ -13,7 +13,6 @@ function NewCharge() {
 
   return (
     <ChargeForm
-      // The form shows one message for any failure.
       onSubmit={(input) =>
         createCharge(input).then(
           ({ reference }) => {

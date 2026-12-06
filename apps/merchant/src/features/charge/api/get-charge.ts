@@ -42,7 +42,6 @@ export const getChargeQueryOptions = (
     gcTime: 0,
   });
 
-/** The charge, read once with the merchant's session. Only behind the login gate. */
 export function useCharge(reference: Address) {
   const api = useMerchantApi();
   const { address } = useMerchant();

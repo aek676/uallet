@@ -64,11 +64,6 @@ export function getEarlierPaymentQueryOptions(
   });
 }
 
-/**
- * Whether `request` already looks paid, checked once while the student reads
- * the confirmation. It never delays paying: until it answers, and if it
- * fails, it's `null`.
- */
 export function useEarlierPayment(
   request: Pick<TransferRequest, "reference">,
 ): Signature | null {

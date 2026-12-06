@@ -20,19 +20,14 @@ import {
 } from "#/api/get-merchant";
 import { apiClient } from "#/lib/api-client";
 
-/** Who is using the app: the embedded wallet's session, then the API's check. */
 export type MerchantAccess =
-  /** The embedded wallet is starting. */
   | { status: "loading" }
-  /** The embedded wallet failed to load: reloading the page retries. */
   | { status: "wallet-error" }
   | { status: "logged-out" }
-  /** Logged in; the API is checking the registry. */
   | { status: "checking"; address: Address }
   | (MerchantCheck & {
       address: Address;
       retry: () => void;
-      /** The client of the merchant's session, for the merchant's routes. */
       api: ApiClient;
     });
 
@@ -93,7 +88,6 @@ export function useMerchantAccess(): MerchantAccess {
   return access;
 }
 
-/** Only inside `_authenticated` routes, which render once it's a merchant. */
 export function useMerchant(): Merchant {
   const access = useMerchantAccess();
   if (access.status !== "merchant") {
@@ -102,7 +96,6 @@ export function useMerchant(): Merchant {
   return access.merchant;
 }
 
-/** The API client of the merchant's session, for the merchant's routes. */
 export function useMerchantApi(): ApiClient {
   const access = useMerchantAccess();
   if (access.status !== "merchant") {

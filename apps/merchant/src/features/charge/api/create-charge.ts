@@ -36,7 +36,6 @@ export const createCharge = ({
     .then(unwrap)
     .then((data) => createdChargeSchema.parse(data));
 
-/** Creates a charge with the merchant's session. */
 export function useCreateCharge() {
   const api = useMerchantApi();
   return useMutation({

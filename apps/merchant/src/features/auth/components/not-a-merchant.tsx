@@ -17,18 +17,10 @@ import { LogoutButton } from "#/features/auth/components/logout-button";
 import { m } from "#/paraglide/messages.js";
 
 type NotAMerchantProps = {
-  /** The logged-in account, which has no attestation in the registry. */
   address: Address;
-  /** Reads the registry again, e.g. once the address has been registered. */
   onCheckAgain: () => void;
 };
 
-/**
- * The account logged in, but the API refused a merchant session for it: its
- * address isn't in the merchant registry. Shows the address in full, to give
- * to whoever registers merchants. The header is an alert: it replaces the
- * loading screen without moving focus.
- */
 export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
   async function copyAddress() {
     try {

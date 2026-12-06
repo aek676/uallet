@@ -12,11 +12,6 @@ export type ChargeState =
   | { status: "rejected"; problem: ChargeProblem }
   | { status: "ready"; charge: PayableCharge };
 
-/**
- * Loads `link` once, with the payer's session and the wallet's RPC: the
- * charge and its merchant's attestation. It never retries on its own: the
- * failed state carries the `retry` for the screen's button.
- */
 export function usePayableCharge(link: PaymentLink): ChargeState {
   const { data, isFetching, refetch } = useCharge(link);
 

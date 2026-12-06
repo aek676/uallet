@@ -30,7 +30,6 @@ export const reportChargePayment = ({
     .then(unwrap)
     .then((data) => chargeRecordSchema.parse(data));
 
-/** Whether `error` is the API saying the transaction paid another charge. */
 export function paysAnotherCharge(error: unknown): boolean {
   return (
     isApiError(error) &&

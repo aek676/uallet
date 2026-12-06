@@ -37,7 +37,6 @@ export function notCancellableStatusOf(error: unknown) {
   return parsed.success ? parsed.data.status : undefined;
 }
 
-/** Cancels `reference` with the merchant's session. */
 export function useCancelCharge(reference: Address) {
   const api = useMerchantApi();
   return useMutation({

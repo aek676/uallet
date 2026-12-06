@@ -76,7 +76,6 @@ export const getMerchantQueryOptions = (
 ) =>
   queryOptions({
     queryKey: ["merchant", address, "me"],
-    // Logged out: nothing to check.
     queryFn:
       api && address ? ({ signal }) => getMerchant({ api, signal }) : skipToken,
   });

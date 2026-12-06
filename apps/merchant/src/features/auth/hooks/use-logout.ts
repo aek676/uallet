@@ -14,10 +14,7 @@ export function useLogout() {
   async function logout() {
     setLoggingOut(true);
     try {
-      // Web3Auth reloads the page to finish: `loggingOut` stays on until then.
-      // It may also wait for an API session being opened (up to 10 s).
       await wallet.logout();
-      // Nothing of this account stays for the next one.
       queryClient.clear();
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);
