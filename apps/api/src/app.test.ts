@@ -57,13 +57,27 @@ describe("sessions in the composed app", () => {
     expect([pay.status, me.status]).toEqual([401, 401]);
   });
 
-  it("refuses a wallet session on the merchant's routes", async () => {
-    const response = await app.handle(
-      new Request("http://localhost/merchant/me", {
-        headers: { authorization: await bearer("wallet") },
-      }),
-    );
-    expect(response.status).toBe(401);
-    expect(await response.json()).toStrictEqual({ error: "invalid_session" });
-  });
+  it.each([
+    ["GET", "/merchant/me", undefined],
+    ["POST", "/charges", { amount: "1200000" }],
+    ["GET", `/charges/${ADDRESS}`, undefined],
+    ["POST", `/charges/${ADDRESS}/cancel`, undefined],
+  ])(
+    "refuses a wallet session on the merchant's %s %s",
+    async (method, path, body) => {
+      const headers = new Headers({ authorization: await bearer("wallet") });
+      if (body !== undefined) headers.set("content-type", "application/json");
+      const response = await app.handle(
+        new Request(`http://localhost${path}`, {
+          method,
+          headers,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+      expect(response.status).toBe(401);
+      expect(await response.json()).toStrictEqual({
+        error: "invalid_session",
+      });
+    },
+  );
 });

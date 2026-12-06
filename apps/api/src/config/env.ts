@@ -12,6 +12,7 @@ const config = {
   },
   solanaRpcUrl: ENV.SOLANA_RPC_URL,
   databaseUrl: ENV.DATABASE_URL,
+  paymentRequestUrl: `${ENV.API_PUBLIC_URL}/pay`,
 } as const;
 
 export { config as ENV };
