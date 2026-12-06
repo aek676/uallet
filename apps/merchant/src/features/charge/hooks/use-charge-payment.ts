@@ -43,6 +43,7 @@ export function useChargePayment(charge: Charge) {
   const { dispatch, data, isError, isRunning } = useAction(
     async (abortSignal: AbortSignal) => {
       for (;;) {
+        setChecking(false);
         const payment = await waitForPayment(
           createRpcPaymentSource(client),
           charge.request,

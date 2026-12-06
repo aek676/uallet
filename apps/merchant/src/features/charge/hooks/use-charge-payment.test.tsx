@@ -173,6 +173,26 @@ describe("useChargePayment", () => {
     expect(ignoredSignatures(2)?.has(PAYMENT_A.signature)).toBe(true);
   });
 
+  it("is not checking after retry when the failed watcher left a candidate pending", async () => {
+    const screen = await renderHook(() => useChargePayment(CHARGE), {
+      wrapper: Providers,
+    });
+    // The first watcher was checking a candidate when its look-backs kept
+    // failing: it aborts without reporting the end of the check.
+    const first = await nth(waits, 0);
+    vi.mocked(waitForPayment).mock.calls.at(0)?.[3].onChecking?.(true);
+    await expect
+      .poll(() => screen.result.current.state.status)
+      .toBe("checking");
+    first.reject(new Error("look-back failed"));
+    await expect.poll(() => screen.result.current.state.status).toBe("error");
+
+    screen.result.current.retry();
+
+    await nth(waits, 1);
+    await expect.poll(() => screen.result.current.state.status).toBe("waiting");
+  });
+
   it("shows paid when the API doesn't answer", async () => {
     const { result } = await mountWithFirstPaymentChecking();
 
