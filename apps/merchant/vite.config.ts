@@ -53,14 +53,22 @@ export default defineConfig({
         // imports them.
         optimizeDeps: {
           include: [
+            "@repo/api-client > @elysiajs/eden/treaty2",
             "@repo/ui > @base-ui/react/button",
             "@repo/ui > class-variance-authority",
             "@repo/ui > cn",
+            "@solana/kit",
+            "@solana/react",
+            "@tanstack/react-router",
             "lucide-react",
+            "qrcode.react",
             "react",
             "react-dom",
             "react/jsx-dev-runtime",
             "react/jsx-runtime",
+            "sonner",
+            "varlock/env",
+            "zod",
           ],
         },
         test: {

@@ -175,7 +175,7 @@ Validating takes ~70 ms (p95 82 ms). With a notification, the merchant knows wit
 | `unit`    | `*.test.ts`  | Node: logic with fake timers and a stubbed `fetch`.                                                                                                                                                    |
 | `browser` | `*.test.tsx` | Headless Chromium, through [Vitest Browser Mode](https://vitest.dev/guide/browser/): components and hooks, rendered with [`vitest-browser-react`](https://github.com/vitest-dev/vitest-browser-react). |
 
-A test that renders React goes in a `.test.tsx`; everything else stays in Node. Browser Mode can't `vi.spyOn` a module's exports: mock a module with `vi.mock(import("#/…"), factory)`.
+A test that renders React goes in a `.test.tsx`; everything else stays in Node. Browser Mode can't `vi.spyOn` a module's exports: mock a module with `vi.mock(import("#/…"), factory)`. When a browser test imports a dependency for the first time, Vitest may report "optimized dependencies changed" and reload: add it to the `browser` project's `optimizeDeps.include` in [`vite.config.ts`](vite.config.ts), so a cold cache (CI) doesn't fail the run.
 
 The browser project needs Chromium, which Playwright downloads once to `~/.cache/ms-playwright` (CI also installs the system libraries with `--with-deps`):
 
