@@ -38,11 +38,67 @@ export function migrationTimestamp(file: string): Temporal.Instant | undefined {
   }
 }
 
+/**
+ * The file name of a new migration written at `now`:
+ * `migrationFileName("Create charges", now)` is
+ * `20261202143005-create-charges.sql`. `undefined` if `name` has no letter or
+ * digit to name it with.
+ */
+export function migrationFileName(
+  name: string,
+  now: Temporal.Instant,
+): string | undefined {
+  const slug = name
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+  if (slug === "") return undefined;
+  // `2026-12-02T14:30:05Z` -> `20261202143005`
+  const timestamp = now
+    .toString({ smallestUnit: "second" })
+    .replaceAll(/\D/g, "");
+  return `${timestamp}-${slug}.sql`;
+}
+
+export interface MigrationChange {
+  status: string;
+  file: string;
+}
+
+export function checkMigrationChanges(
+  onBase: string[],
+  changes: MigrationChange[],
+): string[] {
+  const latest = onBase
+    .filter((file) => file.endsWith(".sql"))
+    .toSorted()
+    .at(-1);
+  return changes
+    .filter(({ file }) => file.endsWith(".sql"))
+    .flatMap(({ status, file }) => {
+      if (status !== "A") {
+        return [
+          `${file}: changed (${status}) a migration that may be applied. Add a new one instead.`,
+        ];
+      }
+      // By timestamp, not by name: one written in the same second elsewhere
+      // sorts after it by name, but Kysely refuses two with one timestamp.
+      if (latest !== undefined && file.slice(0, 14) <= latest.slice(0, 14)) {
+        return [
+          `${file}: isn't newer than ${latest}, the latest on the base. Give it a new timestamp: aube run db:new --filter api <what-it-does>, then move its SQL there.`,
+        ];
+      }
+      return [];
+    });
+}
+
 function checkMigrationFiles(files: string[]) {
   const invalid = files.find((file) => migrationTimestamp(file) === undefined);
   if (invalid !== undefined) {
     throw new Error(
-      `Invalid migration name "${invalid}": use YYYYMMDDHHMMSS-what-it-does.sql, the UTC time it was written`,
+      `Invalid migration name "${invalid}": use YYYYMMDDHHMMSS-what-it-does.sql, the UTC time it was written (aube run db:new --filter api <what-it-does>)`,
     );
   }
   const seen = new Map<string, string>();
@@ -58,7 +114,32 @@ function checkMigrationFiles(files: string[]) {
   }
 }
 
-export function sqlMigrations(folder: string): MigrationProvider {
+export interface MigrationOptions {
+  /** The folder of the `.sql` files. Default: `migrations/`. */
+  folder?: string;
+  /**
+   * How long a migration waits for a lock before it fails, e.g. `"5s"`
+   * (Postgres' `lock_timeout`). Default: 5 seconds.
+   */
+  lockTimeout?: string;
+}
+
+/**
+ * Waiting longer for a table's lock means queueing every query that comes
+ * after on it: better to fail and migrate again.
+ */
+const LOCK_TIMEOUT = "5s";
+
+/**
+ * The `.sql` files of a folder as forward-only migrations: each file runs
+ * whole, as written, and there is no `down`. Before each one, `lock_timeout`
+ * is set again for the transaction, so a file that changes it doesn't change
+ * the next one's.
+ */
+export function sqlMigrations({
+  folder = MIGRATIONS_FOLDER,
+  lockTimeout = LOCK_TIMEOUT,
+}: MigrationOptions = {}): MigrationProvider {
   return {
     async getMigrations() {
       const files = (await readdir(folder))
@@ -72,6 +153,11 @@ export function sqlMigrations(folder: string): MigrationProvider {
             path.basename(file, ".sql"),
             {
               async up(db) {
+                // `SET LOCAL`, but with the value as a parameter.
+                await sql`
+                  SELECT
+                    set_config('lock_timeout', ${lockTimeout}, TRUE)
+                `.execute(db);
                 await sql.raw(statements).execute(db);
               },
             },
@@ -85,10 +171,10 @@ export function sqlMigrations(folder: string): MigrationProvider {
 
 export function migrateToLatest(
   db: Db,
-  folder: string = MIGRATIONS_FOLDER,
+  options: MigrationOptions = {},
 ): Promise<MigrationResultSet> {
   return new Migrator({
     db,
-    provider: sqlMigrations(folder),
+    provider: sqlMigrations(options),
   }).migrateToLatest();
 }
