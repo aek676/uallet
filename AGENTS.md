@@ -187,13 +187,22 @@ the rest.
   in `#/lib/api-client` with `createApiSessions({ baseUrl: ENV.apiUrl, kind })`
   (`wallet` or `merchant`). Never call the API with a bare `fetch`.
 - In the wallet, call it through `api` from `useConnectedAccount()`, which the
-  login gate builds. Treaty returns `{ data, error }`. A session or network
-  failure is a 503 `error` with the cause in `error.value` and `response`
-  undefined (package README, "Requests").
+  login gate builds.
+- Each call is one line, as in bulletproof-react:
+  `api.<route>.<method>(…).then(unwrap)` (`@repo/api-client/errors`), plus
+  `.then((data) => schema.parse(data))` when the answer needs checking or
+  branded types. Arguments go in one object (`{ api, reference, signal }`).
+  It rejects with an `ApiError` (`status`, `code`, `body`; without a
+  response, `status` is undefined and the cause, e.g. an `ApiSessionError`,
+  is in `cause`): no `try/catch`, Treaty never rejects. What an error means
+  (`not-found`, `not-a-merchant`…) is decided by the caller, the hook reading
+  the query or the process, with `isApiError` (package README, "Errors").
+  The wallet's charge (API, RPC and checks) is the exception: it loads into a
+  result, as data.
 - `wallet` and `merchant` read the API with TanStack Query and write with
   `useMutation`; calls live in `api/` (`src/api` when shared,
   `src/features/<name>/api` otherwise), one file per operation next to its
-  query options. Query keys start with the account's address, and
+  query options and its mutation hook. Query keys start with the account's address, and
   `queryClient` (`#/lib/query-client`: no retries, refetching or staleness) is
   cleared on logout. Processes with their own deadlines and retries
   (`reportPaymentUntilAgreed`) and everything on-chain (`useAction`,
