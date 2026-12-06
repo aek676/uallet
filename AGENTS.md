@@ -201,10 +201,12 @@ the rest.
   result, as data.
 - `wallet` and `merchant` read the API with TanStack Query and write with
   `useMutation`; calls live in `api/` (`src/api` when shared,
-  `src/features/<name>/api` otherwise), one file per operation next to its
-  query options and its mutation hook. Query keys start with the account's address, and
-  `queryClient` (`#/lib/query-client`: no retries, refetching or staleness) is
-  cleared on logout. Processes with their own deadlines and retries
+  `src/features/<name>/api` otherwise), one file per operation with its
+  query options and its hook (`use<X>`, which takes the client from context).
+  Hooks in `hooks/` only turn a query into screen states. The merchant check
+  has no hook: only `MerchantAccessProvider` runs it. Query keys start with the
+  account's address, and `queryClient` (`#/lib/query-client`: no retries,
+  refetching or staleness) is cleared on logout. Processes with their own deadlines and retries
   (`reportPaymentUntilAgreed`) and everything on-chain (`useAction`,
   `useTrackedData` from `@solana/react`) stay out of Query.
 - The merchant app checks the account once per login in
