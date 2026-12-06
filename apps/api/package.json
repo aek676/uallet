@@ -17,13 +17,14 @@
     "codegen": "APP_ENV=test varlock codegen",
     "lint": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error",
     "lint:fix": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error --fix",
-    "test": "APP_ENV=test vitest run --project unit",
+    "test": "vitest run --project unit",
     "db": "docker compose up",
     "db:stop": "docker compose stop",
     "db:migrate": "bun src/lib/db/migrate.ts",
     "db:new": "bash -o pipefail -c 'bun src/lib/db/new-migration.ts \"$@\" | pino-pretty' --",
     "db:check": "APP_ENV=test LOG_LEVEL=info bash -o pipefail -c 'node src/lib/db/check-migrations.ts \"$@\" | pino-pretty' --",
-    "test:integration": "APP_ENV=test vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@repo/payments": "workspace:*",
@@ -43,6 +44,7 @@
     "@types/bun": "catalog:api",
     "@types/pg": "catalog:api",
     "@varlock/infisical-plugin": "catalog:env",
+    "@vitest/ui": "catalog:test",
     "oxlint": "catalog:lint",
     "pino-pretty": "catalog:api",
     "tsrs": "catalog:lint",

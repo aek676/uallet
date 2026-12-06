@@ -34,6 +34,7 @@ export default defineConfig({
     },
   },
   test: {
+    api: { port: 51215, strictPort: false },
     projects: [
       {
         test: {
@@ -65,6 +66,7 @@ export default defineConfig({
         },
         test: {
           name: "browser",
+          api: { port: 23315 },
           include: ["src/**/*.test.tsx"],
           setupFiles: ["./src/testing/browser-setup.ts"],
           browser: {

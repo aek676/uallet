@@ -10,7 +10,8 @@
   "scripts": {
     "lint": "oxlint --type-aware --type-check",
     "lint:fix": "oxlint --type-aware --type-check --fix",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
     "@elysiajs/eden": "catalog:api",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@repo/oxlint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@vitest/ui": "catalog:test",
     "api": "workspace:*",
     "elysia": "catalog:api",
     "oxlint": "catalog:lint",

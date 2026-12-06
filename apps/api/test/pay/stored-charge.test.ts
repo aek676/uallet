@@ -60,11 +60,8 @@ const PAID_SIGNATURE = signature(
 let logs: ReturnType<typeof spyOnRequestLogs>;
 let db: Db;
 
-const databases: Db[] = [];
-
 async function migratedDatabase(): Promise<Db> {
   const database = await createTestDatabase();
-  databases.push(database);
   const { error } = await migrateToLatest(database);
   if (error !== undefined) {
     throw new Error("Couldn't migrate the test database", { cause: error });
@@ -78,10 +75,9 @@ beforeEach(async () => {
   db = await migratedDatabase();
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
-  await Promise.all(databases.splice(0).map((database) => database.destroy()));
 });
 
 function newCharge(overrides: Partial<NewCharge> = {}): NewCharge {
