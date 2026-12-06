@@ -30,9 +30,14 @@ export type ReportPaymentOptions = {
 /**
  * How the API took a report: `agreed` (it recorded the payment), `rejected`
  * (the transaction already paid another charge, so it isn't this charge's
- * payment) or `unanswered` (no verdict in time).
+ * payment), `paid-by-another` (the charge is paid by a different signature:
+ * the API's receipt wins) or `unanswered` (no verdict in time).
  */
-export type ReportOutcome = "agreed" | "rejected" | "unanswered";
+export type ReportOutcome =
+  | "agreed"
+  | "rejected"
+  | "paid-by-another"
+  | "unanswered";
 
 /**
  * Reports `signature` to the API until its record says the charge is paid by
@@ -68,24 +73,24 @@ export async function reportPaymentUntilAgreed(
         deadline.abort();
       }, attemptTimeoutMs);
       try {
+        // The combined signal governs the whole report, session included.
+        const attempt = AbortSignal.any([abortSignal, deadline.signal]);
         const result = await getAbortablePromise(
-          reportStoredChargePayment(
-            api,
-            reference,
-            signature,
-            AbortSignal.any([abortSignal, deadline.signal]),
-          ),
-          abortSignal,
-        );
-        if (!result.ok && result.error === "pays-another-charge") {
+          reportStoredChargePayment(api, reference, signature, attempt),
+          attempt,
+        ).catch(() => {
+          // A screen abort ends the wait; a deadline is a failed try.
+          abortSignal.throwIfAborted();
+          return null;
+        });
+        if (result && !result.ok && result.error === "pays-another-charge") {
           return "rejected";
         }
-        if (
-          result.ok &&
-          result.record.status === "paid" &&
-          result.record.paidSignature === signature
-        ) {
-          return "agreed";
+        if (result?.ok && result.record.status === "paid") {
+          // Paid is final: another signature won, so this isn't its receipt.
+          return result.record.paidSignature === signature
+            ? "agreed"
+            : "paid-by-another";
         }
       } finally {
         clearTimeout(timer);

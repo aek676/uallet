@@ -449,6 +449,28 @@ describe("waitForPayment", () => {
     expect(onChecking.mock.calls).toEqual([[true], [false], [true]]);
   });
 
+  it("stays quiet about the candidates it abandons once paid", async () => {
+    const { source, notify } = fakeSource();
+    // A's transaction never shows up (it's being retried); B pays.
+    source.getTransaction.mockImplementation((sig: Signature) =>
+      sig === SIG_A ? Promise.resolve(null) : Promise.resolve(payment()),
+    );
+    const onChecking = vi.fn<(checking: boolean) => void>();
+
+    const paid = waitForPayment(source, request, EURC, {
+      ...options(),
+      retryDelaysMs: [50],
+      onChecking,
+    });
+    notify(candidate(SIG_A));
+    notify(candidate(SIG_B));
+    await paid;
+    // Let A's aborted retry unwind.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(onChecking).not.toHaveBeenCalledWith(false);
+  });
+
   it("throws for a charge without reference", async () => {
     const { source } = fakeSource();
 

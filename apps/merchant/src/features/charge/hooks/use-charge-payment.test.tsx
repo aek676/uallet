@@ -150,6 +150,29 @@ describe("useChargePayment", () => {
     ]);
   });
 
+  it("ignores a payment the API credited another signature for", async () => {
+    const { result } = await mountWithFirstPaymentChecking();
+
+    (await nth(reports, 0)).resolve("paid-by-another");
+
+    await expect.poll(() => result.current.state.status).toBe("waiting");
+    await nth(waits, 1);
+    expect(ignoredSignatures(1)?.has(PAYMENT_A.signature)).toBe(true);
+    expect(chargeTimings.getSnapshot()).toEqual([]);
+  });
+
+  it("keeps the refused signatures when listening again", async () => {
+    const { result } = await mountWithFirstPaymentChecking();
+    (await nth(reports, 0)).resolve("rejected");
+    (await nth(waits, 1)).reject(new Error("connection lost"));
+    await expect.poll(() => result.current.state.status).toBe("error");
+
+    result.current.retry();
+
+    await nth(waits, 2);
+    expect(ignoredSignatures(2)?.has(PAYMENT_A.signature)).toBe(true);
+  });
+
   it("shows paid when the API doesn't answer", async () => {
     const { result } = await mountWithFirstPaymentChecking();
 

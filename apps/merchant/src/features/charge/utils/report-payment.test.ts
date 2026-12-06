@@ -143,8 +143,8 @@ describe("reportPaymentUntilAgreed", () => {
     expect(seen).toHaveLength(3);
   });
 
-  it("keeps the first signature: a paid charge with another one doesn't agree", async () => {
-    const { api } = setup([
+  it("stops when the charge is paid by another signature", async () => {
+    const { api, seen } = setup([
       () =>
         json({
           ...PAID,
@@ -152,7 +152,38 @@ describe("reportPaymentUntilAgreed", () => {
         }),
     ]);
 
-    await expect(report(api, [])).resolves.toBe("unanswered");
+    await expect(report(api, [250])).resolves.toBe("paid-by-another");
+    expect(seen).toHaveLength(2);
+  });
+
+  it("gives up when the session never opens", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request, init?: RequestInit) => {
+        const request = new Request(input, init);
+        seen.push(new URL(request.url).pathname);
+        // The session request never answers, and gets no signal.
+        return new Promise<Response>(() => {});
+      }),
+    );
+    const { apiClient } = createApiSessions({
+      baseUrl: "https://api.test",
+      kind: "merchant",
+    });
+    const api = apiClient({
+      address: MERCHANT,
+      identity: { getIdToken: () => Promise.resolve("id-token") },
+    });
+
+    const outcome = reportPaymentUntilAgreed(api, REFERENCE, SIGNATURE, {
+      abortSignal: new AbortController().signal,
+      retryDelaysMs: [250],
+      attemptTimeoutMs: 1000,
+    });
+    await vi.advanceTimersByTimeAsync(2 * 1000 + 250);
+
+    await expect(outcome).resolves.toBe("unanswered");
   });
 
   it("stops at a refusal: the payment pays another charge", async () => {

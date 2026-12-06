@@ -164,7 +164,8 @@ export async function waitForPayment(
       checking -= 1;
       // Once paid, stay "checking" until the caller shows it: going back to
       // waiting first flashes "Esperando pago…" before "Pagado".
-      if (checking === 0 && !paid) onChecking?.(false);
+      // Not once we're done: the caller owns the state from then on.
+      if (checking === 0 && !paid && !signal.aborted) onChecking?.(false);
     }
   }
 

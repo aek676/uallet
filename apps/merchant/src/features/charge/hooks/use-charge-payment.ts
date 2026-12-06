@@ -36,11 +36,12 @@ export function useChargePayment(charge: Charge) {
   const client = useClient<SolanaClient>();
   const api = useMerchantApi();
   const [checking, setChecking] = useState(false);
+  // Transactions the API says paid another charge: not this one's payment.
+  // Kept across `retry`, so a restarted watcher doesn't detect them again.
+  const [refused] = useState(() => new Set<Signature>());
 
   const { dispatch, data, isError, isRunning } = useAction(
     async (abortSignal: AbortSignal) => {
-      // Transactions the API says paid another charge: not this one's payment.
-      const refused = new Set<Signature>();
       for (;;) {
         const payment = await waitForPayment(
           createRpcPaymentSource(client),
@@ -59,7 +60,9 @@ export function useChargePayment(charge: Charge) {
           payment.signature,
           { abortSignal },
         );
-        if (outcome === "rejected") {
+        // The API credited another transaction: this one isn't the payment
+        // it recorded. Keep listening: the watcher finds the credited one.
+        if (outcome === "rejected" || outcome === "paid-by-another") {
           refused.add(payment.signature);
           setChecking(false);
           continue;
