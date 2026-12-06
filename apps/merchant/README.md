@@ -102,7 +102,7 @@ English by default, Spanish as an option. The language is the one picked in the 
 - `m.<key>()` from `#/paraglide/messages.js` returns a text in the current language.
 - Amounts, numbers and dates go through `#/lib/format`, in `en-US` or `es-ES`.
 - Texts built outside a render (Zod errors, lookup tables) are functions, so they come out in the language at the time they're used.
-- Tests run outside a browser, so they get English.
+- Tests in Node (`*.test.ts`) run outside a browser, so they get English. The browser tests (`*.test.tsx`) would detect the machine's language, so [`src/testing/browser-setup.ts`](src/testing/browser-setup.ts) pins it to English; they still assert with `m.<key>()`.
 - Paraglide also saves the detected language on the first visit (`localStorage`, `uallet:locale`): a device keeps the language it first opened with until someone picks another.
 
 ## Charges
@@ -165,6 +165,23 @@ The end-to-end time (the student's tap to "Paid") can't be computed in the apps:
 | Look-back (notification lost) | 6        | 1.0-1.8 s                                    | ~2.3 s              |
 
 Validating takes ~70 ms (p95 82 ms). With a notification, the merchant knows within ~0.1 s of the student.
+
+## Tests
+
+`aube run test --filter merchant` runs two [Vitest projects](https://vitest.dev/guide/projects) (both defined in [`vite.config.ts`](vite.config.ts), inheriting its plugins):
+
+| Project   | Files        | Runs in                                                                                                                                                                                                |
+| --------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unit`    | `*.test.ts`  | Node: logic with fake timers and a stubbed `fetch`.                                                                                                                                                    |
+| `browser` | `*.test.tsx` | Headless Chromium, through [Vitest Browser Mode](https://vitest.dev/guide/browser/): components and hooks, rendered with [`vitest-browser-react`](https://github.com/vitest-dev/vitest-browser-react). |
+
+A test that renders React goes in a `.test.tsx`; everything else stays in Node. Browser Mode can't `vi.spyOn` a module's exports: mock a module with `vi.mock(import("#/…"), factory)`.
+
+The browser project needs Chromium, which Playwright downloads once to `~/.cache/ms-playwright` (CI also installs the system libraries with `--with-deps`):
+
+```sh
+aube --filter merchant exec playwright install chromium
+```
 
 ## Known issues
 

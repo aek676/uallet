@@ -107,6 +107,10 @@ jobs:
         with:
           turbo-cache: true
 
+      # The merchant's component tests run in Chromium (Vitest Browser Mode).
+      - name: Install Chromium
+        run: aube --filter merchant exec --no-install playwright install --with-deps chromium
+
       - name: Test
         run: aube exec --no-install turbo run test --continue=dependencies-successful
 
