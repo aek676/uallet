@@ -1,4 +1,3 @@
-import type { Address } from "@solana/kit";
 import { LoaderCircleIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -28,15 +27,14 @@ const ERROR_MESSAGES: Record<QrScannerError, () => string> = {
 };
 
 type QrScannerProps = {
-  payer: Address;
   onLink: (link: PaymentLink) => void;
   onCancel: () => void;
 };
 
-export function QrScanner({ payer, onLink, onCancel }: QrScannerProps) {
+export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [rejection, setRejection] = useState<string | null>(null);
-  const schema = createPaymentLinkSchema(payer);
+  const schema = createPaymentLinkSchema();
 
   const { error, scanning } = useQrScanner(videoRef, (values) => {
     const results = [...new Set(values)].map((value) =>

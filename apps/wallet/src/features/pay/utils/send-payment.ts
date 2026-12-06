@@ -10,8 +10,7 @@ import {
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
-import { PAYMENT_TOKEN } from "@repo/payments/config";
-import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
+import type { TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
 
 import type {
@@ -47,21 +46,17 @@ function problemOf(error: {
 /**
  * Asks the API for the transaction that pays `link` from `account`: the
  * `POST` of the charge's Solana Pay transaction request, made to our own API
- * whatever the link's host (it's always ours: `createPaymentLinkSchema`). A
- * short link posts only its reference: the API builds from the stored charge.
+ * whatever the link's host (it's always ours: `createPaymentLinkSchema`). The
+ * link posts only its reference: the API builds from the stored charge.
  */
 export async function requestPaymentTransaction(
   api: ApiClient,
   link: PaymentLink,
   account: Address,
 ): Promise<PaymentTransactionResponse> {
-  const { data, error } =
-    link.kind === "charge-link"
-      ? await api.pay({ reference: link.reference }).post({ account })
-      : await api.pay.post(
-          { account },
-          { query: toChargeQuery(link.request, PAYMENT_TOKEN.decimals) },
-        );
+  const { data, error } = await api
+    .pay({ reference: link.reference })
+    .post({ account });
   if (error) {
     const problem = problemOf(error);
     throw new PaymentRequestError(error.status, {

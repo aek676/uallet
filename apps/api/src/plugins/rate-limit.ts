@@ -21,7 +21,6 @@ export function createRateLimiters(
     session: limiter("session"),
     merchantSession: limiter("merchantSession"),
     registryReads: limiter("registryReads"),
-    pay: limiter("pay"),
     readCharge: limiter("readCharge"),
     payCharge: limiter("payCharge"),
     buildsPerCharge: limiter("buildsPerCharge"),
