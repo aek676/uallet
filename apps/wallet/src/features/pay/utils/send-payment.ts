@@ -7,46 +7,67 @@ import {
   type Signature,
   type TransactionSigner,
 } from "@solana/kit";
+import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { toChargeQuery, type TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
 
-import { PaymentSendError } from "#/features/pay/utils/payment-failure";
+import type {
+  NotPayableProblem,
+  PaymentLink,
+} from "#/features/pay/utils/payable-charge";
+import {
+  PaymentRequestError,
+  PaymentSendError,
+} from "#/features/pay/utils/payment-failure";
 import {
   checkPaymentTransaction,
   type PaymentTransactionResponse,
   signPaymentTransaction,
 } from "#/features/pay/utils/payment-transaction";
 
-/** The API didn't give us the transaction: nothing was signed. */
-export class PaymentRequestError extends Error {
-  readonly status: number;
+const CHARGE_NOT_PAYABLE = z.object({
+  error: z.literal("charge_not_payable"),
+  status: z.enum(["paid", "cancelled", "expired"]),
+});
 
-  constructor(status: number, options?: ErrorOptions) {
-    super(`The API couldn't build the payment (${status})`, options);
-    this.name = "PaymentRequestError";
-    this.status = status;
-  }
+/** Why the API refused to build the payment, when it says so. */
+function problemOf(error: {
+  status: number;
+  value: unknown;
+}): NotPayableProblem | undefined {
+  if (error.status === 404) return "not-found";
+  if (error.status !== 409) return undefined;
+  const parsed = CHARGE_NOT_PAYABLE.safeParse(error.value);
+  return parsed.success ? parsed.data.status : undefined;
 }
 
 /**
- * Asks the API for the transaction that pays `request` from `account`: the
+ * Asks the API for the transaction that pays `link` from `account`: the
  * `POST` of the charge's Solana Pay transaction request, made to our own API
- * whatever the link's host (it's always ours: `createPaymentLinkSchema`).
+ * whatever the link's host (it's always ours: `createPaymentLinkSchema`). A
+ * short link posts only its reference: the API builds from the stored charge.
  */
 export async function requestPaymentTransaction(
   api: ApiClient,
-  request: TransferRequest,
+  link: PaymentLink,
   account: Address,
 ): Promise<PaymentTransactionResponse> {
-  const { data, error } = await api.pay.post(
-    { account },
-    { query: toChargeQuery(request, PAYMENT_TOKEN.decimals) },
-  );
+  const { data, error } =
+    link.kind === "charge-link"
+      ? await api.pay({ reference: link.reference }).post({ account })
+      : await api.pay.post(
+          { account },
+          { query: toChargeQuery(link.request, PAYMENT_TOKEN.decimals) },
+        );
   if (error) {
-    throw new PaymentRequestError(error.status, { cause: error.value });
+    const problem = problemOf(error);
+    throw new PaymentRequestError(error.status, {
+      cause: error.value,
+      ...(problem === undefined ? {} : { problem }),
+    });
   }
   return data;
 }

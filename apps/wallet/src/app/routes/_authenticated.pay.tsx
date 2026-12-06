@@ -18,8 +18,7 @@ function Pay() {
   const { link } = Route.useSearch();
   const { address } = useConnectedAccount();
   const navigate = Route.useNavigate();
-  // Memoized: `PayCharge` checks again whether it's paid for each new request
-  // object.
+  // Memoized: `PayCharge` loads once per link object.
   const result = useMemo(
     () => checkPaymentLink(link, address),
     [link, address],
@@ -40,7 +39,7 @@ function Pay() {
       {/* Keyed: another link is another payment, from scratch. */}
       <PayCharge
         key={link}
-        request={result.request}
+        link={result.link}
         onClose={() => void navigate({ to: "/", replace: true })}
       />
     </>

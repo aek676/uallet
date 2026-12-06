@@ -1,9 +1,8 @@
 import { sendAndConfirmTransactionFactory } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 
-import type { TransferRequest } from "@repo/payments/solana-pay";
-
 import { recordSentPayment } from "#/features/pay/stores/sent-payments";
+import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
 import {
   type PaymentMarks,
@@ -36,7 +35,7 @@ export function usePayment() {
   // `useAction`'s abort signal isn't forwarded on purpose: once a payment is
   // on its way it can't be cancelled, and we always want to know how it ended.
   const { dispatch, data, error, isRunning } = useAction(
-    async (_signal: AbortSignal, request: TransferRequest) => {
+    async (_signal: AbortSignal, charge: PayableCharge) => {
       const marks: PaymentMarks = { startedAt: Date.now() };
       const timedSigner = withSignTiming(signer, {
         onStart: () => {
@@ -54,10 +53,10 @@ export function usePayment() {
         });
 
         const signature = await sendPayment({
-          request,
+          request: charge.request,
           signer: timedSigner,
-          requestTransaction: (charge) =>
-            requestPaymentTransaction(api, charge, signer.address),
+          requestTransaction: () =>
+            requestPaymentTransaction(api, charge.link, signer.address),
           getLatestBlockhash: async () => {
             const { value } = await rpc
               .getLatestBlockhash({ commitment: "confirmed" })
@@ -69,14 +68,14 @@ export function usePayment() {
         });
         const confirmedAt = Date.now();
 
-        recordSentPayment(request, signature, true);
+        recordSentPayment(charge.request, signature, true);
         const timing = toPaymentTiming(signature, marks, confirmedAt);
         if (timing) paymentTimings.add(timing);
         return { signature, timing };
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
-          recordSentPayment(request, failure.signature, false);
+          recordSentPayment(charge.request, failure.signature, false);
         }
         throw sendError;
       }

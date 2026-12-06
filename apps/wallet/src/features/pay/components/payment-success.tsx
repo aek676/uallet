@@ -3,7 +3,6 @@ import { CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
-import type { TransferRequest } from "@repo/payments/solana-pay";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -13,19 +12,20 @@ import {
   CardTitle,
 } from "@repo/ui/components/card";
 
+import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { formatDuration, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { type PaymentTiming, totalMs } from "#/stores/payment-timings";
 
 type PaymentSuccessProps = {
-  request: TransferRequest;
+  charge: PayableCharge;
   signature: Signature;
   timing: PaymentTiming | null;
   onDone: () => void;
 };
 
 export function PaymentSuccess({
-  request,
+  charge,
   signature,
   timing,
   onDone,
@@ -43,15 +43,13 @@ export function PaymentSuccess({
           </p>
         )}
         <p className="text-5xl font-semibold tabular-nums">
-          {formatEuros(request.amount, PAYMENT_TOKEN.decimals)}
+          {formatEuros(charge.request.amount, PAYMENT_TOKEN.decimals)}
         </p>
       </CardHeader>
       <CardContent className="flex flex-col items-center gap-2 text-sm">
-        {request.label && (
-          <p className="wrap-break-word text-muted-foreground">
-            {request.label}
-          </p>
-        )}
+        <p className="wrap-break-word text-muted-foreground">
+          {charge.merchant.name}
+        </p>
         <a
           href={getExplorerTransactionUrl(signature)}
           target="_blank"

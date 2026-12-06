@@ -3,7 +3,6 @@ import { LoaderCircleIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
-import type { TransferRequest } from "@repo/payments/solana-pay";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -13,6 +12,7 @@ import {
   CardTitle,
 } from "@repo/ui/components/card";
 
+import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import {
   type PaymentFailure,
   paymentFailureMessage,
@@ -21,7 +21,7 @@ import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
 type PaymentConfirmationProps = {
-  request: TransferRequest;
+  charge: PayableCharge;
   paying: boolean;
   failure: PaymentFailure | null;
   /** A payment for this charge already on chain, if any. */
@@ -31,18 +31,21 @@ type PaymentConfirmationProps = {
 };
 
 export function PaymentConfirmation({
-  request,
+  charge,
   paying,
   failure,
   earlierPayment,
   onPay,
   onCancel,
 }: PaymentConfirmationProps) {
-  const { amount, label, message, recipient } = request;
+  const { amount, message, recipient } = charge.request;
   // It may have gone through, or it already did: paying again would charge
   // twice. While paying, a payment that shows up is ours.
   const alreadyPaid = earlierPayment !== null && !paying;
-  const canPay = failure?.kind !== "unknown" && !alreadyPaid;
+  const canPay =
+    failure?.kind !== "unknown" &&
+    failure?.kind !== "not-payable" &&
+    !alreadyPaid;
 
   return (
     <Card className="w-full max-w-sm">
@@ -60,11 +63,10 @@ export function PaymentConfirmation({
           <div>
             <dt className="text-muted-foreground">{m.wallet_confirm_to()}</dt>
             <dd className="font-medium wrap-break-word">
-              {label ?? m.wallet_confirm_unnamed()}
+              {charge.merchant.name}
             </dd>
-            <dd className="font-mono text-xs break-all">{recipient}</dd>
             <dd className="text-xs text-muted-foreground">
-              {m.wallet_confirm_name_unverified()}
+              {m.wallet_confirm_name_verified()}
             </dd>
           </div>
           <div>
@@ -79,6 +81,12 @@ export function PaymentConfirmation({
             </dd>
           </div>
         </dl>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">
+            {m.wallet_confirm_address()}
+          </summary>
+          <p className="mt-1 font-mono text-xs break-all">{recipient}</p>
+        </details>
         {alreadyPaid && !failure && (
           <div role="alert" className="text-sm text-destructive">
             <p>{m.wallet_confirm_already_paid()}</p>

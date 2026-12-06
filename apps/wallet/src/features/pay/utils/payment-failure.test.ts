@@ -11,10 +11,11 @@ import { PAYMENT_TRANSFER_INDEX } from "@repo/payments/transfer";
 
 import {
   classifyPaymentFailure,
+  PaymentRequestError,
   PaymentSendError,
+  paymentFailureMessage,
 } from "#/features/pay/utils/payment-failure";
 import { UnexpectedPaymentTransactionError } from "#/features/pay/utils/payment-transaction";
-import { PaymentRequestError } from "#/features/pay/utils/send-payment";
 
 const SIGNATURE = signature(
   "2eQV3QW28jCTtWUjK8Fvc41Nq2k3i3iR9MXja1fBynPhmLy6qt1LBGAyfgeGtMy1zDEEeXZb2e1T3tswtE648C6v",
@@ -133,5 +134,21 @@ describe("classifyPaymentFailure", () => {
     ["something that isn't an error", "boom"],
   ])("says failed when nothing was sent: %s", (_, error) => {
     expect(classifyPaymentFailure(error)).toEqual({ kind: "failed" });
+  });
+
+  it("says not payable when the API says why", () => {
+    expect(
+      classifyPaymentFailure(
+        new PaymentRequestError(409, { problem: "expired" }),
+      ),
+    ).toEqual({ kind: "not-payable", problem: "expired" });
+  });
+});
+
+describe("paymentFailureMessage", () => {
+  it("gives the charge's own reason", () => {
+    expect(
+      paymentFailureMessage({ kind: "not-payable", problem: "expired" }),
+    ).toBe("This charge has expired. Ask the merchant for a new one.");
   });
 });

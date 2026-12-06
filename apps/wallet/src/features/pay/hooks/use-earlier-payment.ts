@@ -15,10 +15,12 @@ const LIMIT = 5;
  * the confirmation. It never delays paying: until it answers, and if it
  * fails, it's `null`.
  */
-export function useEarlierPayment(request: TransferRequest): Signature | null {
+export function useEarlierPayment(
+  request: Pick<TransferRequest, "reference">,
+): Signature | null {
   const { rpc } = useClient<SolanaClient>();
   const [found, setFound] = useState<{
-    request: TransferRequest;
+    request: Pick<TransferRequest, "reference">;
     signature: Signature;
   }>();
 
