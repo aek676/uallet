@@ -36,7 +36,6 @@ const VIAS: readonly {
   },
 ];
 
-/** How many of the last payments to list. */
 const RECENT = 5;
 
 function ViaRow({
@@ -78,7 +77,6 @@ function ViaRow({
   );
 }
 
-/** How the last payments were detected on this device, and how fast. */
 export function MetricsCard() {
   const timings = useSyncExternalStore(
     chargeTimings.subscribe,

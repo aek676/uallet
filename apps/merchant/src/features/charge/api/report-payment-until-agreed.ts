@@ -2,7 +2,10 @@ import { type Address, getAbortablePromise, type Signature } from "@solana/kit";
 
 import type { ApiClient } from "@repo/api-client/client";
 
-import { reportStoredChargePayment } from "#/features/charge/utils/charges-api";
+import {
+  paysAnotherCharge,
+  reportChargePayment,
+} from "#/features/charge/api/report-charge-payment";
 
 const RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
 
@@ -75,23 +78,21 @@ export async function reportPaymentUntilAgreed(
       try {
         // The combined signal governs the whole report, session included.
         const attempt = AbortSignal.any([abortSignal, deadline.signal]);
-        const result = await getAbortablePromise(
-          reportStoredChargePayment(api, reference, signature, attempt),
+        const record = await getAbortablePromise(
+          reportChargePayment({ api, reference, signature, signal: attempt }),
           attempt,
-        ).catch(() => {
-          // A screen abort ends the wait; a deadline is a failed try.
-          abortSignal.throwIfAborted();
-          return null;
-        });
-        if (result && !result.ok && result.error === "pays-another-charge") {
-          return "rejected";
-        }
-        if (result?.ok && result.record.status === "paid") {
+        );
+        if (record.status === "paid") {
           // Paid is final: another signature won, so this isn't its receipt.
-          return result.record.paidSignature === signature
+          return record.paidSignature === signature
             ? "agreed"
             : "paid-by-another";
         }
+      } catch (error) {
+        // A screen abort ends the wait; a deadline or a failure is a failed
+        // try, unless the API refused the transaction.
+        abortSignal.throwIfAborted();
+        if (paysAnotherCharge(error)) return "rejected";
       } finally {
         clearTimeout(timer);
       }

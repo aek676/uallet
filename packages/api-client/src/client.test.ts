@@ -37,4 +37,19 @@ describe("createApiClient", () => {
     const { data } = await api.auth.session.post({ address: "a" });
     expect(data?.expiresAt).toBe(expiresAt);
   });
+
+  // `unwrap` and the apps rely on it: a request that never got a response
+  // is an `error`, never a rejection.
+  it("answers what its fetcher throws as an error, without rejecting", async () => {
+    const cause = new TypeError("Failed to fetch");
+    const fetcher = vi.fn<Fetcher>(() => Promise.reject(cause));
+    const api = createApiClient({ baseUrl: "https://api.test", fetcher });
+
+    const { data, error, response } = await api.merchant.me.get();
+
+    expect(data).toBeNull();
+    expect(response).toBeUndefined();
+    expect(error?.status).toBe(503);
+    expect(error?.value).toBe(cause);
+  });
 });

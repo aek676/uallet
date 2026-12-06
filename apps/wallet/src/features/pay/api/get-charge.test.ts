@@ -12,8 +12,8 @@ import {
 
 import {
   type ChargeLoadResult,
-  loadCharge,
-} from "#/features/pay/utils/load-charge";
+  loadPayableCharge,
+} from "#/features/pay/api/get-charge";
 import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 
 const API_URL = "https://api.test";
@@ -140,11 +140,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("loadCharge", () => {
+describe("loadPayableCharge", () => {
   it("reads a short link from the API and never shows its label", async () => {
     const { api, rpc, apiRequests } = setup();
 
-    const result = await loadCharge(shortLink, { api, rpc, payer: PAYER });
+    const result = await loadPayableCharge(shortLink, {
+      api,
+      rpc,
+      payer: PAYER,
+    });
 
     expect(
       apiRequests.map(
@@ -170,7 +174,7 @@ describe("loadCharge", () => {
   it("asks the RPC for the attestation at confirmed", async () => {
     const { api, rpc, rpcCalls } = setup();
 
-    await loadCharge(shortLink, { api, rpc, payer: PAYER });
+    await loadPayableCharge(shortLink, { api, rpc, payer: PAYER });
 
     expect(rpcCalls).toEqual([
       {
@@ -188,7 +192,7 @@ describe("loadCharge", () => {
       });
 
       await expect(
-        loadCharge(shortLink, { api, rpc, payer: PAYER }),
+        loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
       ).resolves.toEqual({ ok: false, retryable: false, problem: status });
       expect(rpcCalls).toEqual([]);
     },
@@ -200,7 +204,7 @@ describe("loadCharge", () => {
     });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({ ok: false, retryable: false, problem: "not-found" });
   });
 
@@ -218,7 +222,7 @@ describe("loadCharge", () => {
       const { api, rpc } = setup(options);
 
       await expect(
-        loadCharge(shortLink, { api, rpc, payer: PAYER }),
+        loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
       ).resolves.toEqual({
         ok: false,
         retryable: true,
@@ -231,7 +235,7 @@ describe("loadCharge", () => {
     const { api, rpc } = setup({ rpcFailure: new Error("fetch failed") });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({
       ok: false,
       retryable: true,
@@ -250,7 +254,7 @@ describe("loadCharge", () => {
     });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({ ok: false, retryable: false, problem: "invalid" });
   });
 
@@ -260,7 +264,7 @@ describe("loadCharge", () => {
     });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({ ok: false, retryable: false, problem: "wrong-token" });
   });
 
@@ -270,7 +274,7 @@ describe("loadCharge", () => {
     });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({
       ok: false,
       retryable: false,
@@ -282,7 +286,7 @@ describe("loadCharge", () => {
     const { api, rpc } = setup({ rpcAccount: null });
 
     await expect(
-      loadCharge(shortLink, { api, rpc, payer: PAYER }),
+      loadPayableCharge(shortLink, { api, rpc, payer: PAYER }),
     ).resolves.toEqual({
       ok: false,
       retryable: false,

@@ -1,9 +1,14 @@
 import { address } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createApiSessions } from "@repo/api-client/session";
+import { ApiError } from "@repo/api-client/errors";
+import { ApiSessionError, createApiSessions } from "@repo/api-client/session";
 
-import { loadMerchant } from "#/utils/load-merchant";
+import {
+  getMerchant,
+  merchantCheckFromData,
+  merchantCheckFromError,
+} from "#/api/get-merchant";
 
 const BASE_URL = "https://api.test";
 const MERCHANT = address("11111111111111111111111111111111");
@@ -52,18 +57,24 @@ function setup({
     address: MERCHANT,
     identity: { getIdToken: () => Promise.resolve("id-token") },
   });
-  return { api, requests };
+  /** `getMerchant`, read as the login gate reads it. */
+  const check = () =>
+    getMerchant({ api }).then(
+      (data) => merchantCheckFromData(MERCHANT, data),
+      merchantCheckFromError,
+    );
+  return { check, requests };
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("loadMerchant", () => {
+describe("getMerchant, as a check", () => {
   it("reads the merchant, with the name of its attestation", async () => {
-    const { api, requests } = setup({});
+    const { check, requests } = setup({});
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(check()).resolves.toEqual({
       status: "merchant",
       merchant: { address: MERCHANT, name: "Cafetería Central" },
     });
@@ -74,32 +85,32 @@ describe("loadMerchant", () => {
   });
 
   it("is not a merchant when the API refuses the session", async () => {
-    const { api, requests } = setup({
+    const { check, requests } = setup({
       session: () => json({ error: "not_a_merchant" }, 403),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(check()).resolves.toEqual({
       status: "not-a-merchant",
     });
     expect(requests).toEqual(["POST /auth/merchant-session"]);
   });
 
   it("is not a merchant when the route answers 403", async () => {
-    const { api } = setup({
+    const { check } = setup({
       me: () => json({ error: "not_a_merchant" }, 403),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(check()).resolves.toEqual({
       status: "not-a-merchant",
     });
   });
 
   it("is expired when the identity token is refused", async () => {
-    const { api } = setup({
+    const { check } = setup({
       session: () => json({ error: "invalid_token" }, 401),
     });
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(check()).resolves.toEqual({
       status: "error",
       reason: "expired",
     });
@@ -133,9 +144,9 @@ describe("loadMerchant", () => {
   ] satisfies [string, Routes][])(
     "is unavailable when %s",
     async (_, routes) => {
-      const { api } = setup(routes);
+      const { check } = setup(routes);
 
-      await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+      await expect(check()).resolves.toEqual({
         status: "error",
         reason: "unavailable",
       });
@@ -143,13 +154,37 @@ describe("loadMerchant", () => {
   );
 
   it("is unavailable when the API is unreachable", async () => {
-    const { api } = setup({});
+    const { check } = setup({});
     vi.stubGlobal(
       "fetch",
       vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
     );
 
-    await expect(loadMerchant(api, MERCHANT)).resolves.toEqual({
+    await expect(check()).resolves.toEqual({
+      status: "error",
+      reason: "unavailable",
+    });
+  });
+});
+
+describe("merchantCheckFromError", () => {
+  it("is not a merchant on the route's 403", () => {
+    const response = new Response(null, { status: 403 });
+    expect(merchantCheckFromError(new ApiError("403", { response }))).toEqual({
+      status: "not-a-merchant",
+    });
+  });
+
+  it("only reads the session's refusal when there was no response", () => {
+    const cause = new ApiSessionError("expired", { status: 401 });
+    expect(merchantCheckFromError(new ApiError("x", { cause }))).toEqual({
+      status: "error",
+      reason: "expired",
+    });
+  });
+
+  it("is unavailable for anything that isn't an ApiError", () => {
+    expect(merchantCheckFromError(new TypeError("boom"))).toEqual({
       status: "error",
       reason: "unavailable",
     });

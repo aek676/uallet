@@ -3,7 +3,7 @@ import { address, getBase58Decoder, signature } from "@solana/kit";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 
-import type { Charge } from "#/features/charge/utils/charges-api";
+import type { Charge } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
 
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");

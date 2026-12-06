@@ -162,7 +162,6 @@ type SeenRequest = {
   body: unknown;
 };
 
-/** Like `apiWith`, also recording what reached the API. */
 function recordingApi(answer: () => Response | Promise<Response>) {
   const seen: SeenRequest[] = [];
   vi.stubGlobal(

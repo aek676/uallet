@@ -4,6 +4,7 @@ The apps' client for our [API](../../apps/api/README.md): an [Eden Treaty](https
 
 - `@repo/api-client/client`: `createApiClient({ baseUrl, fetcher? })`, the typed client, and `resolveApiBaseUrl`. The only module that imports Eden and the API.
 - `@repo/api-client/session`: `createApiSessions({ baseUrl, kind })`, which opens and caches sessions and builds clients that send them.
+- `@repo/api-client/errors`: `unwrap`, which turns a Treaty answer into its data or an `ApiError`, and `isApiError`.
 
 ```ts
 // apps/<app>/src/lib/api-client.ts
@@ -32,21 +33,37 @@ The app trades the user's identity token for a session of ours (see the API's [s
 
 ## Requests
 
-`apiClient({ identity, address })` is a Treaty client that sends the session as bearer. On a **401** (the session key changed, the clocks disagree, the session expired) it opens a new session and retries once; on anything else, including a 403, it doesn't. Treaty returns HTTP errors as values, `{ data, error }`:
+`apiClient({ identity, address })` is a Treaty client that sends the session as bearer. On a **401** (the session key changed, the clocks disagree, the session expired) it opens a new session and retries once; on anything else, including a 403, it doesn't.
+
+Treaty never rejects: it returns HTTP errors as values, `{ data, error, response }`, and so is whatever its fetcher throws (a 503 with `response` undefined and the cause in `error.value`). The apps don't read that shape: each call is one line that ends in `.then(unwrap)`, which resolves to the route's data, typed, or rejects with an `ApiError`:
 
 ```ts
-const { data, error, response } = await api.merchant.me.get();
+import { unwrap } from "@repo/api-client/errors";
 
-if (error) {
-  // error.status is a status the route declares and error.value its body,
-  // or 503 with what was thrown in error.value and `response` undefined:
-  // an ApiSessionError when the session couldn't be opened.
-  return;
-}
-data.name; // typed
+export const getMerchant = ({
+  api,
+  signal,
+}: {
+  api: ApiClient;
+  signal?: AbortSignal;
+}) => api.merchant.me.get({ fetch: { signal } }).then(unwrap); // { address: string; name: string }
 ```
 
-A 503 can mean two things: the route's own 503 (`rpc_unavailable`, with a `response`), or Treaty's for a request that never got one (`response` undefined, the cause in `error.value`). For a merchant, a session refused because it's no longer registered is `error.value instanceof ApiSessionError` with `code: "not_a_merchant"`; a 403 from the route itself is `response.status` 403. Either way, don't open sessions in a loop: each attempt reads the registry on-chain, and the API answers 429 past its limit; wait `retryAfterMs` before trying again.
+## Errors
+
+`ApiError` is a call that didn't answer its data:
+
+| Field          | With a response                                        | Without one (unreachable, session refused, aborted) |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------- |
+| `status`       | The response's status                                  | `undefined`                                         |
+| `code`         | `body.error` when it is a string (a proxy's 502: none) | `undefined`                                         |
+| `body`         | The body, untrusted: parse it to read more than `code` | `undefined`                                         |
+| `retryAfterMs` | From `Retry-After` (429)                               | `undefined`                                         |
+| `cause`        | —                                                      | What failed: an `ApiSessionError` for the session   |
+
+So a 503 can't be confused: the route's own (`rpc_unavailable`) has a `status`, a request that got no response has none. For a merchant, a session refused because it's no longer registered is `error.cause instanceof ApiSessionError` with `code: "not_a_merchant"`; a 403 from the route itself is `error.status === 403`. Either way, don't open sessions in a loop: each attempt reads the registry on-chain, and the API answers 429 past its limit; wait `retryAfterMs` before trying again.
+
+What an error means is the caller's business: the hook that reads the query, or the process that made the call, turns it into its own states (`not-found`, `not-a-merchant`…), with `isApiError`.
 
 ## The API's types
 

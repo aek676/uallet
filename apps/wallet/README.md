@@ -57,21 +57,18 @@ The wallet calls our [API](../api/README.md) at `VITE_API_URL`, derived from `AP
 
 **Session.** The client and the session live in [`@repo/api-client`](../../packages/api-client/README.md), shared with the merchant app. [`src/lib/api-client.ts`](src/lib/api-client.ts) builds the wallet's (`kind: "wallet"`, `VITE_API_URL`): `getApiSession({ identity, address })` trades the identity token for the API's own session, which lasts an hour. `identity` is an `IdTokenSource` (`getIdToken()`), which the login gate adapts from Web3Auth (`web3Auth.getAuthTokenInfo()`). The session stays in memory only, one per address, and is renewed a minute before it expires. `getApiSession` rejects with `ApiSessionError` (`status`, and `code`, typed from the API's error codes; on a 429 `rate_limited`, also `retryAfterMs`).
 
-**Requests.** Behind the login, call the API through `api` from `useConnectedAccount()` (`#/hooks/use-connected-account`), never with a bare `fetch`. The login gate (`src/app/routes/_authenticated.tsx`) builds it once per account with `apiClient({ identity, address })` from `#/lib/api-client`, so features don't touch the embedded wallet. It is an [Eden Treaty](https://elysiajs.com/eden/treaty/overview) client typed from the API's `App` type, which sends the session as bearer and, on a 401 (the API's session key changed, or the clocks disagree), opens a new one and retries once. Paths, bodies, responses and status codes are checked against the API's routes. Treaty returns HTTP errors as values, `{ data, error }`:
+**Server state.** Reads of the API are [TanStack Query](https://tanstack.com/query) queries, defined in `src/features/pay/api` next to the calls, each with its hook: the charge (with its merchant read from the chain, `useCharge`) and the earlier-payment check (`useEarlierPayment`, in `get-earlier-payment.ts`). The hooks take the client, the address and the RPC from context; `usePayableCharge`, in `hooks/`, only turns the charge into screen states. [`src/lib/query-client.ts`](src/lib/query-client.ts) turns off retries, refetching and staleness, and these queries aren't kept once their screen closes (`gcTime: 0`). Keys start with the account's address and logging out clears the cache. Reporting a payment (`reportPaidCharge`) and building its transaction aren't queries: they are steps of paying, which runs with `useAction` from `@solana/react`.
+
+**Requests.** Behind the login, call the API through `api` from `useConnectedAccount()` (`#/hooks/use-connected-account`), never with a bare `fetch`. The login gate (`src/app/routes/_authenticated.tsx`) builds it once per account with `apiClient({ identity, address })` from `#/lib/api-client`, so features don't touch the embedded wallet. It is an [Eden Treaty](https://elysiajs.com/eden/treaty/overview) client typed from the API's `App` type, which sends the session as bearer and, on a 401 (the API's session key changed, or the clocks disagree), opens a new one and retries once. Paths, bodies, responses and status codes are checked against the API's routes. Each call in `api/` is one line that ends in `.then(unwrap)`: it resolves to the route's data, typed, or rejects with an `ApiError` (see the [package README](../../packages/api-client/README.md#errors)):
 
 ```ts
-const { api } = useConnectedAccount();
-const { data, error } = await api.wallet.me.get();
-
-if (error) {
-  // error.status is a status the route declares and error.value its body,
-  // or 503 with what was thrown in error.value (see below)
-  return;
-}
-data.address; // typed
+export const getCharge = ({ api, reference, signal }: { … }) =>
+  api.pay({ reference }).get({ fetch: { signal } })
+    .then(unwrap)
+    .then((data) => chargeResponseSchema.parse(data)); // the API's answer is untrusted
 ```
 
-When the session can't be opened or the API can't be reached, there is no HTTP response: Treaty reports `error.status` 503, outside the route's types, with `response` undefined and the cause in `error.value` (an `ApiSessionError` when the session failed, e.g. the identity token expired and the user must log in again).
+When the session can't be opened or the API can't be reached, there is no HTTP response: the `ApiError` has no `status` and the cause in `cause` (an `ApiSessionError` when the session failed, e.g. the identity token expired and the user must log in again). The caller decides what an error means: `loadPayableCharge` turns a 404 into `not-found`, a body that isn't a charge into `invalid` and anything else into `api-unavailable` (retryable); `reportPaidCharge` only reads a 409.
 
 The wallet imports neither Eden nor the API: only `@repo/api-client` does, the API for its types only, so no server code reaches the bundle (see the [package README](../../packages/api-client/README.md#the-apis-types), which also explains the `Bun` types the API brings and why lint forbids the `Bun` global here). Changing a route in the API changes these types, so `lint` here fails where the wallet no longer matches.
 

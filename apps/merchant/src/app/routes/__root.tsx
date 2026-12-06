@@ -49,7 +49,6 @@ function RootLayout() {
           <LanguageMenu
             languages={LANGUAGES}
             value={getLocale()}
-            // Saves the choice and reloads the page in that language.
             onValueChange={(locale) => void setLocale(locale)}
             label={m.language_menu_label()}
           />

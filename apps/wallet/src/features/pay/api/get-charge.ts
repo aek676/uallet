@@ -1,7 +1,10 @@
 import type { Address } from "@solana/kit";
+import { useClient } from "@solana/react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
+import { isApiError, unwrap } from "@repo/api-client/errors";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { addressSchema } from "@repo/payments/schemas";
 import { findTransferRequestProblem } from "@repo/payments/solana-pay";
@@ -17,6 +20,8 @@ import type {
   PayableCharge,
   PaymentLink,
 } from "#/features/pay/utils/payable-charge";
+import { useConnectedAccount } from "#/hooks/use-connected-account";
+import type { SolanaClient } from "#/lib/solana-client";
 
 export type ChargeLoadResult =
   | { ok: true; charge: PayableCharge }
@@ -63,35 +68,54 @@ async function verifiedCharge(
 }
 
 /**
- * Loads the charge behind `link` and its merchant from the chain: the API's
- * `GET`, then the wallet's RPC. Never rejects.
+ * `GET /pay/:reference` with the payer's session: the charge, parsed. A body
+ * that isn't one rejects with a `ZodError`.
  */
-export async function loadCharge(
+export const getCharge = ({
+  api,
+  reference,
+  signal,
+}: {
+  api: ApiClient;
+  reference: Address;
+  signal?: AbortSignal;
+}) =>
+  api
+    .pay({ reference })
+    .get({ fetch: { signal } })
+    .then(unwrap)
+    .then((data) => chargeResponseSchema.parse(data));
+
+/**
+ * Why `getCharge` failed. A 404 is final; an answer that isn't a charge too.
+ * Anything else (no response, 401, 429, 5xx) may work if tried again, by hand.
+ */
+function chargeFailureOf(error: unknown): ChargeLoadResult {
+  if (error instanceof z.ZodError) {
+    return { ok: false, retryable: false, problem: "invalid" };
+  }
+  return isApiError(error) && error.status === 404
+    ? { ok: false, retryable: false, problem: "not-found" }
+    : apiUnavailable();
+}
+
+/**
+ * Loads the charge behind `link` and its merchant from the chain: the API's
+ * `GET`, then the wallet's RPC, and checks it can be paid. Never rejects.
+ */
+export async function loadPayableCharge(
   link: PaymentLink,
   deps: LoadChargeDeps,
 ): Promise<ChargeLoadResult> {
   const { reference } = link;
   const { api, payer, signal } = deps;
-  let data: unknown;
+  let charge: z.infer<typeof chargeResponseSchema>;
   try {
-    const result = await api.pay({ reference }).get({ fetch: { signal } });
-    if (result.error) {
-      // No response: the API or its session didn't answer. 401 and 429 come
-      // here too: trying again, by hand, may work.
-      if (!result.response) return apiUnavailable();
-      return result.error.status === 404
-        ? { ok: false, retryable: false, problem: "not-found" }
-        : apiUnavailable();
-    }
-    data = result.data;
-  } catch {
-    return apiUnavailable();
+    charge = await getCharge({ api, reference, signal });
+  } catch (error) {
+    return chargeFailureOf(error);
   }
 
-  const parsed = chargeResponseSchema.safeParse(data);
-  if (!parsed.success)
-    return { ok: false, retryable: false, problem: "invalid" };
-  const charge = parsed.data;
   if (charge.reference !== reference || BigInt(charge.amount) <= 0n) {
     return { ok: false, retryable: false, problem: "invalid" };
   }
@@ -115,4 +139,26 @@ export async function loadCharge(
   if (problem !== null) return { ok: false, retryable: false, problem };
 
   return verifiedCharge(request, link, deps);
+}
+
+/**
+ * The charge behind `link` as a query. It always answers: a failed load is
+ * data (`ChargeLoadResult`), and `refetch` tries again. It isn't kept once
+ * nobody watches it (`gcTime: 0`): paying a link again reads the charge again.
+ */
+export function getChargeQueryOptions(
+  link: PaymentLink,
+  deps: Omit<LoadChargeDeps, "signal">,
+) {
+  return queryOptions({
+    queryKey: ["wallet", deps.payer, "charges", link.reference],
+    queryFn: ({ signal }) => loadPayableCharge(link, { ...deps, signal }),
+    gcTime: 0,
+  });
+}
+
+export function useCharge(link: PaymentLink) {
+  const { api, address } = useConnectedAccount();
+  const { rpc } = useClient<SolanaClient>();
+  return useQuery(getChargeQueryOptions(link, { api, rpc, payer: address }));
 }

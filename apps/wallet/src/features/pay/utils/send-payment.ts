@@ -32,7 +32,6 @@ const CHARGE_NOT_PAYABLE = z.object({
   status: z.enum(["paid", "cancelled", "expired"]),
 });
 
-/** Why the API refused to build the payment, when it says so. */
 function problemOf(error: {
   status: number;
   value: unknown;

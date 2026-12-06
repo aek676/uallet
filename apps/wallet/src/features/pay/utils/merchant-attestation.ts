@@ -15,11 +15,6 @@ type MerchantNotRegistered = Extract<
   { registered: false }
 >;
 
-/**
- * What the chain says about `merchant`: its attestation and the name in it,
- * whether it has none the registry accepts, or whether the RPC couldn't
- * answer.
- */
 export type MerchantRead =
   | { status: "registered"; merchant: Merchant }
   | { status: "not-registered"; reason: MerchantNotRegistered["reason"] }

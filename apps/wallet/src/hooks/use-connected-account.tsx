@@ -25,7 +25,6 @@ type ConnectedAccountProviderProps = {
   children: ReactNode;
 };
 
-/** The Solana account of the session, for the routes behind the login. */
 export function ConnectedAccountProvider({
   address,
   signer,
@@ -48,7 +47,6 @@ export function ConnectedAccountProvider({
   );
 }
 
-/** Only inside `_authenticated` routes, which render once it's connected. */
 export function useConnectedAccount(): ConnectedAccount {
   const account = use(ConnectedAccountContext);
   if (!account) {

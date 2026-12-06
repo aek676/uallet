@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
 import { DeadEndCard } from "#/components/dead-end-card";
+import { useEarlierPayment } from "#/features/pay/api/get-earlier-payment";
 import { ChargeLoadCard } from "#/features/pay/components/charge-load-card";
 import { PaymentConfirmation } from "#/features/pay/components/payment-confirmation";
 import { PaymentSuccess } from "#/features/pay/components/payment-success";
-import { useCharge } from "#/features/pay/hooks/use-charge";
-import { useEarlierPayment } from "#/features/pay/hooks/use-earlier-payment";
+import { usePayableCharge } from "#/features/pay/hooks/use-payable-charge";
 import { usePayment } from "#/features/pay/hooks/use-payment";
 import { useSentPayment } from "#/features/pay/hooks/use-sent-payment";
 import {
@@ -17,7 +17,6 @@ import {
   type PaymentLink,
 } from "#/features/pay/utils/payable-charge";
 import type { PaymentFailure } from "#/features/pay/utils/payment-failure";
-import { useConnectedAccount } from "#/hooks/use-connected-account";
 import { m } from "#/paraglide/messages.js";
 
 type PayChargeProps = {
@@ -30,9 +29,8 @@ type PayChargeProps = {
  * per link: the payment lives as long as this component.
  */
 export function PayCharge({ link, onClose }: PayChargeProps) {
-  const { address } = useConnectedAccount();
   const { pay, paying, signature, timing, failure } = usePayment();
-  const state = useCharge(link, address);
+  const state = usePayableCharge(link);
   // Stable for the lifetime of the link: both checks read only the reference,
   // and the short link has it before the charge loads.
   const paymentReference = useMemo<Pick<TransferRequest, "reference">>(

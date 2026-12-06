@@ -17,7 +17,6 @@ import type { SolanaClient } from "#/lib/solana-client";
 
 const LOAD_TIMEOUT_MS = 10_000;
 
-/** What `getAccountInfo` and `accountNotifications` return (base64). */
 type AccountInfo = Readonly<{
   data: Base64EncodedDataResponse;
   lamports: bigint;
@@ -58,7 +57,6 @@ function readTokenBalance(
   }
 }
 
-/** `owner`'s associated token account for the payment token. */
 function usePaymentTokenAccount(owner: Address): Address | undefined {
   const [ata, setAta] = useState<{ owner: Address; ata: Address }>();
 
@@ -72,7 +70,6 @@ function usePaymentTokenAccount(owner: Address): Address | undefined {
     };
   }, [owner]);
 
-  // Never return the previous owner's account while deriving the new one.
   return ata?.owner === owner ? ata.ata : undefined;
 }
 
@@ -105,9 +102,7 @@ export function usePaymentTokenBalance(owner: Address) {
   const invalid = balance && "invalid" in balance ? balance.invalid : undefined;
 
   return {
-    /** `undefined` until the first valid value arrives. */
     amount: balance && "amount" in balance ? balance.amount : undefined,
-    // Even with a previous balance: a stale amount must not pass for current.
     error:
       status === "error"
         ? error

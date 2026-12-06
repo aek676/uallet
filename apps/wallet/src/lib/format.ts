@@ -7,8 +7,6 @@ import {
 
 import { intlLocale } from "#/lib/i18n";
 
-// `@repo/payments/format` in the app's language.
-
 export function formatEuros(units: bigint, decimals: number): string {
   return formatEurosIn(units, decimals, intlLocale());
 }

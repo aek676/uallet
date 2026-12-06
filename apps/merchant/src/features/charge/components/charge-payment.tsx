@@ -8,7 +8,7 @@ import { ChargeChecking } from "#/features/charge/components/charge-checking";
 import { ChargePaid } from "#/features/charge/components/charge-paid";
 import { ChargeQr } from "#/features/charge/components/charge-qr";
 import { useChargePayment } from "#/features/charge/hooks/use-charge-payment";
-import type { Charge } from "#/features/charge/utils/charges-api";
+import type { Charge } from "#/features/charge/utils/charge";
 import { m } from "#/paraglide/messages.js";
 
 type ChargePaymentProps = {

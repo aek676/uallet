@@ -79,7 +79,6 @@ function SolBalance({ owner }: { owner: Address }) {
 function TokenBalance({ owner }: { owner: Address }) {
   const { amount, error, refreshing, refresh } = usePaymentTokenBalance(owner);
 
-  // Even with a previous balance: a stale amount must not pass for current.
   if (error) {
     return (
       <LoadError

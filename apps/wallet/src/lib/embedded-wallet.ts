@@ -19,5 +19,4 @@ const embeddedWallet = createWeb3AuthWallet({
   language: getLocale(),
 });
 
-/** Mounts the embedded wallet for `useEmbeddedWallet()`. */
 export const EmbeddedWalletProvider = embeddedWallet.Provider;

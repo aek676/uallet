@@ -50,7 +50,6 @@ const STAGES: readonly {
   },
 ];
 
-/** How many of the last payments to list. */
 const RECENT = 5;
 
 function StageRow({
@@ -83,7 +82,6 @@ function StageRow({
   );
 }
 
-/** How long the last payments made from this device took, by stage. */
 export function MetricsCard() {
   const timings = useSyncExternalStore(
     paymentTimings.subscribe,

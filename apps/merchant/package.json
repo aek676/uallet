@@ -29,6 +29,7 @@
     "@solana/kit-plugin-rpc": "catalog:solana",
     "@solana/react": "catalog:solana",
     "@tanstack/react-form": "catalog:forms",
+    "@tanstack/react-query": "catalog:query",
     "@tanstack/react-router": "catalog:router",
     "lucide-react": "catalog:ui",
     "qrcode.react": "catalog:merchant",

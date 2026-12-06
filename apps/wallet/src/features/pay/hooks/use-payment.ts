@@ -1,6 +1,7 @@
 import { sendAndConfirmTransactionFactory } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 
+import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { recordSentPayment } from "#/features/pay/stores/sent-payments";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
@@ -8,7 +9,6 @@ import {
   type PaymentMarks,
   toPaymentTiming,
 } from "#/features/pay/utils/payment-timing";
-import { reportPaidCharge } from "#/features/pay/utils/report-payment";
 import {
   requestPaymentTransaction,
   sendPayment,
@@ -22,12 +22,6 @@ import { paymentTimings } from "#/stores/payment-timings";
  * Pays a charge (`sendPayment`) and waits for `confirmed`. Never retries on
  * its own: only the student can decide to try again, after seeing what
  * happened.
- *
- * It times each payment from the tap and keeps it in `paymentTimings`. A
- * payment that went out (confirmed, or `unknown`) goes to `sentPayments`.
- *
- * It pays from the connected account (`useConnectedAccount`), so it only works
- * behind the login.
  */
 export function usePayment() {
   const { signer, api } = useConnectedAccount();
@@ -72,13 +66,21 @@ export function usePayment() {
         recordSentPayment(charge.request, signature, true);
         const timing = toPaymentTiming(signature, marks, confirmedAt);
         if (timing) paymentTimings.add(timing);
-        void reportPaidCharge(api, charge.link.reference, signature);
+        void reportPaidCharge({
+          api,
+          reference: charge.link.reference,
+          signature,
+        });
         return { signature, timing };
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
           recordSentPayment(charge.request, failure.signature, false);
-          void reportPaidCharge(api, charge.link.reference, failure.signature);
+          void reportPaidCharge({
+            api,
+            reference: charge.link.reference,
+            signature: failure.signature,
+          });
         }
         throw sendError;
       }
@@ -89,7 +91,6 @@ export function usePayment() {
     pay: dispatch,
     paying: isRunning,
     signature: data?.signature,
-    /** `null` if the payment couldn't be timed. */
     timing: data?.timing ?? null,
     failure: error === undefined ? null : classifyPaymentFailure(error),
   };
