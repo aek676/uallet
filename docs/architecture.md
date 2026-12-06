@@ -423,36 +423,36 @@ Details and numbers: the _Known issues_ sections of the
 
 ## Where things live
 
-| Concept                         | File                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Payment token                   | `packages/payments/src/config.ts`                                                                                   |
-| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                                                               |
-| Payment transaction             | `packages/payments/src/transfer.ts`                                                                                 |
-| Building payments (server)      | `apps/api/src/routes/pay/`                                                                                          |
-| Payment validation              | `packages/payments/src/validate-payment.ts`                                                                         |
-| Charge creation (merchant)      | `apps/merchant/src/features/charge/utils/charges-api.ts`                                                            |
-| Charge rules (amount, concept)  | `packages/payments/src/charge.ts`                                                                                   |
-| Stored charges (server)         | `apps/api/src/routes/charges/`                                                                                      |
-| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                                                       |
-| Verifying payments (server)     | `apps/api/src/routes/charges/service.ts` (`reportPayment`), `apps/api/src/lib/solana-rpc.ts`                        |
-| Reporting a payment (apps)      | `apps/merchant/src/features/charge/utils/report-payment.ts`, `apps/wallet/src/features/pay/utils/report-payment.ts` |
-| Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `utils/load-merchant.ts`                                         |
-| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                                                           |
-| Merchant registry (write)       | `tools/registry/src/commands/`                                                                                      |
-| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                                                |
-| Loading a charge (wallet)       | `apps/wallet/src/features/pay/utils/load-charge.ts`                                                                 |
-| Merchants on-chain (wallet)     | `apps/wallet/src/features/pay/utils/merchant-attestation.ts`                                                        |
-| Charge types and texts (wallet) | `apps/wallet/src/features/pay/utils/payable-charge.ts`                                                              |
-| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`                                        |
-| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                                                         |
-| Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                                                |
-| Embedded wallet (Web3Auth)      | `packages/embedded-wallet/src/web3auth/`                                                                            |
-| Wallet and chain setup          | `apps/wallet/src/lib/embedded-wallet.ts`, `solana-client.ts`                                                        |
-| Network (chain, name, Explorer) | `packages/payments/src/config.ts` (`SOLANA_NETWORK`)                                                                |
-| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                                                 |
-| Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/`                               |
-| API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                                                   |
-| The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`                                          |
-| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`                                  |
-| API database and migrations     | `apps/api/src/lib/db/`, `apps/api/migrations/`, `compose.yaml`                                                      |
-| Texts                           | `packages/i18n/messages/{en,es}.json`                                                                               |
+| Concept                         | File                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Payment token                   | `packages/payments/src/config.ts`                                                                                                |
+| Solana Pay link build and parse | `packages/payments/src/solana-pay.ts`                                                                                            |
+| Payment transaction             | `packages/payments/src/transfer.ts`                                                                                              |
+| Building payments (server)      | `apps/api/src/routes/pay/`                                                                                                       |
+| Payment validation              | `packages/payments/src/validate-payment.ts`                                                                                      |
+| Charge creation (merchant)      | `apps/merchant/src/features/charge/api/create-charge.ts`                                                                         |
+| Charge rules (amount, concept)  | `packages/payments/src/charge.ts`                                                                                                |
+| Stored charges (server)         | `apps/api/src/routes/charges/`                                                                                                   |
+| Payment detection               | `apps/merchant/src/features/charge/utils/wait-for-payment.ts`                                                                    |
+| Verifying payments (server)     | `apps/api/src/routes/charges/service.ts` (`reportPayment`), `apps/api/src/lib/solana-rpc.ts`                                     |
+| Reporting a payment (apps)      | `apps/merchant/src/features/charge/api/report-payment-until-agreed.ts`, `apps/wallet/src/features/pay/api/report-paid-charge.ts` |
+| Merchant identity (app)         | `apps/merchant/src/hooks/use-merchant-access.tsx`, `api/get-merchant.ts`                                                         |
+| Merchant registry (read)        | `packages/payments/src/merchant-registry.ts`, `config.ts`                                                                        |
+| Merchant registry (write)       | `tools/registry/src/commands/`                                                                                                   |
+| Link checks (wallet)            | `apps/wallet/src/features/pay/utils/payment-link.ts`                                                                             |
+| Loading a charge (wallet)       | `apps/wallet/src/features/pay/api/get-charge.ts`                                                                                 |
+| Merchants on-chain (wallet)     | `apps/wallet/src/features/pay/utils/merchant-attestation.ts`                                                                     |
+| Charge types and texts (wallet) | `apps/wallet/src/features/pay/utils/payable-charge.ts`                                                                           |
+| Sending a payment               | `apps/wallet/src/features/pay/utils/send-payment.ts`, `hooks/use-payment.ts`                                                     |
+| Checking the API's transaction  | `apps/wallet/src/features/pay/utils/payment-transaction.ts`                                                                      |
+| Embedded wallet (interface)     | `packages/embedded-wallet/src/types.ts`, `react.tsx`                                                                             |
+| Embedded wallet (Web3Auth)      | `packages/embedded-wallet/src/web3auth/`                                                                                         |
+| Wallet and chain setup          | `apps/wallet/src/lib/embedded-wallet.ts`, `solana-client.ts`                                                                     |
+| Network (chain, name, Explorer) | `packages/payments/src/config.ts` (`SOLANA_NETWORK`)                                                                             |
+| API sessions (server)           | `apps/api/src/routes/auth/`, `apps/api/src/plugins/session-auth.ts`                                                              |
+| Merchant sessions (server)      | `apps/api/src/plugins/merchant-auth.ts`, `lib/merchant-lookup.ts`, `routes/merchant/`                                            |
+| API client and sessions (apps)  | `packages/api-client/src/client.ts`, `session.ts`                                                                                |
+| The apps' API sessions          | `apps/wallet/src/lib/api-client.ts`, `apps/merchant/src/lib/api-client.ts`                                                       |
+| API rate limits                 | `apps/api/src/plugins/rate-limit.ts`, `lib/rate-limit.ts`, `config/rate-limits.ts`                                               |
+| API database and migrations     | `apps/api/src/lib/db/`, `apps/api/migrations/`, `compose.yaml`                                                                   |
+| Texts                           | `packages/i18n/messages/{en,es}.json`                                                                                            |

@@ -5,7 +5,7 @@ import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 
-import { reportPaymentUntilAgreed } from "#/features/charge/utils/report-payment";
+import { reportPaymentUntilAgreed } from "#/features/charge/api/report-payment-until-agreed";
 
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
 const REFERENCE = createReference();

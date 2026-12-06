@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ApiClient } from "@repo/api-client/client";
 
+import { type StoredCharge } from "#/features/charge/api/charge-schemas";
 import {
   readStoredCharge,
   type ReadStoredChargeResult,
-  type StoredCharge,
-} from "#/features/charge/utils/charges-api";
+} from "#/features/charge/api/get-charge";
 
 export type ChargeRecordState =
   | { status: "loading" }

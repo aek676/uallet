@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApiSessions } from "@repo/api-client/session";
 import { createReference } from "@repo/payments/reference";
 
-import { reportPaidCharge } from "#/features/pay/utils/report-payment";
+import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 
 const PAYER = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 const REFERENCE = createReference();

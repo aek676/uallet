@@ -2,7 +2,7 @@ import { type Address, getAbortablePromise, type Signature } from "@solana/kit";
 
 import type { ApiClient } from "@repo/api-client/client";
 
-import { reportStoredChargePayment } from "#/features/charge/utils/charges-api";
+import { reportStoredChargePayment } from "#/features/charge/api/report-charge-payment";
 
 const RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
 

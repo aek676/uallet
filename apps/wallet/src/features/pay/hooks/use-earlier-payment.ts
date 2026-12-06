@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
+import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { findEarlierPayment } from "#/features/pay/utils/earlier-payment";
-import { reportPaidCharge } from "#/features/pay/utils/report-payment";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 

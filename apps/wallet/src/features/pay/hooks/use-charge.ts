@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type ChargeLoadResult,
   loadCharge,
-} from "#/features/pay/utils/load-charge";
+} from "#/features/pay/api/get-charge";
 import type {
   ChargeLoadFailure,
   ChargeProblem,

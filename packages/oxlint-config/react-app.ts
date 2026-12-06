@@ -11,6 +11,7 @@ import {
 import { noWalletProviderSdks } from "./lib/wallet-providers.ts";
 
 const SHARED_DIRS = [
+  "api",
   "assets",
   "components",
   "config",

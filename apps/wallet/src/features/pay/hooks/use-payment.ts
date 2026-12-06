@@ -1,6 +1,7 @@
 import { sendAndConfirmTransactionFactory } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 
+import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { recordSentPayment } from "#/features/pay/stores/sent-payments";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
@@ -8,7 +9,6 @@ import {
   type PaymentMarks,
   toPaymentTiming,
 } from "#/features/pay/utils/payment-timing";
-import { reportPaidCharge } from "#/features/pay/utils/report-payment";
 import {
   requestPaymentTransaction,
   sendPayment,

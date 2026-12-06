@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiSessions } from "@repo/api-client/session";
 
-import { loadMerchant } from "#/utils/load-merchant";
+import { loadMerchant } from "#/api/get-merchant";
 
 const BASE_URL = "https://api.test";
 const MERCHANT = address("11111111111111111111111111111111");

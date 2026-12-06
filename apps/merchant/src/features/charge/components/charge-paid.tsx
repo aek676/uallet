@@ -11,7 +11,7 @@ import {
   CardTitle,
 } from "@repo/ui/components/card";
 
-import type { Charge } from "#/features/charge/utils/charges-api";
+import type { Charge } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
 import { formatDuration, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";

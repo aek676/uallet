@@ -7,15 +7,15 @@ import { renderHook } from "vitest-browser-react";
 import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 
+import {
+  type ReportOutcome,
+  reportPaymentUntilAgreed,
+} from "#/features/charge/api/report-payment-until-agreed";
 import { useChargePayment } from "#/features/charge/hooks/use-charge-payment";
 import {
   createCharge,
   createPayment,
 } from "#/features/charge/testing/charge-fixtures";
-import {
-  type ReportOutcome,
-  reportPaymentUntilAgreed,
-} from "#/features/charge/utils/report-payment";
 import type { createRpcPaymentSource } from "#/features/charge/utils/rpc-payment-source";
 import {
   type DetectedPayment,
@@ -28,7 +28,7 @@ import { chargeTimings } from "#/stores/charge-timings";
 vi.mock(import("#/features/charge/utils/wait-for-payment"), () => ({
   waitForPayment: vi.fn<typeof waitForPayment>(),
 }));
-vi.mock(import("#/features/charge/utils/report-payment"), () => ({
+vi.mock(import("#/features/charge/api/report-payment-until-agreed"), () => ({
   reportPaymentUntilAgreed: vi.fn<typeof reportPaymentUntilAgreed>(),
 }));
 vi.mock(import("#/features/charge/utils/rpc-payment-source"), () => ({

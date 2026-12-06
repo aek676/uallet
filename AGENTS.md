@@ -81,7 +81,7 @@ the rest.
 ## Code conventions (lint-enforced)
 
 - `wallet` and `merchant` follow bulletproof-react: shared folders
-  (`components`, `config`, `hooks`, `lib`, `stores`, `utils`, `types`) ->
+  (`api`, `components`, `config`, `hooks`, `lib`, `stores`, `utils`, `types`) ->
   `src/features/<name>` -> `src/app`. Shared code can't import features; a
   feature can't import another feature or `src/app`. Compose features in
   `src/app`.

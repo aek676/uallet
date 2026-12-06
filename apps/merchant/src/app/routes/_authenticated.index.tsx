@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { createStoredCharge } from "#/features/charge/api/create-charge";
 import { ChargeForm } from "#/features/charge/components/charge-form";
-import { createStoredCharge } from "#/features/charge/utils/charges-api";
 import { useMerchantApi } from "#/hooks/use-merchant-access";
 
 export const Route = createFileRoute("/_authenticated/")({

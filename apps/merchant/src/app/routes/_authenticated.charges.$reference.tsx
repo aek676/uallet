@@ -5,12 +5,10 @@ import { toast } from "sonner";
 import { DeadEndCard } from "#/components/dead-end-card";
 import { LoadErrorScreen } from "#/components/load-error-screen";
 import { LoadingScreen } from "#/components/loading-screen";
+import { cancelStoredCharge } from "#/features/charge/api/cancel-charge";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
 import { useChargeRecord } from "#/features/charge/hooks/use-charge-record";
-import {
-  cancelStoredCharge,
-  toScreenCharge,
-} from "#/features/charge/utils/charges-api";
+import { toScreenCharge } from "#/features/charge/utils/charge";
 import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 

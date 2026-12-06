@@ -13,7 +13,7 @@ import {
 import {
   type ChargeLoadResult,
   loadCharge,
-} from "#/features/pay/utils/load-charge";
+} from "#/features/pay/api/get-charge";
 import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 
 const API_URL = "https://api.test";

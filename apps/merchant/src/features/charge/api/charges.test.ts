@@ -6,14 +6,12 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import { encodeChargeLink } from "@repo/payments/solana-pay";
 
-import {
-  cancelStoredCharge,
-  createStoredCharge,
-  readStoredCharge,
-  reportStoredChargePayment,
-  type StoredCharge,
-  toScreenCharge,
-} from "#/features/charge/utils/charges-api";
+import { cancelStoredCharge } from "#/features/charge/api/cancel-charge";
+import { type StoredCharge } from "#/features/charge/api/charge-schemas";
+import { createStoredCharge } from "#/features/charge/api/create-charge";
+import { readStoredCharge } from "#/features/charge/api/get-charge";
+import { reportStoredChargePayment } from "#/features/charge/api/report-charge-payment";
+import { toScreenCharge } from "#/features/charge/utils/charge";
 
 const BASE_URL = "https://api.test";
 const ENDPOINT = `${BASE_URL}/pay`;

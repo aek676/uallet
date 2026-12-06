@@ -12,7 +12,7 @@ import {
   CardHeader,
 } from "@repo/ui/components/card";
 
-import type { Charge } from "#/features/charge/utils/charges-api";
+import type { Charge } from "#/features/charge/utils/charge";
 import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
