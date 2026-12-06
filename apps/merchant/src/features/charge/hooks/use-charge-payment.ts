@@ -49,8 +49,10 @@ export function useChargePayment(charge: Charge) {
           { abortSignal, onChecking: setChecking, ignoredSignatures: refused },
         );
         // Let the API verify the same transaction and record it. The screen
-        // stays on "Checking" meanwhile. The API's refusal wins, but a slow or
-        // silent API doesn't hold "Paid" back.
+        // stays on "Checking" meanwhile, even past the charge's expiry. The
+        // API's refusal wins, but a slow or silent API doesn't hold "Paid"
+        // back.
+        setChecking(true);
         const outcome = await reportPaymentUntilAgreed(
           api,
           charge.reference,
@@ -59,7 +61,6 @@ export function useChargePayment(charge: Charge) {
         );
         if (outcome === "rejected") {
           refused.add(payment.signature);
-          // `waitForPayment` stays "checking" once a payment validated.
           setChecking(false);
           continue;
         }

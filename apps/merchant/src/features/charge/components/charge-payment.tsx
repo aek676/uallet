@@ -58,9 +58,20 @@ export function ChargePayment({
     return <ChargeChecking error={state.status === "error"} onRetry={retry} />;
   }
 
+  const expired = charge.expiresAt.getTime() <= now;
+
+  // A payment is being validated or reported to the API and the charge has
+  // expired: it may still turn out paid, so "Expired" would flash before
+  // "Paid". Show that it's being checked, not the QR (it's dead). Before
+  // expiry the QR shows the same status itself. If the payment is refused or
+  // rejected the status goes back to waiting and the expired card returns.
+  if (expired && state.status === "checking") {
+    return <ChargeChecking error={false} onRetry={retry} />;
+  }
+
   // Expired and unpaid. A payment that landed after expiry still wins, so a
   // stopped watcher stays restartable; a running one keeps listening.
-  if (charge.expiresAt.getTime() <= now) {
+  if (expired) {
     return (
       <DeadEndCard
         title={m.merchant_charge_expired_title()}
