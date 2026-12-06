@@ -34,8 +34,6 @@ export default defineConfig({
     },
   },
   test: {
-    // `*.test.ts` run in Node, `*.test.tsx` in Chromium (Vitest Browser Mode).
-    // Both projects inherit this file's plugins.
     projects: [
       {
         test: {
@@ -45,22 +43,24 @@ export default defineConfig({
         },
       },
       {
-        // Vite optimizes a dependency the first time a test imports it and
-        // then reloads the page, which fails the run on a cold cache (CI).
-        // Listing what the tests import avoids it: add the dependencies
-        // Vitest reports ("optimized dependencies changed") when a test adds
-        // one. Those that aren't the app's own go through the package that
-        // imports them.
         optimizeDeps: {
           include: [
+            "@repo/api-client > @elysiajs/eden/treaty2",
             "@repo/ui > @base-ui/react/button",
             "@repo/ui > class-variance-authority",
             "@repo/ui > cn",
+            "@solana/kit",
+            "@solana/react",
+            "@tanstack/react-router",
             "lucide-react",
+            "qrcode.react",
             "react",
             "react-dom",
             "react/jsx-dev-runtime",
             "react/jsx-runtime",
+            "sonner",
+            "varlock/env",
+            "zod",
           ],
         },
         test: {
