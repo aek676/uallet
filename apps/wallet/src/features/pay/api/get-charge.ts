@@ -1,4 +1,5 @@
 import type { Address } from "@solana/kit";
+import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { ApiClient } from "@repo/api-client/client";
@@ -66,7 +67,7 @@ async function verifiedCharge(
  * Loads the charge behind `link` and its merchant from the chain: the API's
  * `GET`, then the wallet's RPC. Never rejects.
  */
-export async function loadCharge(
+export async function getCharge(
   link: PaymentLink,
   deps: LoadChargeDeps,
 ): Promise<ChargeLoadResult> {
@@ -115,4 +116,20 @@ export async function loadCharge(
   if (problem !== null) return { ok: false, retryable: false, problem };
 
   return verifiedCharge(request, link, deps);
+}
+
+/**
+ * The charge behind `link` as a query. It always answers: a failed load is
+ * data (`ChargeLoadResult`), and `refetch` tries again. It isn't kept once
+ * nobody watches it (`gcTime: 0`): paying a link again reads the charge again.
+ */
+export function getChargeQueryOptions(
+  link: PaymentLink,
+  deps: Omit<LoadChargeDeps, "signal">,
+) {
+  return queryOptions({
+    queryKey: ["wallet", deps.payer, "charges", link.reference],
+    queryFn: ({ signal }) => getCharge(link, { ...deps, signal }),
+    gcTime: 0,
+  });
 }
