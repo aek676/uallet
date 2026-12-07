@@ -5,6 +5,7 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
 import { createDatabase } from "#/lib/db/index";
+import { createKeypairFeePayer } from "#/lib/fee-payer";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import {
@@ -51,6 +52,8 @@ const merchantAuth = createMerchantAuth({
   sessions: merchantSessions,
   findMerchant,
 });
+
+export const feePayer = await createKeypairFeePayer(ENV.feePayerKeypair);
 
 const db = createDatabase(ENV.databaseUrl);
 const getLatestBlockhash = createLatestBlockhashSource(ENV.solanaRpcUrl);
