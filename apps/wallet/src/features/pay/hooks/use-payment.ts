@@ -52,12 +52,6 @@ export function usePayment() {
           signer: timedSigner,
           requestTransaction: () =>
             requestPaymentTransaction(api, charge.link, signer.address),
-          getLatestBlockhash: async () => {
-            const { value } = await rpc
-              .getLatestBlockhash({ commitment: "confirmed" })
-              .send();
-            return value;
-          },
           sendAndConfirm: (transaction) =>
             sendAndConfirmTransaction(transaction, { commitment: "confirmed" }),
         });

@@ -69,14 +69,25 @@ describe("classifyPaymentFailure", () => {
     ).toEqual({ kind: "no-funds" });
   });
 
-  it.each(["AccountNotFound", "InsufficientFundsForFee"])(
-    "detects missing SOL (%s)",
-    (err) => {
-      expect(classifyPaymentFailure(sent(preflightFailure(err)))).toEqual({
-        kind: "no-sol",
-      });
-    },
-  );
+  it.each([
+    "AccountNotFound",
+    "InsufficientFundsForFee",
+    "InsufficientFundsForRent",
+  ] as const)("says failed when the fee payer has no SOL (%s)", (err) => {
+    const error =
+      err === "InsufficientFundsForRent"
+        ? { InsufficientFundsForRent: { account_index: 0 } }
+        : err;
+    expect(classifyPaymentFailure(sent(preflightFailure(error)))).toEqual({
+      kind: "failed",
+    });
+  });
+
+  it("detects insufficient funds whatever the instruction index", () => {
+    expect(
+      classifyPaymentFailure(sent(preflightFailure(insufficientFunds(1)))),
+    ).toEqual({ kind: "no-funds" });
+  });
 
   it("says failed when the network rejected the transaction", () => {
     expect(

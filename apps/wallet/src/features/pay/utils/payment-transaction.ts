@@ -2,14 +2,15 @@ import {
   type Address,
   assertIsTransactionWithinSizeLimit,
   blockhash,
-  type BlockhashLifetimeConstraint,
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
+  getPublicKeyFromAddress,
   getTransactionDecoder,
   isTransactionModifyingSigner,
   isTransactionPartialSigner,
   type ReadonlyUint8Array,
   type TransactionSigner,
+  verifySignature,
 } from "@solana/kit";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
@@ -19,9 +20,9 @@ import {
   type PaymentTransaction,
 } from "@repo/payments/transfer";
 
-/** The API's answer to `POST /pay/:reference`. */
 export interface PaymentTransactionResponse {
   transaction: string;
+  lastValidBlockHeight: string;
 }
 
 /** A transaction that isn't the payment the student confirmed: never signed. */
@@ -41,10 +42,21 @@ function decode(response: PaymentTransactionResponse) {
     const transaction = getTransactionDecoder().decode(
       getBase64Encoder().encode(response.transaction),
     );
-    const { lifetimeToken } = getCompiledTransactionMessageDecoder().decode(
-      transaction.messageBytes,
-    );
-    return { transaction, blockhash: blockhash(lifetimeToken) };
+    const { lifetimeToken, staticAccounts } =
+      getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+    const feePayer = staticAccounts[0];
+    if (feePayer === undefined) throw new Error("No fee payer");
+    if (!/^[0-9]{1,20}$/.test(response.lastValidBlockHeight)) {
+      throw new Error("Invalid lastValidBlockHeight");
+    }
+    return {
+      transaction,
+      feePayer,
+      lifetime: {
+        blockhash: blockhash(lifetimeToken),
+        lastValidBlockHeight: BigInt(response.lastValidBlockHeight),
+      },
+    };
   } catch (cause) {
     throw new UnexpectedPaymentTransactionError(
       "Can't read the API's transaction",
@@ -56,49 +68,56 @@ function decode(response: PaymentTransactionResponse) {
 /**
  * The payment to sign, once the API's transaction is checked to be exactly
  * `payer` paying `request`: the wallet builds the same payment with the API's
- * blockhash and compares the bytes. Web3Auth signs without asking, so this is
- * the check of what gets signed. Anything else throws
+ * fee payer and blockhash and compares the bytes. Web3Auth signs without
+ * asking, so this is the check of what gets signed. Anything else throws
  * `UnexpectedPaymentTransactionError`.
  *
- * It returns the wallet's own copy, built with `lifetime`, the latest
- * blockhash the wallet read itself: the API's transaction comes unsigned, and
- * the Solana Pay spec then has the wallet ignore its blockhash and set the
- * latest one ("Empty Signatures"). Its only signer is the payer, so nobody
- * else signs, now or later.
+ * The fee payer is whoever the API chose, never `payer` (the student pays no
+ * fees), and it has already signed: its signature must be valid and the
+ * payer's the only one missing. So the API's transaction is returned as is,
+ * with its blockhash and last valid block height (the confirmation gives up
+ * there): changing the blockhash would void the fee payer's signature. The
+ * signers are the message's (Kit's decoder keys `signatures` by them), and
+ * the message is the one the wallet built: the fee payer and the authority.
  */
 export async function checkPaymentTransaction(
   response: PaymentTransactionResponse,
-  {
-    request,
-    payer,
-    lifetime,
-  }: {
-    request: TransferRequest;
-    payer: Address;
-    lifetime: BlockhashLifetimeConstraint;
-  },
+  { request, payer }: { request: TransferRequest; payer: Address },
 ): Promise<PaymentTransaction> {
   const api = decode(response);
+  if (api.feePayer === payer) {
+    throw new UnexpectedPaymentTransactionError(
+      "The student can't be the fee payer",
+    );
+  }
   const expected = await buildPaymentTransaction({
     request,
-    feePayer: payer,
+    feePayer: api.feePayer,
     payer,
     token: PAYMENT_TOKEN,
-    // Only the blockhash reaches the message bytes, not the block height.
-    lifetime: { ...lifetime, blockhash: api.blockhash },
+    lifetime: api.lifetime,
   });
   if (!bytesEqual(api.transaction.messageBytes, expected.messageBytes)) {
     throw new UnexpectedPaymentTransactionError(
       "The API's transaction isn't the payment of this charge",
     );
   }
-  return buildPaymentTransaction({
-    request,
-    feePayer: payer,
-    payer,
-    token: PAYMENT_TOKEN,
-    lifetime,
-  });
+
+  const feePayerSignature = api.transaction.signatures[api.feePayer];
+  if (
+    !feePayerSignature ||
+    api.transaction.signatures[payer] !== null ||
+    !(await verifySignature(
+      await getPublicKeyFromAddress(api.feePayer),
+      feePayerSignature,
+      api.transaction.messageBytes,
+    ))
+  ) {
+    throw new UnexpectedPaymentTransactionError(
+      "The API's transaction isn't signed by its fee payer alone",
+    );
+  }
+  return { ...api.transaction, lifetimeConstraint: api.lifetime };
 }
 
 /**

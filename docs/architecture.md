@@ -68,8 +68,7 @@ sequenceDiagram
   A->>A: pending and not expired? else 409 charge_not_payable
   A->>R: getLatestBlockhash
   A-->>W: { transaction }
-  W->>R: getLatestBlockhash (alongside the POST)
-  W->>W: build the same tx, compare bytes, rebuild with own blockhash, sign (Web3Auth)
+  W->>W: build the same tx, compare bytes, check the fee payer's signature, add own signature (Web3Auth)
   W->>R: send v0 tx, wait for confirmed
   W->>A: POST /pay/:reference/payment { signature } (best effort)
   A->>R: getTransaction (finalized)
@@ -86,7 +85,7 @@ sequenceDiagram
 ```
 
 - The merchant's page URL names only the charge's `reference`: the API serves the charge and the recipient comes from the logged-in merchant, so editing it can't redirect the payment.
-- The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer separate from the payer, only `TransferChecked` with the reference as a read-only account). The wallet rebuilds it and signs only if the bytes match, with its own latest blockhash, as Solana Pay asks of an unsigned transaction.
+- The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer separate from the payer, only `TransferChecked` with the reference as a read-only account). The wallet rebuilds it with that fee payer and the API's blockhash and signs only if the bytes match and the fee payer's signature is valid, keeping the API's blockhash (changing it would void the fee payer's signature).
 - The merchant detects the payment with `logsSubscribe` plus a one-second poll (it covers dropped notifications and payments that landed before subscribing), fetches it at `finalized` and runs `validatePayment`: it succeeded, includes the reference and the recipient's token accounts received exactly the amount. Anything else is ignored and the charge keeps waiting.
 - Either app reports the signature. The API doesn't trust it: it re-reads the transaction at `finalized` and validates it against the stored charge before one conditional `UPDATE` marks it paid. The first valid signature wins; the wallet reports at `confirmed`, so its report usually arrives first.
 

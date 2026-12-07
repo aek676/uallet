@@ -1,7 +1,6 @@
 import {
   type Address,
   assertIsSendableTransaction,
-  type BlockhashLifetimeConstraint,
   getSignatureFromTransaction,
   type SendableTransaction,
   type Signature,
@@ -72,8 +71,6 @@ export interface SendPaymentInput {
   requestTransaction: (
     request: TransferRequest,
   ) => Promise<PaymentTransactionResponse>;
-  /** The latest blockhash, from the wallet's own RPC. */
-  getLatestBlockhash: () => Promise<BlockhashLifetimeConstraint>;
   /** Sends the signed transaction and resolves once it's `confirmed`. */
   sendAndConfirm: (
     transaction: SendableTransaction & PaymentTransaction,
@@ -81,9 +78,9 @@ export interface SendPaymentInput {
 }
 
 /**
- * Pays `request`: gets the transaction from the API and, at the same time,
- * the latest blockhash; checks it's this payment, signs it with the wallet's
- * blockhash and sends it, waiting for `confirmed`.
+ * Pays `request`: gets the transaction from the API, signed by its fee payer;
+ * checks it's this payment, adds the student's signature (keeping the API's
+ * blockhash) and sends it, waiting for `confirmed`.
  *
  * Only sending throws `PaymentSendError`, with the signature: from then on
  * the payment may have landed. Anything thrown before means nothing was
@@ -93,17 +90,12 @@ export async function sendPayment({
   request,
   signer,
   requestTransaction,
-  getLatestBlockhash,
   sendAndConfirm,
 }: SendPaymentInput): Promise<Signature> {
-  const [response, lifetime] = await Promise.all([
-    requestTransaction(request),
-    getLatestBlockhash(),
-  ]);
+  const response = await requestTransaction(request);
   const transaction = await checkPaymentTransaction(response, {
     request,
     payer: signer.address,
-    lifetime,
   });
   const signed = await signPaymentTransaction(signer, transaction);
   assertIsSendableTransaction(signed);
