@@ -150,6 +150,36 @@ export function payRoutes({
                 "Couldn't read the latest blockhash",
               );
               return status(503, { error: result.error });
+            case "merchant_not_registered":
+              log.warn(
+                { merchant: result.merchant, reason: result.reason },
+                "The charge's merchant isn't registered",
+              );
+              return status(409, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                {
+                  address,
+                  limit: "sponsoredPayments",
+                  retryAfter: result.retryAfter,
+                },
+                "Rate limited",
+              );
+              return status(429, { error: result.error });
+            case "sponsor_unavailable":
+              if (result.reason === "check_failed") {
+                log.error(
+                  { address, problem: result.problem },
+                  "Refused to sign a payment that failed the sponsoring check",
+                );
+              } else {
+                log.error(
+                  { address, err: result.cause },
+                  "The fee payer couldn't sign the payment",
+                );
+              }
+              return status(503, { error: result.error });
           }
         }
 
@@ -159,10 +189,14 @@ export function payRoutes({
             recipient: result.request.recipient,
             amount: result.request.amount.toString(),
             reference: result.request.reference,
+            feePayer: result.feePayer,
           },
-          "Payment transaction built",
+          "Payment sponsored",
         );
-        return { transaction: result.transaction };
+        return {
+          transaction: result.transaction,
+          lastValidBlockHeight: result.lastValidBlockHeight,
+        };
       },
       {
         auth: true,
@@ -175,9 +209,9 @@ export function payRoutes({
           401: PayModel.payUnauthorized,
           403: PayModel.payForbidden,
           404: PayModel.chargeNotFound,
-          409: PayModel.chargeNotPayable,
+          409: PayModel.payConflict,
           429: PayModel.payRateLimited,
-          503: PayModel.payUnavailable,
+          503: PayModel.sponsoredUnavailable,
         },
       },
     )

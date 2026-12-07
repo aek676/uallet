@@ -17,6 +17,7 @@ import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createChargeBudget,
   createRateLimiters,
+  createSponsorBudget,
   rateLimit as createRateLimit,
 } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
@@ -44,6 +45,7 @@ const merchantSessions = createSessionTokens({
 const limiters = createRateLimiters();
 const rateLimit = createRateLimit(limiters);
 const chargeBudget = createChargeBudget(limiters);
+const sponsorBudget = createSponsorBudget(limiters);
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -89,6 +91,9 @@ export const app = new Elysia()
         charges,
         getLatestBlockhash,
         token: PAYMENT_TOKEN,
+        findMerchant,
+        feePayer,
+        sponsorBudget,
       }),
       readCharge: createChargeReader({ charges, findMerchant }),
       reportPayment: chargesService.reportPayment,
