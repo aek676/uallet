@@ -1,7 +1,4 @@
-import {
-  getCreateAssociatedTokenIdempotentInstruction,
-  getTransferCheckedInstruction,
-} from "@solana-program/token";
+import { getTransferCheckedInstruction } from "@solana-program/token";
 import {
   AccountRole,
   type Address,
@@ -28,11 +25,10 @@ export interface PaymentInstructionsInput {
 }
 
 /**
- * Instructions to pay a charge:
- *
- * 1. Create the recipient's token account if it doesn't exist (idempotent).
- * 2. `TransferChecked`, last, with the `reference` accounts appended as
- *    read-only so the merchant can find the transaction.
+ * Instructions to pay a charge: only `TransferChecked`, with the `reference`
+ * accounts appended as read-only so the merchant can find the transaction.
+ * The recipient's token account already exists: the registry creates it when
+ * the merchant is registered.
  */
 export async function buildPaymentInstructions({
   request,
@@ -50,14 +46,6 @@ export async function buildPaymentInstructions({
     getAssociatedTokenAddress(request.recipient, token),
   ]);
 
-  const createDestination = getCreateAssociatedTokenIdempotentInstruction({
-    payer,
-    ata: destination,
-    owner: request.recipient,
-    mint: token.mint,
-    tokenProgram: token.programAddress,
-  });
-
   const transfer = getTransferCheckedInstruction(
     {
       source,
@@ -71,7 +59,6 @@ export async function buildPaymentInstructions({
   );
 
   return [
-    createDestination,
     {
       ...transfer,
       accounts: [
@@ -85,10 +72,13 @@ export async function buildPaymentInstructions({
   ];
 }
 
-export const PAYMENT_TRANSFER_INDEX = 1;
+export const PAYMENT_TRANSFER_INDEX = 0;
 
 export interface PaymentTransactionInput {
   request: TransferRequest;
+  /** Pays only the network fee; appears in no instruction. */
+  feePayer: Address;
+  /** Owns the source token account and signs `TransferChecked`. */
   payer: Address;
   token: Pick<Token, "mint" | "decimals" | "programAddress">;
   lifetime: BlockhashLifetimeConstraint;
@@ -96,8 +86,9 @@ export interface PaymentTransactionInput {
 
 /**
  * The payment transaction, compiled and unsigned: v0 (Web3Auth's wallet
- * can't sign v1), the payer as fee payer and `buildPaymentInstructions`,
- * with no compute budget instructions.
+ * can't sign v1), `feePayer` as fee payer (separate from the payer) and
+ * `buildPaymentInstructions`, with no compute budget instructions. The
+ * signers are the fee payer, then the payer.
  *
  * The API builds it for the wallet, and the wallet builds it again to check
  * what it signs: the same input always gives the same bytes. Any change here
@@ -105,6 +96,7 @@ export interface PaymentTransactionInput {
  */
 export async function buildPaymentTransaction({
   request,
+  feePayer,
   payer,
   token,
   lifetime,
@@ -118,7 +110,7 @@ export async function buildPaymentTransaction({
   return compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
-      (message) => setTransactionMessageFeePayer(payer, message),
+      (message) => setTransactionMessageFeePayer(feePayer, message),
       (message) =>
         setTransactionMessageLifetimeUsingBlockhash(lifetime, message),
       (message) => appendTransactionMessageInstructions(instructions, message),

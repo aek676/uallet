@@ -365,6 +365,7 @@ describe("POST /pay/:reference", () => {
         reference: [charge.reference],
         message: "Café con leche",
       },
+      feePayer: PAYER,
       payer: PAYER,
       token: PAYMENT_TOKEN,
       lifetime: LIFETIME,

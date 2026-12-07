@@ -18,10 +18,7 @@ import {
 } from "./config";
 import { createReference } from "./reference";
 import type { TransferRequest } from "./solana-pay";
-import {
-  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
-  getAssociatedTokenAddress,
-} from "./token-account";
+import { getAssociatedTokenAddress } from "./token-account";
 import {
   buildPaymentInstructions,
   buildPaymentTransaction,
@@ -31,6 +28,7 @@ import {
 const payer = createNoopSigner(
   address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7"),
 );
+const feePayer = address("5ZiE3vAkrdXBgyFL7KqG3RoEGBws4CjRcXVbABDLZTgx");
 const recipient = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
 
 function requestFor(token: Pick<Token, "mint">): TransferRequest {
@@ -44,7 +42,7 @@ function requestFor(token: Pick<Token, "mint">): TransferRequest {
 }
 
 describe("buildPaymentInstructions", () => {
-  it("creates the recipient's token account first and transfers last", async () => {
+  it("is a single transfer, without creating the recipient's token account", async () => {
     const instructions = await buildPaymentInstructions({
       request: requestFor(EURC),
       payer,
@@ -52,7 +50,6 @@ describe("buildPaymentInstructions", () => {
     });
 
     expect(instructions.map((ix) => ix.programAddress)).toEqual([
-      ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
       TOKEN_PROGRAM_ADDRESS,
     ]);
   });
@@ -64,7 +61,7 @@ describe("buildPaymentInstructions", () => {
       token: EURC,
     });
 
-    const transfer = instructions[1];
+    const transfer = instructions[0];
 
     expect(transfer.accounts?.slice(0, 4).map((a) => a.address)).toEqual([
       await getAssociatedTokenAddress(payer.address, EURC),
@@ -89,29 +86,12 @@ describe("buildPaymentInstructions", () => {
       token: EURC,
     });
 
-    expect(instructions[1].accounts?.slice(4)).toEqual(
+    expect(instructions[0].accounts?.slice(4)).toEqual(
       reference.map((account) => ({
         address: account,
         role: AccountRole.READONLY,
       })),
     );
-  });
-
-  it("creates the recipient's account paid by the student", async () => {
-    const instructions = await buildPaymentInstructions({
-      request: requestFor(EURC),
-      payer,
-      token: EURC,
-    });
-    const accounts = instructions[0].accounts!;
-
-    expect(accounts[0]?.address).toBe(payer.address);
-    expect(accounts[0]?.role).toBe(AccountRole.WRITABLE_SIGNER);
-    expect(accounts[1]?.address).toBe(
-      await getAssociatedTokenAddress(recipient, EURC),
-    );
-    expect(accounts[2]?.address).toBe(recipient);
-    expect(accounts[3]?.address).toBe(EURC.mint);
   });
 
   it("uses the token's program, so Token-2022 works too", async () => {
@@ -126,12 +106,9 @@ describe("buildPaymentInstructions", () => {
       payer,
       token: campusToken,
     });
-    const [create, transfer] = instructions;
+    const [transfer] = instructions;
 
     expect(transfer?.programAddress).toBe(TOKEN_2022_PROGRAM_ADDRESS);
-    expect(create?.accounts?.map((a) => a.address)).toContain(
-      TOKEN_2022_PROGRAM_ADDRESS,
-    );
     expect(transfer?.accounts?.[2]?.address).toBe(
       await getAssociatedTokenAddress(recipient, campusToken),
     );
@@ -163,13 +140,14 @@ describe("buildPaymentTransaction", () => {
   async function build(request = requestFor(EURC)) {
     return buildPaymentTransaction({
       request,
+      feePayer,
       payer: payer.address,
       token: EURC,
       lifetime,
     });
   }
 
-  it("is a v0 transaction paid by the payer, unsigned, with the payment's instructions", async () => {
+  it("is a v0 transaction paid by the fee payer, unsigned, with a single transfer", async () => {
     const request = requestFor(EURC);
     const transaction = await build(request);
     const message = getCompiledTransactionMessageDecoder().decode(
@@ -177,17 +155,36 @@ describe("buildPaymentTransaction", () => {
     );
 
     if (message.version !== 0) throw new Error("Not a v0 transaction");
-    expect(message.staticAccounts[0]).toBe(payer.address);
-    expect(message.header.numSignerAccounts).toBe(1);
+    expect(message.staticAccounts[0]).toBe(feePayer);
+    expect(message.header.numSignerAccounts).toBe(2);
+    expect(message.staticAccounts[1]).toBe(payer.address);
     expect(message.lifetimeToken).toBe(lifetime.blockhash);
-    expect(message.instructions).toHaveLength(PAYMENT_TRANSFER_INDEX + 1);
+    expect(message.instructions).toHaveLength(1);
     expect(
       message.staticAccounts[
         message.instructions[PAYMENT_TRANSFER_INDEX]?.programAddressIndex ?? -1
       ],
     ).toBe(TOKEN_PROGRAM_ADDRESS);
-    expect(transaction.signatures).toEqual({ [payer.address]: null });
+    expect(transaction.signatures).toEqual({
+      [feePayer]: null,
+      [payer.address]: null,
+    });
     expect(transaction.lifetimeConstraint).toEqual(lifetime);
+  });
+
+  it("keeps the fee payer out of every instruction", async () => {
+    const transaction = await build();
+    const message = getCompiledTransactionMessageDecoder().decode(
+      transaction.messageBytes,
+    );
+
+    if (message.version !== 0) throw new Error("Not a v0 transaction");
+    for (const instruction of message.instructions) {
+      const accounts = (instruction.accountIndices ?? []).map(
+        (index) => message.staticAccounts[index],
+      );
+      expect(accounts).not.toContain(feePayer);
+    }
   });
 
   it("always gives the same bytes for the same input", async () => {

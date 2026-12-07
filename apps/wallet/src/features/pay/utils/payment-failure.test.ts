@@ -69,12 +69,6 @@ describe("classifyPaymentFailure", () => {
     ).toEqual({ kind: "no-funds" });
   });
 
-  it("reads the same error before the transfer as missing SOL for the rent", () => {
-    expect(
-      classifyPaymentFailure(sent(preflightFailure(insufficientFunds(0)))),
-    ).toEqual({ kind: "no-sol" });
-  });
-
   it.each(["AccountNotFound", "InsufficientFundsForFee"])(
     "detects missing SOL (%s)",
     (err) => {
