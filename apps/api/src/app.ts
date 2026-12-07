@@ -17,6 +17,7 @@ import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createChargeBudget,
   createRateLimiters,
+  createSponsorBudget,
   rateLimit as createRateLimit,
 } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
@@ -44,6 +45,7 @@ const merchantSessions = createSessionTokens({
 const limiters = createRateLimiters();
 const rateLimit = createRateLimit(limiters);
 const chargeBudget = createChargeBudget(limiters);
+const sponsorBudget = createSponsorBudget(limiters);
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -53,7 +55,7 @@ const merchantAuth = createMerchantAuth({
   findMerchant,
 });
 
-// The fee payer's signer; the pay route will take it once it sponsors payments.
+// The fee payer's signer: it sponsors the payments `POST /pay/:reference` builds.
 export const feePayer = await createKeypairFeePayer(ENV.feePayerKeypair);
 
 const db = createDatabase(ENV.databaseUrl);
@@ -90,6 +92,9 @@ export const app = new Elysia()
         charges,
         getLatestBlockhash,
         token: PAYMENT_TOKEN,
+        findMerchant,
+        feePayer,
+        sponsorBudget,
       }),
       readCharge: createChargeReader({ charges, findMerchant }),
       reportPayment: chargesService.reportPayment,

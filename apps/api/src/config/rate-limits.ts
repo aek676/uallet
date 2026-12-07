@@ -13,6 +13,7 @@ export const RATE_LIMITS = {
   reportPayment: { burst: 10, refillMs: 6_000, per: "address" },
   buildsPerCharge: { burst: 20, refillMs: 30_000, per: "charge" },
   charges: { burst: 30, refillMs: 2_000, per: "address" },
+  sponsoredPayments: { burst: 60, refillMs: 1_000, per: "all" },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

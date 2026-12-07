@@ -17,14 +17,19 @@ import type { PaymentRejection } from "@repo/payments/validate-payment";
 
 import { chargeStatusAt } from "#/lib/charge-status";
 import type { ChargesTable } from "#/lib/db/schema";
-import type { FindMerchant, MerchantLookup } from "#/lib/merchant-lookup";
+import { type FeePayer, signAsFeePayer } from "#/lib/fee-payer";
+import type {
+  FindMerchant,
+  MerchantLookup,
+  NotAMerchantReason,
+} from "#/lib/merchant-lookup";
 import type { GetLatestBlockhash } from "#/lib/solana-rpc";
+import {
+  findSponsoringProblem,
+  type SponsoringProblem,
+} from "#/lib/sponsorship";
+import type { SponsorBudget } from "#/plugins/rate-limit";
 import type { PayModel } from "#/routes/pay/model";
-
-export type PaymentDeps = {
-  getLatestBlockhash: GetLatestBlockhash;
-  token: Token;
-};
 
 type StoredCharge = Selectable<ChargesTable>;
 
@@ -33,39 +38,23 @@ export type ChargesByReference = {
   findByReference(reference: Address): Promise<StoredCharge | undefined>;
 };
 
-type CompiledPayment =
-  | { ok: true; request: TransferRequest; transaction: string }
-  | { ok: false; error: "rpc_unavailable"; cause: unknown };
-
-/** The last step: a blockhash, the transaction, base64. */
-async function compilePayment(
-  account: Address,
-  request: TransferRequest,
-  { getLatestBlockhash, token }: PaymentDeps,
-): Promise<CompiledPayment> {
-  let lifetime: Awaited<ReturnType<GetLatestBlockhash>>;
-  try {
-    lifetime = await getLatestBlockhash();
-  } catch (cause) {
-    return { ok: false, error: "rpc_unavailable", cause };
-  }
-
-  const transaction = await buildPaymentTransaction({
-    request,
-    feePayer: account,
-    payer: account,
-    token,
-    lifetime,
-  });
-  return {
-    ok: true,
-    request,
-    transaction: getBase64EncodedWireTransaction(transaction),
-  };
-}
-
+/**
+ * The answer of `POST /pay/:reference`. On success `transaction` is base64,
+ * signed by the fee payer and not yet by the student (`feePayer` is its
+ * address, for logs). `sponsor_unavailable` is the API's own failure, never the
+ * caller's: the sponsoring check refused a transaction we built
+ * (`check_failed`) or the signer failed (`signing_failed`); nothing was signed
+ * in the first case.
+ */
 export type BuildStoredPaymentResult =
-  | { ok: true; request: TransferRequest; transaction: string }
+  | {
+      ok: true;
+      request: TransferRequest;
+      transaction: string;
+      /** Decimal string: until when the transaction's blockhash is valid. */
+      lastValidBlockHeight: string;
+      feePayer: Address;
+    }
   | { ok: false; error: "charge_not_found" }
   | {
       ok: false;
@@ -73,7 +62,26 @@ export type BuildStoredPaymentResult =
       status: "paid" | "cancelled" | "expired";
     }
   | { ok: false; error: "invalid_charge"; reason: TransferRequestProblem }
-  | { ok: false; error: "rpc_unavailable"; cause: unknown };
+  | {
+      ok: false;
+      error: "merchant_not_registered";
+      merchant: Address;
+      reason: NotAMerchantReason;
+    }
+  | { ok: false; error: "rate_limited"; retryAfter: number }
+  | { ok: false; error: "rpc_unavailable"; cause: unknown }
+  | {
+      ok: false;
+      error: "sponsor_unavailable";
+      reason: "check_failed";
+      problem: SponsoringProblem;
+    }
+  | {
+      ok: false;
+      error: "sponsor_unavailable";
+      reason: "signing_failed";
+      cause: unknown;
+    };
 
 export type BuildStoredPayment = (
   account: Address,
@@ -108,16 +116,27 @@ export type ReportPayment = (
   signature: Signature,
 ) => Promise<ReportPaymentResult>;
 
+/**
+ * Builds the payment of a stored charge and signs it as the fee payer. Cheap
+ * checks come first and the global sponsor budget is spent only after all of
+ * them, so a request that fails any of them never drains it; the fee payer
+ * signs only what `findSponsoringProblem` accepts.
+ */
 export function createStoredPaymentBuilder({
   charges,
   getLatestBlockhash,
   token,
+  findMerchant,
+  feePayer,
+  sponsorBudget,
 }: {
   charges: ChargesByReference;
   getLatestBlockhash: GetLatestBlockhash;
   token: Token;
+  findMerchant: FindMerchant;
+  feePayer: FeePayer;
+  sponsorBudget: SponsorBudget;
 }): BuildStoredPayment {
-  const deps = { getLatestBlockhash, token };
   return async (account, reference) => {
     if (!isAddress(reference)) {
       return { ok: false, error: "charge_not_found" };
@@ -148,7 +167,75 @@ export function createStoredPaymentBuilder({
       return { ok: false, error: "invalid_charge", reason: problem };
     }
 
-    return compilePayment(account, request, deps);
+    const lookup = await findMerchant(charge.merchant);
+    if (!lookup.ok) {
+      return lookup.error === "not_a_merchant"
+        ? {
+            ok: false,
+            error: "merchant_not_registered",
+            merchant: charge.merchant,
+            reason: lookup.reason,
+          }
+        : { ok: false, error: "rpc_unavailable", cause: lookup.cause };
+    }
+
+    const budget = sponsorBudget();
+    if (!budget.ok) {
+      return {
+        ok: false,
+        error: "rate_limited",
+        retryAfter: budget.retryAfter,
+      };
+    }
+
+    let lifetime: Awaited<ReturnType<GetLatestBlockhash>>;
+    try {
+      lifetime = await getLatestBlockhash();
+    } catch (cause) {
+      return { ok: false, error: "rpc_unavailable", cause };
+    }
+
+    const transaction = await buildPaymentTransaction({
+      request,
+      feePayer: feePayer.address,
+      payer: account,
+      token,
+      lifetime,
+    });
+
+    const sponsoringProblem = findSponsoringProblem(transaction, {
+      feePayer: feePayer.address,
+      payer: account,
+      token,
+    });
+    if (sponsoringProblem !== null) {
+      return {
+        ok: false,
+        error: "sponsor_unavailable",
+        reason: "check_failed",
+        problem: sponsoringProblem,
+      };
+    }
+
+    let signed: Awaited<ReturnType<typeof signAsFeePayer>>;
+    try {
+      signed = await signAsFeePayer(feePayer, transaction);
+    } catch (cause) {
+      return {
+        ok: false,
+        error: "sponsor_unavailable",
+        reason: "signing_failed",
+        cause,
+      };
+    }
+
+    return {
+      ok: true,
+      request,
+      transaction: getBase64EncodedWireTransaction(signed),
+      lastValidBlockHeight: lifetime.lastValidBlockHeight.toString(),
+      feePayer: feePayer.address,
+    };
   };
 }
 
