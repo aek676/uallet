@@ -10,7 +10,7 @@ The student wallet app: log in with email or Google through [MetaMask Embedded W
 
 In dev the API is reached through `/api`, which Vite proxies to `API_PUBLIC_URL` without the prefix (`vite.config.ts`; it also works through the phone tunnel). Outside `localhost`, serve the API under the wallet's origin or add CORS for it. A static deploy must serve `index.html` for every path (SPA fallback); `dev` and `preview` already do.
 
-Test funds: copy your address from the app and request SOL at [faucet.solana.com](https://faucet.solana.com) and EURC at [faucet.circle.com](https://faucet.circle.com) (Solana Devnet).
+Test funds: copy your address from the app and request EURC at [faucet.circle.com](https://faucet.circle.com) (Solana Devnet).
 
 ## Code
 
@@ -20,9 +20,9 @@ Test funds: copy your address from the app and request SOL at [faucet.solana.com
 - **Routes** (file-based, TanStack Router; `route-tree.gen.ts` is committed): `/` (balance, paste, metrics), `/scan`, `/pay?link=…`. Every screen is behind the login gate, which shows the form in place instead of redirecting, so a deep link survives the login popup. The link is checked again on `/pay`. Navigation is blocked while paying: the outcome of a sent payment decides whether paying again is safe. The device remembers what it sent (`sentPayments`, last 50 in `localStorage`).
 - **Languages:** see [`@repo/i18n`](../../packages/i18n/README.md); `m.<key>()` with the `wallet_` prefix, amounts and dates through `#/lib/format`.
 - **No priority fee:** devnet isn't congested (confirmation takes ~0.8 s without it). To decide on mainnet.
-- The student pays the fee (~5,000 lamports) plus ~0.0015 SOL of rent the first time anyone pays a merchant.
+- The student needs no SOL: the university's fee payer pays the fee, and the merchant's token account already exists.
 
-If a payment fails the screen says whether the money moved: not enough EURC/SOL, or "not paid", were never sent (safe to retry); "We don't know whether the payment went through" disables paying again until the balance or Explorer is checked.
+If a payment fails the screen says whether the money moved: not enough EURC, or "not paid", were never sent (safe to retry); "We don't know whether the payment went through" disables paying again until the balance or Explorer is checked.
 
 ### Scanner
 
