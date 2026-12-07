@@ -3,6 +3,7 @@ import {
   type BlockhashLifetimeConstraint,
   createSolanaRpc,
   fetchEncodedAccount,
+  type Lamports,
   type MaybeEncodedAccount,
   type Signature,
 } from "@solana/kit";
@@ -34,6 +35,18 @@ export function createAccountSource(rpcUrl: string): FetchAccount {
       commitment: "confirmed",
       abortSignal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     });
+}
+
+export type GetBalance = (address: Address) => Promise<Lamports>;
+
+export function createBalanceSource(rpcUrl: string): GetBalance {
+  const rpc = createSolanaRpc(rpcUrl);
+  return async (address) => {
+    const { value } = await rpc
+      .getBalance(address, { commitment: "confirmed" })
+      .send({ abortSignal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+    return value;
+  };
 }
 
 /**
