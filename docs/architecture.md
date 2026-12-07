@@ -86,7 +86,7 @@ sequenceDiagram
 ```
 
 - The merchant's page URL names only the charge's `reference`: the API serves the charge and the recipient comes from the logged-in merchant, so editing it can't redirect the payment.
-- The API builds the transaction with `buildPaymentTransaction` (v0, the payer as fee payer, the recipient's token account created if needed, `TransferChecked` last, the reference as a read-only account). The wallet rebuilds it and signs only if the bytes match, with its own latest blockhash, as Solana Pay asks of an unsigned transaction.
+- The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer separate from the payer, only `TransferChecked` with the reference as a read-only account). The wallet rebuilds it and signs only if the bytes match, with its own latest blockhash, as Solana Pay asks of an unsigned transaction.
 - The merchant detects the payment with `logsSubscribe` plus a one-second poll (it covers dropped notifications and payments that landed before subscribing), fetches it at `finalized` and runs `validatePayment`: it succeeded, includes the reference and the recipient's token accounts received exactly the amount. Anything else is ignored and the charge keeps waiting.
 - Either app reports the signature. The API doesn't trust it: it re-reads the transaction at `finalized` and validates it against the stored charge before one conditional `UPDATE` marks it paid. The first valid signature wins; the wallet reports at `confirmed`, so its report usually arrives first.
 

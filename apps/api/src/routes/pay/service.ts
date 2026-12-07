@@ -52,6 +52,7 @@ async function compilePayment(
 
   const transaction = await buildPaymentTransaction({
     request,
+    feePayer: account,
     payer: account,
     token,
     lifetime,

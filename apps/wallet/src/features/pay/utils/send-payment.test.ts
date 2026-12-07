@@ -74,6 +74,7 @@ async function apiResponse(
 ): Promise<PaymentTransactionResponse> {
   const transaction = await buildPaymentTransaction({
     request: charge,
+    feePayer: account,
     payer: account,
     token: PAYMENT_TOKEN,
     lifetime: LIFETIME,
@@ -225,6 +226,7 @@ describe("sendPayment", () => {
     const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
     const expected = await buildPaymentTransaction({
       request,
+      feePayer: payer.address,
       payer: payer.address,
       token: PAYMENT_TOKEN,
       lifetime: WALLET_LIFETIME,
@@ -277,6 +279,7 @@ describe("sendPayment", () => {
     const signer = modifyingSigner(() =>
       buildPaymentTransaction({
         request: { ...request, amount: 120_000_000n },
+        feePayer: payer.address,
         payer: payer.address,
         token: PAYMENT_TOKEN,
         lifetime: LIFETIME,

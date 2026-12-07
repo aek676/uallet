@@ -81,6 +81,7 @@ export async function checkPaymentTransaction(
   const api = decode(response);
   const expected = await buildPaymentTransaction({
     request,
+    feePayer: payer,
     payer,
     token: PAYMENT_TOKEN,
     // Only the blockhash reaches the message bytes, not the block height.
@@ -93,6 +94,7 @@ export async function checkPaymentTransaction(
   }
   return buildPaymentTransaction({
     request,
+    feePayer: payer,
     payer,
     token: PAYMENT_TOKEN,
     lifetime,
