@@ -26,7 +26,7 @@ runs:
         version: 2.10.1
         node-version: ${{ inputs.node-version }}
         run-install: true
-        cache: true
+        cache: false
         cache-path: |
           node_modules
           apps/*/node_modules
