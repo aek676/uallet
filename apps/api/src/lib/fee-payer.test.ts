@@ -1,6 +1,7 @@
 import {
   type Address,
   blockhash,
+  generateKeyPair,
   generateKeyPairSigner,
   getPublicKeyFromAddress,
   verifySignature,
@@ -38,7 +39,7 @@ async function unsignedPayment(feePayer: Address) {
 }
 
 async function keypairBytes() {
-  const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign"]);
+  const pair = await generateKeyPair(true);
   const seed = new Uint8Array(
     (await crypto.subtle.exportKey("pkcs8", pair.privateKey)).slice(-32),
   );
