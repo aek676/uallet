@@ -24,7 +24,7 @@ import { buildPaymentTransaction } from "@repo/payments/transfer";
 import { findSponsoringProblem } from "#/lib/sponsorship";
 
 const FEE_PAYER = address("5ZiE3vAkrdXBgyFL7KqG3RoEGBws4CjRcXVbABDLZTgx");
-const PAYER = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
+const AUTHORITY = address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7");
 const OTHER = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 const COMPUTE_BUDGET_PROGRAM = address(
@@ -36,7 +36,7 @@ const LIFETIME = {
 };
 const EXPECTED = {
   feePayer: FEE_PAYER,
-  payer: PAYER,
+  authority: AUTHORITY,
   token: PAYMENT_TOKEN,
 };
 
@@ -48,7 +48,7 @@ function signerMeta(signerAddress: Address): AccountSignerMeta {
   };
 }
 
-const payerMeta = signerMeta(PAYER);
+const authorityMeta = signerMeta(AUTHORITY);
 
 const tokenTransfer: Instruction = {
   programAddress: PAYMENT_TOKEN.programAddress,
@@ -56,7 +56,7 @@ const tokenTransfer: Instruction = {
     { address: OTHER, role: AccountRole.WRITABLE },
     { address: PAYMENT_TOKEN.mint, role: AccountRole.READONLY },
     { address: paymentFixture.recipient, role: AccountRole.WRITABLE },
-    payerMeta,
+    authorityMeta,
   ],
   data: new Uint8Array([12]),
 };
@@ -92,7 +92,7 @@ describe("findSponsoringProblem", () => {
         reference: [createReference()],
       },
       feePayer: FEE_PAYER,
-      payer: PAYER,
+      authority: AUTHORITY,
       token: PAYMENT_TOKEN,
       lifetime: LIFETIME,
     });
@@ -132,9 +132,9 @@ describe("findSponsoringProblem", () => {
   });
 
   it("rejects a fee payer other than the expected one", () => {
-    expect(findSponsoringProblem(compile({ feePayer: PAYER }), EXPECTED)).toBe(
-      "wrong_fee_payer",
-    );
+    expect(
+      findSponsoringProblem(compile({ feePayer: AUTHORITY }), EXPECTED),
+    ).toBe("wrong_fee_payer");
   });
 
   it("rejects a third signer", () => {
@@ -181,7 +181,7 @@ describe("findSponsoringProblem", () => {
       programAddress: SYSTEM_PROGRAM,
       accounts: [
         signerMeta(FEE_PAYER),
-        payerMeta,
+        authorityMeta,
         { address: OTHER, role: AccountRole.WRITABLE },
       ],
       data: new Uint8Array([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
@@ -207,7 +207,7 @@ describe("findSponsoringProblem", () => {
   it("rejects an instruction of another program", () => {
     const computeBudget: Instruction = {
       programAddress: COMPUTE_BUDGET_PROGRAM,
-      accounts: [payerMeta],
+      accounts: [authorityMeta],
       data: new Uint8Array([2, 64, 13, 3, 0]),
     };
 

@@ -197,14 +197,14 @@ export function createStoredPaymentBuilder({
     const transaction = await buildPaymentTransaction({
       request,
       feePayer: feePayer.address,
-      payer: account,
+      authority: account,
       token,
       lifetime,
     });
 
     const sponsoringProblem = findSponsoringProblem(transaction, {
       feePayer: feePayer.address,
-      payer: account,
+      authority: account,
       token,
     });
     if (sponsoringProblem !== null) {

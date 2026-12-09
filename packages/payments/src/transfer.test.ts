@@ -25,7 +25,7 @@ import {
   PAYMENT_TRANSFER_INDEX,
 } from "./transfer";
 
-const payer = createNoopSigner(
+const authority = createNoopSigner(
   address("2sfAeaW2jwkP53mG4iaMKUJFG5Xvo5ms5Taqmne5Pyv7"),
 );
 const feePayer = address("5ZiE3vAkrdXBgyFL7KqG3RoEGBws4CjRcXVbABDLZTgx");
@@ -45,7 +45,7 @@ describe("buildPaymentInstructions", () => {
   it("is a single transfer, without creating the recipient's token account", async () => {
     const instructions = await buildPaymentInstructions({
       request: requestFor(EURC),
-      payer,
+      authority,
       token: EURC,
     });
 
@@ -57,17 +57,17 @@ describe("buildPaymentInstructions", () => {
   it("transfers the exact amount between the token accounts", async () => {
     const instructions = await buildPaymentInstructions({
       request: requestFor(EURC),
-      payer,
+      authority,
       token: EURC,
     });
 
     const transfer = instructions[0];
 
     expect(transfer.accounts?.slice(0, 4).map((a) => a.address)).toEqual([
-      await getAssociatedTokenAddress(payer.address, EURC),
+      await getAssociatedTokenAddress(authority.address, EURC),
       EURC.mint,
       await getAssociatedTokenAddress(recipient, EURC),
-      payer.address,
+      authority.address,
     ]);
     expect(transfer.accounts?.[3]?.role).toBe(AccountRole.READONLY_SIGNER);
 
@@ -82,7 +82,7 @@ describe("buildPaymentInstructions", () => {
     const reference = [createReference(), createReference()];
     const instructions = await buildPaymentInstructions({
       request: { ...requestFor(EURC), reference },
-      payer,
+      authority,
       token: EURC,
     });
 
@@ -103,7 +103,7 @@ describe("buildPaymentInstructions", () => {
     };
     const instructions = await buildPaymentInstructions({
       request: { ...requestFor(campusToken), amount: 120n },
-      payer,
+      authority,
       token: campusToken,
     });
     const [transfer] = instructions;
@@ -124,7 +124,7 @@ describe("buildPaymentInstructions", () => {
     await expect(
       buildPaymentInstructions({
         request: { ...requestFor(EURC), splToken: createReference() },
-        payer,
+        authority,
         token: EURC,
       }),
     ).rejects.toThrow("Can't pay with this token");
@@ -141,13 +141,13 @@ describe("buildPaymentTransaction", () => {
     return buildPaymentTransaction({
       request,
       feePayer,
-      payer: payer.address,
+      authority: authority.address,
       token: EURC,
       lifetime,
     });
   }
 
-  it("is a v0 transaction paid by the fee payer, unsigned, with a single transfer", async () => {
+  it("is a v0 transaction paid by the fee authority, unsigned, with a single transfer", async () => {
     const request = requestFor(EURC);
     const transaction = await build(request);
     const message = getCompiledTransactionMessageDecoder().decode(
@@ -157,7 +157,7 @@ describe("buildPaymentTransaction", () => {
     if (message.version !== 0) throw new Error("Not a v0 transaction");
     expect(message.staticAccounts[0]).toBe(feePayer);
     expect(message.header.numSignerAccounts).toBe(2);
-    expect(message.staticAccounts[1]).toBe(payer.address);
+    expect(message.staticAccounts[1]).toBe(authority.address);
     expect(message.lifetimeToken).toBe(lifetime.blockhash);
     expect(message.instructions).toHaveLength(1);
     expect(
@@ -167,12 +167,12 @@ describe("buildPaymentTransaction", () => {
     ).toBe(TOKEN_PROGRAM_ADDRESS);
     expect(transaction.signatures).toEqual({
       [feePayer]: null,
-      [payer.address]: null,
+      [authority.address]: null,
     });
     expect(transaction.lifetimeConstraint).toEqual(lifetime);
   });
 
-  it("keeps the fee payer out of every instruction", async () => {
+  it("keeps the fee authority out of every instruction", async () => {
     const transaction = await build();
     const message = getCompiledTransactionMessageDecoder().decode(
       transaction.messageBytes,

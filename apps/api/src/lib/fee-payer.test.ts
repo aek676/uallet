@@ -28,7 +28,7 @@ async function unsignedPayment(feePayer: Address) {
       reference: paymentFixture.reference,
     },
     feePayer,
-    payer: payer.address,
+    authority: payer.address,
     token: PAYMENT_TOKEN,
     lifetime: {
       blockhash: blockhash("EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k"),

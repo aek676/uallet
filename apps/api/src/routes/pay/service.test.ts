@@ -126,7 +126,7 @@ describe("createStoredPaymentBuilder", () => {
         message: "Café con leche",
       },
       feePayer: feePayer.address,
-      payer: PAYER,
+      authority: PAYER,
       token: PAYMENT_TOKEN,
       lifetime: LIFETIME,
     });

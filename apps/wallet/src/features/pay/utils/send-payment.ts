@@ -95,7 +95,7 @@ export async function sendPayment({
   const response = await requestTransaction(request);
   const transaction = await checkPaymentTransaction(response, {
     request,
-    payer: signer.address,
+    authority: signer.address,
   });
   const signed = await signPaymentTransaction(signer, transaction);
   assertIsSendableTransaction(signed);

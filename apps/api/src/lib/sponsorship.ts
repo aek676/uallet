@@ -18,16 +18,16 @@ export type SponsoringProblem =
 
 export interface SponsoringExpectation {
   feePayer: Address;
-  payer: Address;
+  authority: Address;
   token: Pick<Token, "programAddress">;
 }
 
 const FEE_PAYER_INDEX = 0;
-const PAYER_INDEX = 1;
+const AUTHORITY_INDEX = 1;
 
 export function findSponsoringProblem(
   transaction: Transaction,
-  { feePayer, payer, token }: SponsoringExpectation,
+  { feePayer, authority, token }: SponsoringExpectation,
 ): SponsoringProblem | null {
   let message;
   try {
@@ -51,10 +51,10 @@ export function findSponsoringProblem(
   const signatureKeys = Object.keys(transaction.signatures);
   if (
     message.header.numSignerAccounts !== 2 ||
-    message.staticAccounts[PAYER_INDEX] !== payer ||
+    message.staticAccounts[AUTHORITY_INDEX] !== authority ||
     signatureKeys.length !== 2 ||
     !signatureKeys.includes(feePayer) ||
-    !signatureKeys.includes(payer)
+    !signatureKeys.includes(authority)
   ) {
     return "unexpected_signers";
   }

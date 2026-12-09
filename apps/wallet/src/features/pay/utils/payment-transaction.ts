@@ -67,14 +67,14 @@ function decode(response: PaymentTransactionResponse) {
 
 /**
  * The payment to sign, once the API's transaction is checked to be exactly
- * `payer` paying `request`: the wallet builds the same payment with the API's
+ * `authority` paying `request`: the wallet builds the same payment with the API's
  * fee payer and blockhash and compares the bytes. Web3Auth signs without
  * asking, so this is the check of what gets signed. Anything else throws
  * `UnexpectedPaymentTransactionError`.
  *
- * The fee payer is whoever the API chose, never `payer` (the student pays no
+ * The fee payer is whoever the API chose, never `authority` (the student pays no
  * fees), and it has already signed: its signature must be valid and the
- * payer's the only one missing. So the API's transaction is returned as is,
+ * authority's the only one missing. So the API's transaction is returned as is,
  * with its blockhash and last valid block height (the confirmation gives up
  * there): changing the blockhash would void the fee payer's signature. The
  * signers are the message's (Kit's decoder keys `signatures` by them), and
@@ -82,10 +82,10 @@ function decode(response: PaymentTransactionResponse) {
  */
 export async function checkPaymentTransaction(
   response: PaymentTransactionResponse,
-  { request, payer }: { request: TransferRequest; payer: Address },
+  { request, authority }: { request: TransferRequest; authority: Address },
 ): Promise<PaymentTransaction> {
   const api = decode(response);
-  if (api.feePayer === payer) {
+  if (api.feePayer === authority) {
     throw new UnexpectedPaymentTransactionError(
       "The student can't be the fee payer",
     );
@@ -93,7 +93,7 @@ export async function checkPaymentTransaction(
   const expected = await buildPaymentTransaction({
     request,
     feePayer: api.feePayer,
-    payer,
+    authority,
     token: PAYMENT_TOKEN,
     lifetime: api.lifetime,
   });
@@ -106,7 +106,7 @@ export async function checkPaymentTransaction(
   const feePayerSignature = api.transaction.signatures[api.feePayer];
   if (
     !feePayerSignature ||
-    api.transaction.signatures[payer] !== null ||
+    api.transaction.signatures[authority] !== null ||
     !(await verifySignature(
       await getPublicKeyFromAddress(api.feePayer),
       feePayerSignature,

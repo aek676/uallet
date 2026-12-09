@@ -89,7 +89,7 @@ async function unsignedPayment(
   const transaction = await buildPaymentTransaction({
     request: charge,
     feePayer: feePayer.address,
-    payer: account,
+    authority: account,
     token: PAYMENT_TOKEN,
     lifetime,
   });
@@ -352,7 +352,7 @@ describe("sendPayment", () => {
       buildPaymentTransaction({
         request: { ...request, amount: 120_000_000n },
         feePayer: feePayer.address,
-        payer: payer.address,
+        authority: payer.address,
         token: PAYMENT_TOKEN,
         lifetime: LIFETIME,
       }),
@@ -393,7 +393,7 @@ describe("sendPayment", () => {
         const transaction = await buildPaymentTransaction({
           request,
           feePayer: payer.address,
-          payer: payer.address,
+          authority: payer.address,
           token: PAYMENT_TOKEN,
           lifetime: LIFETIME,
         });
@@ -423,7 +423,7 @@ describe("sendPayment", () => {
         const extra = await generateKeyPairSigner();
         const instructions = await buildPaymentInstructions({
           request,
-          payer: createNoopSigner(payer.address),
+          authority: createNoopSigner(payer.address),
           token: PAYMENT_TOKEN,
         });
         const transaction = compileTransaction(

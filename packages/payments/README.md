@@ -8,7 +8,7 @@ Shared payment logic for the apps and the API. No UI and no network calls.
 - `charge`: what a charge may ask for (whole cents, at most €100; concept at most 60 characters), shared by the merchant form and the API. Returns problem codes, not texts.
 - `reference`, `schemas`: a random Solana Pay `reference`; Zod `Address` and `Signature` for untrusted data.
 - `solana-pay`: `encodeChargeLink` / `parseChargeLink` (the QR: only the reference), `TransferRequest` and the checks the wallet and the API make before paying. `API_PUBLIC_URL`'s HTTPS rule lives in the root `.env.schema`.
-- `transfer`: `buildPaymentInstructions` and `buildPaymentTransaction` (unsigned v0, a fee payer separate from the payer, only `TransferChecked`). The API builds it and the wallet rebuilds it to compare bytes before signing: changing it changes both.
+- `transfer`: `buildPaymentInstructions` and `buildPaymentTransaction` (unsigned v0, a fee payer separate from the `authority` that signs `TransferChecked`, its only instruction). The API builds it and the wallet rebuilds it to compare bytes before signing: changing it changes both.
 - `validate-payment`: checks a finalized payment by balance changes.
 
 ```sh

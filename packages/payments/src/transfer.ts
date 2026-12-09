@@ -20,7 +20,7 @@ import { getAssociatedTokenAddress } from "./token-account";
 
 export interface PaymentInstructionsInput {
   request: TransferRequest;
-  payer: TransactionSigner;
+  authority: TransactionSigner;
   token: Pick<Token, "mint" | "decimals" | "programAddress">;
 }
 
@@ -32,7 +32,7 @@ export interface PaymentInstructionsInput {
  */
 export async function buildPaymentInstructions({
   request,
-  payer,
+  authority,
   token,
 }: PaymentInstructionsInput): Promise<Instruction[]> {
   if (request.splToken !== token.mint) {
@@ -42,7 +42,7 @@ export async function buildPaymentInstructions({
   }
 
   const [source, destination] = await Promise.all([
-    getAssociatedTokenAddress(payer.address, token),
+    getAssociatedTokenAddress(authority.address, token),
     getAssociatedTokenAddress(request.recipient, token),
   ]);
 
@@ -51,7 +51,7 @@ export async function buildPaymentInstructions({
       source,
       mint: token.mint,
       destination,
-      authority: payer,
+      authority,
       amount: request.amount,
       decimals: token.decimals,
     },
@@ -76,19 +76,17 @@ export const PAYMENT_TRANSFER_INDEX = 0;
 
 export interface PaymentTransactionInput {
   request: TransferRequest;
-  /** Pays only the network fee; appears in no instruction. */
   feePayer: Address;
-  /** Owns the source token account and signs `TransferChecked`. */
-  payer: Address;
+  authority: Address;
   token: Pick<Token, "mint" | "decimals" | "programAddress">;
   lifetime: BlockhashLifetimeConstraint;
 }
 
 /**
  * The payment transaction, compiled and unsigned: v0 (Web3Auth's wallet
- * can't sign v1), `feePayer` as fee payer (separate from the payer) and
+ * can't sign v1), `feePayer` as fee payer (separate from `authority`) and
  * `buildPaymentInstructions`, with no compute budget instructions. The
- * signers are the fee payer, then the payer.
+ * signers are the fee payer, then the authority.
  *
  * The API builds it for the wallet, and the wallet builds it again to check
  * what it signs: the same input always gives the same bytes. Any change here
@@ -97,13 +95,13 @@ export interface PaymentTransactionInput {
 export async function buildPaymentTransaction({
   request,
   feePayer,
-  payer,
+  authority,
   token,
   lifetime,
 }: PaymentTransactionInput) {
   const instructions = await buildPaymentInstructions({
     request,
-    payer: createNoopSigner(payer),
+    authority: createNoopSigner(authority),
     token,
   });
 
