@@ -30,6 +30,7 @@ Uses the "no modal" SDK (`@web3auth/no-modal`): the login UI is the app's. Both 
 - **Session:** after login, the Solana account loads from the SDK's Wallet Standard wallet (a silent `standard:connect`), with a 15 s timeout so the screen doesn't wait forever.
 - **Login:** `connectTo` with the auth connector, not `useWeb3AuthConnect().connect`, which swallows errors. A closed popup is `WalletLoginError` 5114 or a message saying "closed by the user", "user closed popup" or "cancel" ([`login.ts`](src/web3auth/login.ts)); "Stream closed" is a real failure.
 - **Identity token:** `getAuthTokenInfo()`, verified by the API. It lasts 24 h and the SDK doesn't renew it.
+- **Wallet Services** (`walletServicesConfig` in `config.ts`, so the dashboard can't change them): signing without confirmation (`confirmationStrategy: "auto-approve"`, see below) and no key export (`enableKeyExport: false`).
 
 ```sh
 aube run test --filter @repo/embedded-wallet
@@ -37,7 +38,7 @@ aube run test --filter @repo/embedded-wallet
 
 ### Known issues
 
-- **It signs without asking**: the app's confirmation screen is the only check, and the app must check what it signs.
+- **It signs without asking**: the app's confirmation screen is the only check, and the app must check what it signs. Any script running in the app's page can sign too. Web3Auth's confirmation (`"modal"`, tried in 11.4.3) can't replace it: it charges the transaction's whole fee to the signer, ignoring the fee payer, so a student with no SOL sees "Insufficient Balance" and can't sign a sponsored payment. It also doesn't show the amount of a token it doesn't know (Circle's EURC on devnet). Wallet Services needs the Growth plan in production.
 - **It only signs `legacy` and v0 transactions**: no v1.
 - **Logging out reloads the page.** In `@web3auth/no-modal` 11.4.3, logging in again in the same page after a logout never emits `CONNECTED`. It reloads only if the logout worked.
 - **Logging out waits for the identity token** (up to 10 s, [`wait-for-authorization.ts`](src/web3auth/wait-for-authorization.ts)): while an API session is being opened, `getAuthTokenInfo()` holds the SDK in `authorizing` and `logout()` throws "No wallet is connected". A request that fails halfway leaves it there until the page reloads.

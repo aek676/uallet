@@ -32,6 +32,13 @@ describe("toWeb3AuthConfig", () => {
     expect(options.uiConfig?.defaultLanguage).toBe("es");
   });
 
+  it("signs without Web3Auth's confirmation and doesn't export the key", () => {
+    expect(options.walletServicesConfig).toMatchObject({
+      confirmationStrategy: "auto-approve",
+      enableKeyExport: false,
+    });
+  });
+
   it("doesn't look for extension wallets or send analytics", () => {
     expect(options.multiInjectedProviderDiscovery).toBe(false);
     expect(options.disableAnalytics).toBe(true);

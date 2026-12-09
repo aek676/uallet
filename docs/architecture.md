@@ -195,7 +195,12 @@ Details: [`tools/registry`](../tools/registry/README.md).
 ## Trust model and limits
 
 - **The payer's only check is the confirmation screen.** Web3Auth signs without
-  asking. The wallet shows the merchant's attested name, read when the charge
+  asking, so any script that runs in the wallet's page (XSS, a compromised
+  dependency, an extension) can sign whatever it wants with the student's
+  account. Web3Auth's own confirmation can't be turned on: it charges the whole
+  fee to the student, who has no SOL, and blocks sponsored payments
+  ([`@repo/embedded-wallet`](../packages/embedded-wallet/README.md#known-issues)).
+  The defence is keeping foreign code out of the page. The wallet shows the merchant's attested name, read when the charge
   loads: a merchant removed afterwards is still shown, and can be paid, until
   the screen reloads. The amount and concept come from the API; the byte check
   ties the signed transaction to that charge.
