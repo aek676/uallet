@@ -71,11 +71,22 @@ export interface SendPaymentInput {
   requestTransaction: (
     request: TransferRequest,
   ) => Promise<PaymentTransactionResponse>;
-  /** Sends the signed transaction and resolves once it's `confirmed`. */
+  /**
+   * Sends the signed transaction and resolves once it's `confirmed`; gives up
+   * when `abortSignal` aborts.
+   */
   sendAndConfirm: (
     transaction: SendableTransaction & PaymentTransaction,
+    abortSignal: AbortSignal,
   ) => Promise<void>;
 }
+
+/**
+ * How long to wait for `confirmed` before saying we don't know. Kit gives up
+ * at the API's `lastValidBlockHeight` (~60 s of blocks), which the fee payer's
+ * signature doesn't cover: this bounds the wait whatever height the API sent.
+ */
+export const CONFIRMATION_TIMEOUT_MS = 120_000;
 
 /**
  * Pays `request`: gets the transaction from the API, signed by its fee payer;
@@ -83,8 +94,8 @@ export interface SendPaymentInput {
  * blockhash) and sends it, waiting for `confirmed`.
  *
  * Only sending throws `PaymentSendError`, with the signature: from then on
- * the payment may have landed. Anything thrown before means nothing was
- * sent.
+ * the payment may have landed, also when we stop waiting after
+ * `CONFIRMATION_TIMEOUT_MS`. Anything thrown before means nothing was sent.
  */
 export async function sendPayment({
   request,
@@ -101,10 +112,16 @@ export async function sendPayment({
   assertIsSendableTransaction(signed);
 
   const signature = getSignatureFromTransaction(signed);
+  const deadline = new AbortController();
+  const timer = setTimeout(() => {
+    deadline.abort(new Error("Stopped waiting for the payment's confirmation"));
+  }, CONFIRMATION_TIMEOUT_MS);
   try {
-    await sendAndConfirm(signed);
+    await sendAndConfirm(signed, deadline.signal);
   } catch (cause) {
     throw new PaymentSendError(signature, { cause });
+  } finally {
+    clearTimeout(timer);
   }
   return signature;
 }

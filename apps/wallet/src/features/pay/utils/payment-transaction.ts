@@ -37,6 +37,9 @@ function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
+/** A block height is a u64 on-chain. */
+const MAX_U64 = 2n ** 64n - 1n;
+
 function decode(response: PaymentTransactionResponse) {
   try {
     const transaction = getTransactionDecoder().decode(
@@ -46,7 +49,10 @@ function decode(response: PaymentTransactionResponse) {
       getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
     const feePayer = staticAccounts[0];
     if (feePayer === undefined) throw new Error("No fee payer");
-    if (!/^[0-9]{1,20}$/.test(response.lastValidBlockHeight)) {
+    if (
+      !/^[0-9]{1,20}$/.test(response.lastValidBlockHeight) ||
+      BigInt(response.lastValidBlockHeight) > MAX_U64
+    ) {
       throw new Error("Invalid lastValidBlockHeight");
     }
     return {
@@ -76,7 +82,7 @@ function decode(response: PaymentTransactionResponse) {
  * fees), and it has already signed: its signature must be valid and the
  * authority's the only one missing. So the API's transaction is returned as is,
  * with its blockhash and last valid block height (the confirmation gives up
- * there): changing the blockhash would void the fee payer's signature. The
+ * there, or after `CONFIRMATION_TIMEOUT_MS`): changing the blockhash would void the fee payer's signature. The
  * signers are the message's (Kit's decoder keys `signatures` by them), and
  * the message is the one the wallet built: the fee payer and the authority.
  */

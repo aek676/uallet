@@ -35,6 +35,7 @@ import {
 
 import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import {
+  classifyPaymentFailure,
   PaymentRequestError,
   PaymentSendError,
 } from "#/features/pay/utils/payment-failure";
@@ -43,6 +44,7 @@ import {
   UnexpectedPaymentTransactionError,
 } from "#/features/pay/utils/payment-transaction";
 import {
+  CONFIRMATION_TIMEOUT_MS,
   requestPaymentTransaction,
   sendPayment,
   type SendPaymentInput,
@@ -225,6 +227,7 @@ function recordingApi(answer: () => Response | Promise<Response>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function pay({
@@ -338,6 +341,7 @@ describe("sendPayment", () => {
     ["isn't a number", "soon"],
     ["is negative", "-1"],
     ["is a decimal", "1.5"],
+    ["is beyond a u64", "18446744073709551616"],
   ])(
     "never signs when lastValidBlockHeight %s",
     async (_, lastValidBlockHeight) => {
@@ -505,6 +509,37 @@ describe("sendPayment", () => {
     const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
     expect(error).toMatchObject({
       cause,
+      signature:
+        sentTransaction && getSignatureFromTransaction(sentTransaction),
+    });
+  });
+
+  it("stops waiting for the confirmation after its own deadline, with the signature", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { promise: called, resolve: onCall } = Promise.withResolvers<void>();
+    // Like Kit: never confirms, rejects when the signal aborts.
+    const sendAndConfirm = vi.fn<SendAndConfirm>(
+      (_, abortSignal) =>
+        new Promise((_resolve, reject) => {
+          abortSignal.addEventListener("abort", () => {
+            reject(new Error("aborted", { cause: abortSignal.reason }));
+          });
+          onCall();
+        }),
+    );
+    const { result } = pay({ sendAndConfirm });
+    const settled = result.catch((caught: unknown) => caught);
+
+    await called;
+    await vi.advanceTimersByTimeAsync(CONFIRMATION_TIMEOUT_MS - 1);
+    expect(sendAndConfirm.mock.calls[0]?.[1].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const error = await settled;
+    const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
+    expect(error).toBeInstanceOf(PaymentSendError);
+    expect(classifyPaymentFailure(error)).toEqual({
+      kind: "unknown",
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
     });

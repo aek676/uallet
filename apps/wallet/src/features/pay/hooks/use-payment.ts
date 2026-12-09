@@ -52,8 +52,11 @@ export function usePayment() {
           signer: timedSigner,
           requestTransaction: () =>
             requestPaymentTransaction(api, charge.link, signer.address),
-          sendAndConfirm: (transaction) =>
-            sendAndConfirmTransaction(transaction, { commitment: "confirmed" }),
+          sendAndConfirm: (transaction, abortSignal) =>
+            sendAndConfirmTransaction(transaction, {
+              commitment: "confirmed",
+              abortSignal,
+            }),
         });
         const confirmedAt = Date.now();
 
