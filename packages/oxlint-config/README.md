@@ -7,7 +7,7 @@ Shared [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) configuration. A wo
 - `react-app`: `bulletproofBoundaries(import.meta.url)` for the apps (shared → features → app; no `../`; no `api`, `elysia` or Eden imports, no wallet provider SDK, no `Bun` global; kebab-case folders).
 - `embedded-wallet`: each wallet provider's SDK only in its adapter folder. The list is `WALLET_PROVIDER_SDKS` in [`lib/wallet-providers.ts`](lib/wallet-providers.ts), which `react-app` reads too.
 - `api-client`: only `src/client.ts` imports Eden and the `api` workspace, for types only.
-- `api`: the Elysia API on Bun: stricter (`correctness`, `suspicious`, `perf` are errors, extra type-aware rules, SQL formatted by `eslint-plugin-sql`) plus `apiBoundaries(import.meta.url)` for its layers. Add both to `extends`, and `--deny-warnings --report-unused-disable-directives-severity=error` to its `lint` and `lint:fix`.
+- `api`: the Elysia API on Bun: stricter (`correctness`, `suspicious`, `perf` are errors, extra type-aware rules, SQL formatted by `eslint-plugin-sql`, no `crypto.subtle`: its types change with whether `lib.dom` gets loaded, so it can pass locally and fail in CI) plus `apiBoundaries(import.meta.url)` for its layers. Add both to `extends`, and `--deny-warnings --report-unused-disable-directives-severity=error` to its `lint` and `lint:fix`.
 
 ```ts
 import { defineConfig } from "oxlint";

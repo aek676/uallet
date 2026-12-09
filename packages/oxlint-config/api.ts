@@ -66,6 +66,15 @@ export default defineConfig({
               "Only src/index.ts can use Bun APIs: the tests run the app under Node.",
           },
         ],
+        "no-restricted-properties": [
+          "error",
+          {
+            object: "crypto",
+            property: "subtle",
+            message:
+              "Use Kit's key helpers (`generateKeyPair`, `signBytes`, `verifySignature`…). The global `crypto` is typed by `lib.dom` or `@types/node` depending on what the type-check loads, so `crypto.subtle` may type-check locally and fail in CI.",
+          },
+        ],
       },
     },
     {
