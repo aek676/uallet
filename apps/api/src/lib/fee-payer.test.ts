@@ -1,8 +1,9 @@
 import {
   type Address,
   blockhash,
-  generateKeyPair,
+  createKeyPairSignerFromPrivateKeyBytes,
   generateKeyPairSigner,
+  getAddressEncoder,
   getPublicKeyFromAddress,
   verifySignature,
 } from "@solana/kit";
@@ -39,14 +40,9 @@ async function unsignedPayment(feePayer: Address) {
 }
 
 async function keypairBytes() {
-  const pair = await generateKeyPair(true);
-  const seed = new Uint8Array(
-    (await crypto.subtle.exportKey("pkcs8", pair.privateKey)).slice(-32),
-  );
-  const pub = new Uint8Array(
-    await crypto.subtle.exportKey("raw", pair.publicKey),
-  );
-  return Uint8Array.from([...seed, ...pub]);
+  const seed = crypto.getRandomValues(new Uint8Array(32));
+  const { address } = await createKeyPairSignerFromPrivateKeyBytes(seed);
+  return Uint8Array.from([...seed, ...getAddressEncoder().encode(address)]);
 }
 
 describe("signAsFeePayer", () => {
