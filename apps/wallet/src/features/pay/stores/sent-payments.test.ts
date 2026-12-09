@@ -1,11 +1,13 @@
 import { signature } from "@solana/kit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
 
 import {
   findSentPayment,
+  recordSentPayment,
   type SentPayment,
+  sentPayments,
 } from "#/features/pay/stores/sent-payments";
 
 const SIGNATURE_A = signature(
@@ -49,5 +51,39 @@ describe("findSentPayment", () => {
       findSentPayment(payments, { reference: [createReference()] }),
     ).toBeNull();
     expect(findSentPayment(payments, { reference: [] })).toBeNull();
+  });
+});
+
+describe("recordSentPayment", () => {
+  afterEach(() => {
+    sentPayments.clear();
+  });
+
+  it("keeps the last valid block height, in decimal", () => {
+    const reference = createReference();
+    recordSentPayment(
+      { reference: [reference] },
+      SIGNATURE_A,
+      false,
+      2n ** 63n,
+    );
+
+    expect(sentPayments.getSnapshot()).toEqual([
+      {
+        reference,
+        signature: SIGNATURE_A,
+        confirmed: false,
+        lastValidBlockHeight: "9223372036854775808",
+      },
+    ]);
+  });
+
+  it("records a payment without it", () => {
+    const reference = createReference();
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, true);
+
+    expect(sentPayments.getSnapshot()).toEqual([
+      { reference, signature: SIGNATURE_A, confirmed: true },
+    ]);
   });
 });

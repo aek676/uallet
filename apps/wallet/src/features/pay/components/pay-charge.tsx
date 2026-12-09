@@ -6,6 +6,7 @@ import type { TransferRequest } from "@repo/payments/solana-pay";
 
 import { DeadEndCard } from "#/components/dead-end-card";
 import { useEarlierPayment } from "#/features/pay/api/get-earlier-payment";
+import { useSentPaymentOutcome } from "#/features/pay/api/get-sent-payment-outcome";
 import { ChargeLoadCard } from "#/features/pay/components/charge-load-card";
 import { PaymentConfirmation } from "#/features/pay/components/payment-confirmation";
 import { PaymentSuccess } from "#/features/pay/components/payment-success";
@@ -38,6 +39,7 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
     [link],
   );
   const sent = useSentPayment(paymentReference);
+  const sentOutcome = useSentPaymentOutcome(sent);
   const earlierPayment = useEarlierPayment(paymentReference);
 
   // A sent payment can't be cancelled: leaving or reloading now would hide
@@ -87,10 +89,15 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
   }
 
   // After a reload, this device's record is all that's left of a payment it
-  // sent: it hides "Pay" without waiting for `useEarlierPayment`.
+  // sent: it hides "Pay" without waiting for `useEarlierPayment`, until
+  // checking it again shows it failed or expired without landing.
   const sentFailure: PaymentFailure | null =
-    sent && !sent.confirmed
+    sent && sentOutcome === "unknown"
       ? { kind: "unknown", signature: sent.signature }
+      : null;
+  const sentLanded =
+    sent && (sent.confirmed || sentOutcome === "landed")
+      ? sent.signature
       : null;
 
   return (
@@ -98,7 +105,7 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
       charge={charge}
       paying={paying}
       failure={failure ?? sentFailure}
-      earlierPayment={sent?.confirmed ? sent.signature : earlierPayment}
+      earlierPayment={sentLanded ?? earlierPayment}
       onPay={() => pay(charge)}
       onCancel={onClose}
     />

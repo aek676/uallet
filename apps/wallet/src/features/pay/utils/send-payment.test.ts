@@ -511,6 +511,7 @@ describe("sendPayment", () => {
       cause,
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
+      lastValidBlockHeight: LIFETIME.lastValidBlockHeight,
     });
   });
 

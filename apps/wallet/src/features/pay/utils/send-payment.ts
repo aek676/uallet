@@ -136,7 +136,10 @@ export async function sendPayment({
   try {
     await sendAndConfirm(signed, deadline.signal);
   } catch (cause) {
-    throw new PaymentSendError(signature, { cause });
+    throw new PaymentSendError(signature, {
+      cause,
+      lastValidBlockHeight: signed.lifetimeConstraint.lastValidBlockHeight,
+    });
   } finally {
     clearTimeout(timer);
   }

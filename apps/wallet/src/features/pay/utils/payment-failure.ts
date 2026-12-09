@@ -60,11 +60,17 @@ export class PaymentRequestError extends Error {
  */
 export class PaymentSendError extends Error {
   readonly signature: Signature;
+  /** Past it, a transaction that hasn't landed never will. */
+  readonly lastValidBlockHeight: bigint | undefined;
 
-  constructor(signature: Signature, options: { cause: unknown }) {
-    super("Couldn't send the payment", options);
+  constructor(
+    signature: Signature,
+    options: { cause: unknown; lastValidBlockHeight?: bigint },
+  ) {
+    super("Couldn't send the payment", { cause: options.cause });
     this.name = "PaymentSendError";
     this.signature = signature;
+    this.lastValidBlockHeight = options.lastValidBlockHeight;
   }
 }
 

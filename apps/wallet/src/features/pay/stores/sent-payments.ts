@@ -11,12 +11,22 @@ export interface SentPayment {
   signature: Signature;
   /** `false`: we don't know how it ended, and it may have landed. */
   confirmed: boolean;
+  /**
+   * The transaction's last valid block height, in decimal (JSON has no
+   * bigint): past it, a transaction that hasn't landed never will. Missing
+   * in records from before it was kept.
+   */
+  lastValidBlockHeight?: string;
 }
 
 const sentPaymentSchema = z.object({
   reference: addressSchema,
   signature: signatureSchema,
   confirmed: z.boolean(),
+  lastValidBlockHeight: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
+    .optional(),
 });
 
 /**
@@ -33,10 +43,18 @@ export function recordSentPayment(
   request: Pick<TransferRequest, "reference">,
   signature: Signature,
   confirmed: boolean,
+  lastValidBlockHeight?: bigint,
 ) {
   const [reference] = request.reference;
   if (reference !== undefined) {
-    sentPayments.add({ reference, signature, confirmed });
+    sentPayments.add({
+      reference,
+      signature,
+      confirmed,
+      ...(lastValidBlockHeight === undefined
+        ? {}
+        : { lastValidBlockHeight: lastValidBlockHeight.toString() }),
+    });
   }
 }
 
