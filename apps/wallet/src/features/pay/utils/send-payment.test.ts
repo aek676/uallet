@@ -285,6 +285,21 @@ describe("sendPayment", () => {
     await expect(result).resolves.toEqual(expect.any(String));
   });
 
+  it("keeps the fee payer's signature when the wallet returns it empty", async () => {
+    const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
+    const signer = modifyingSigner((transaction) =>
+      Promise.resolve({
+        ...transaction,
+        signatures: { ...transaction.signatures, [feePayer.address]: null },
+      }),
+    );
+    const { result } = pay({ signer, sendAndConfirm });
+
+    await expect(result).resolves.toEqual(expect.any(String));
+    const [sent] = sendAndConfirm.mock.calls[0] ?? [];
+    expect(sent?.signatures[feePayer.address]).not.toBeNull();
+  });
+
   it.each([
     ["another amount", apiResponse({ ...request, amount: 120_000_000n })],
     [

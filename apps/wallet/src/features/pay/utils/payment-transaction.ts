@@ -140,11 +140,13 @@ export async function signPaymentTransaction(
         "The wallet changed the transaction while signing it",
       );
     }
+    // Only the student's signature: the wallet's copy of the others (null,
+    // say) must not replace the fee payer's, already checked.
     return Object.freeze({
       ...transaction,
       signatures: Object.freeze({
         ...transaction.signatures,
-        ...signed.signatures,
+        [signer.address]: signed.signatures[signer.address] ?? null,
       }),
     });
   }
