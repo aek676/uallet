@@ -362,6 +362,34 @@ describe("POST /pay/:reference", () => {
       "The fee payer couldn't sign the payment",
     );
   });
+
+  it.each([
+    ["registry", "Couldn't read the merchant registry"],
+    ["blockhash", "Couldn't read the latest blockhash"],
+  ] as const)(
+    "answers 503 rpc_unavailable and says the %s failed",
+    async (operation, message) => {
+      const cause = new Error("fetch failed");
+      const setup = makeApp({
+        buildStoredPayment: () =>
+          Promise.resolve({
+            ok: false,
+            error: "rpc_unavailable",
+            operation,
+            cause,
+          }),
+      });
+
+      expect(await pay(setup, createReference())).toMatchObject({
+        status: 503,
+        body: { error: "rpc_unavailable" },
+      });
+      expect(logs.warn).toHaveBeenCalledWith(
+        { address: PAYER, err: cause },
+        message,
+      );
+    },
+  );
 });
 
 describe("POST /pay/:reference/payment", () => {

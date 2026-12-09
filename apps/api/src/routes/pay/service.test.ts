@@ -61,11 +61,13 @@ async function setup({
   findMerchant = registered,
   sponsorBudget = () => ({ ok: true }),
   signTransactions,
+  getLatestBlockhash = () => Promise.resolve(LIFETIME),
 }: {
   charge?: StoredCharge;
   findMerchant?: FindMerchant;
   sponsorBudget?: SponsorBudget;
   signTransactions?: FeePayer["signTransactions"];
+  getLatestBlockhash?: GetLatestBlockhash;
 } = {}) {
   const signer = await generateKeyPairSigner();
   const signSpy = vi.fn<FeePayer["signTransactions"]>(
@@ -81,9 +83,7 @@ async function setup({
     findByReference: (reference) => Promise.resolve(charges.get(reference)),
   };
   const budget = vi.fn<SponsorBudget>(sponsorBudget);
-  const blockhashSpy = vi.fn<GetLatestBlockhash>(() =>
-    Promise.resolve(LIFETIME),
-  );
+  const blockhashSpy = vi.fn<GetLatestBlockhash>(getLatestBlockhash);
   const build = createStoredPaymentBuilder({
     charges: chargesByReference,
     getLatestBlockhash: blockhashSpy,
@@ -207,10 +207,26 @@ describe("createStoredPaymentBuilder", () => {
     expect(await build(PAYER, charge.reference)).toEqual({
       ok: false,
       error: "rpc_unavailable",
+      operation: "registry",
       cause,
     });
     expect(signSpy).not.toHaveBeenCalled();
     expect(budget).not.toHaveBeenCalled();
+  });
+
+  it("answers rpc_unavailable when the blockhash can't be read", async () => {
+    const cause = new Error("fetch failed");
+    const { build, charge, signSpy } = await setup({
+      getLatestBlockhash: () => Promise.reject(cause),
+    });
+
+    expect(await build(PAYER, charge.reference)).toEqual({
+      ok: false,
+      error: "rpc_unavailable",
+      operation: "blockhash",
+      cause,
+    });
+    expect(signSpy).not.toHaveBeenCalled();
   });
 
   it("answers rate_limited when the global budget is exhausted, without signing", async () => {

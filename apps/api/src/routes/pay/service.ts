@@ -68,7 +68,13 @@ export type BuildStoredPaymentResult =
       reason: NotAMerchantReason;
     }
   | { ok: false; error: "rate_limited"; retryAfter: number }
-  | { ok: false; error: "rpc_unavailable"; cause: unknown }
+  | {
+      ok: false;
+      error: "rpc_unavailable";
+      /** What couldn't be read: the merchant registry or the blockhash. */
+      operation: "registry" | "blockhash";
+      cause: unknown;
+    }
   | {
       ok: false;
       error: "sponsor_unavailable";
@@ -175,7 +181,12 @@ export function createStoredPaymentBuilder({
             merchant: charge.merchant,
             reason: lookup.reason,
           }
-        : { ok: false, error: "rpc_unavailable", cause: lookup.cause };
+        : {
+            ok: false,
+            error: "rpc_unavailable",
+            operation: "registry",
+            cause: lookup.cause,
+          };
     }
 
     const budget = sponsorBudget();
@@ -191,7 +202,12 @@ export function createStoredPaymentBuilder({
     try {
       lifetime = await getLatestBlockhash();
     } catch (cause) {
-      return { ok: false, error: "rpc_unavailable", cause };
+      return {
+        ok: false,
+        error: "rpc_unavailable",
+        operation: "blockhash",
+        cause,
+      };
     }
 
     const transaction = await buildPaymentTransaction({

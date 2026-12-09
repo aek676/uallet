@@ -147,7 +147,9 @@ export function payRoutes({
             case "rpc_unavailable":
               log.warn(
                 { address, err: result.cause },
-                "Couldn't read the latest blockhash",
+                result.operation === "registry"
+                  ? "Couldn't read the merchant registry"
+                  : "Couldn't read the latest blockhash",
               );
               return status(503, { error: result.error });
             case "merchant_not_registered":
