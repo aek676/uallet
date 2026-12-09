@@ -246,8 +246,7 @@ Details and numbers: the _Known issues_ sections of the
   account don't change. What changes beyond it is the payment flow: sponsoring
   (the API must still be able to rebuild the transaction) and its shape (v1
   may become possible). `validatePayment` already copes with smart-wallet shapes.
-- **Users never seeing SOL.** The university already pays the fees; the wallet
-  UI still shows the SOL balance and the "not enough SOL" failure (#50). The
-  fee payer's key moves to a KMS (#54).
+- **Fee payer key.** The university already pays the fees; the fee payer's key
+  moves to a KMS (#54).
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
   If Web3Auth is still in use by then, its mainnet network too.

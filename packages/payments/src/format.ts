@@ -1,8 +1,5 @@
 import { fromBaseUnits } from "./amount";
 
-/** SOL has 9 decimals: 1 SOL = 1_000_000_000 lamports. */
-export const SOL_DECIMALS = 9;
-
 /**
  * One `Intl` formatter per locale: building them is slow, and the apps only
  * use one or two locales.
@@ -26,19 +23,6 @@ const euros = perLocale(
     new Intl.NumberFormat(locale, {
       style: "currency",
       currency: "EUR",
-      roundingMode: "trunc",
-    }),
-);
-
-const SOL_FRACTION_DIGITS = 4;
-
-/** Smallest amount `formatSol` shows: 0.0001 SOL. */
-const MIN_VISIBLE_LAMPORTS = 10n ** BigInt(SOL_DECIMALS - SOL_FRACTION_DIGITS);
-
-const sol = perLocale(
-  (locale) =>
-    new Intl.NumberFormat(locale, {
-      maximumFractionDigits: SOL_FRACTION_DIGITS,
       roundingMode: "trunc",
     }),
 );
@@ -67,19 +51,6 @@ export function formatEuros(
   locale: string,
 ): string {
   return euros(locale).format(toDecimal(units, decimals));
-}
-
-/**
- * `1_500_000_000n` lamports -> `"1.5 SOL"` in `en-US`. Dust shows as
- * `"< 0.0001 SOL"`: truncating it to "0 SOL" would look like an empty
- * balance.
- */
-export function formatSol(lamports: bigint, locale: string): string {
-  const format = sol(locale);
-  if (lamports > 0n && lamports < MIN_VISIBLE_LAMPORTS) {
-    return `< ${format.format(toDecimal(MIN_VISIBLE_LAMPORTS, SOL_DECIMALS))} SOL`;
-  }
-  return `${format.format(toDecimal(lamports, SOL_DECIMALS))} SOL`;
 }
 
 const milliseconds = perLocale(

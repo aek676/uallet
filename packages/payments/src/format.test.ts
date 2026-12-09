@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  formatDateTime,
-  formatDuration,
-  formatEuros,
-  formatSol,
-} from "./format";
+import { formatDateTime, formatDuration, formatEuros } from "./format";
 
 const EN = "en-US";
 const ES = "es-ES";
@@ -37,21 +32,6 @@ describe("formatEuros", () => {
 
   it("supports other token decimals", () => {
     expect(normalize(formatEuros(120n, 2, EN))).toBe("€1.20");
-  });
-});
-
-describe("formatSol", () => {
-  it.each([
-    [1_500_000_000n, "1.5 SOL", "1,5 SOL"],
-    [1_000_000_000n, "1 SOL", "1 SOL"],
-    [0n, "0 SOL", "0 SOL"],
-    [5000n, "< 0.0001 SOL", "< 0,0001 SOL"],
-    [99_999n, "< 0.0001 SOL", "< 0,0001 SOL"],
-    [100_000n, "0.0001 SOL", "0,0001 SOL"],
-    [123_456_789n, "0.1234 SOL", "0,1234 SOL"],
-  ])("formats %s lamports as %s and %s", (lamports, en, es) => {
-    expect(formatSol(lamports, EN)).toBe(en);
-    expect(formatSol(lamports, ES)).toBe(es);
   });
 });
 

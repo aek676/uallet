@@ -13,8 +13,6 @@ import { m } from "#/paraglide/messages.js";
 
 /**
  * - `no-funds`, `failed`: the money didn't move, trying again is safe.
- * - `no-sol`: no longer produced (the university's fee payer pays the fees);
- *   it goes with the UI's SOL texts.
  * - `not-payable`: the charge itself can't be paid (paid, cancelled, expired
  *   or gone): trying again won't help.
  * - `unknown`: the transaction was signed and may have been sent, but we don't
@@ -22,7 +20,6 @@ import { m } from "#/paraglide/messages.js";
  */
 export type PaymentFailure =
   | { kind: "no-funds" }
-  | { kind: "no-sol" }
   | { kind: "failed" }
   | { kind: "not-payable"; problem: NotPayableProblem }
   | { kind: "unknown"; signature: Signature };
@@ -133,7 +130,6 @@ const FAILURE_MESSAGES: Record<
   () => string
 > = {
   "no-funds": m.wallet_payment_failure_no_funds,
-  "no-sol": m.wallet_payment_failure_no_sol,
   failed: m.wallet_payment_failure_failed,
   unknown: m.wallet_payment_failure_unknown,
 };

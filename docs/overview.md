@@ -16,7 +16,7 @@ coffee costs as little to process as a €50 purchase.
 Users shouldn't need to know they are using a blockchain. They should see
 euros, a merchant's name and "Paid": no SOL, no addresses, no network fees. The
 university sponsors the network fee of every payment. Today's wallet still
-shows SOL balances and addresses: see [Today and planned](#today-and-planned).
+shows addresses: see [Today and planned](#today-and-planned).
 
 ## How it works
 
@@ -50,7 +50,7 @@ Which extensions the final token enables is still to be decided.
 | ------------ | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Network      | Solana devnet                                                                                                        | Mainnet                             |
 | Token        | EURC as a stand-in, behind `PAYMENT_TOKEN`                                                                           | The campus Token-2022 stablecoin    |
-| Network fee  | Sponsored by the university (the API signs as fee payer); the wallet still shows SOL                                 | No SOL in the wallet                |
+| Network fee  | Sponsored by the university (the API signs as fee payer)                                                             | The fee payer's key in a KMS        |
 | Wallet       | Embedded wallet (email or Google login)                                                                              | A smart wallet (non-custodial)      |
 | Access       | Anyone who logs in (only the email form checks for a university address, in the client)                              | Members of the university           |
 | Merchant     | Logs in with the embedded wallet; only addresses in the on-chain registry get in, with the name of their attestation | An admin app to manage the registry |
