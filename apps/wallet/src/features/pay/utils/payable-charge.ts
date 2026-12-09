@@ -47,7 +47,12 @@ export type ChargeProblem =
 export type ChargeLoadFailure = "api-unavailable" | "registry-unavailable";
 
 /** Why the API refused to build the payment of a charge. */
-export type NotPayableProblem = "paid" | "cancelled" | "expired" | "not-found";
+export type NotPayableProblem =
+  | "paid"
+  | "cancelled"
+  | "expired"
+  | "not-found"
+  | "merchant-not-registered";
 
 const CHARGE_MESSAGES: Record<ChargeProblem | ChargeLoadFailure, () => string> =
   {

@@ -149,6 +149,8 @@
   "wallet_payment_in_progress": "Espera a que termine el pago.",
   "wallet_payment_failure_no_funds": "No tienes saldo suficiente para este pago.",
   "wallet_payment_failure_failed": "El pago no se ha realizado. Inténtalo de nuevo.",
+  "wallet_payment_failure_busy": "Ahora mismo no se pueden hacer pagos. Inténtalo de nuevo en un momento.",
+  "wallet_payment_failure_rate_limited": "Demasiados pagos en poco tiempo. Espera un momento e inténtalo de nuevo.",
   "wallet_payment_failure_unknown": "No sabemos si el pago se ha completado. Comprueba tu saldo antes de repetirlo.",
   "wallet_success_title": "Pago realizado",
   "wallet_success_duration": "en {duration}",
