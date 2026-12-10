@@ -41,8 +41,10 @@ function browserStorage(): SampleStorage | null {
 
 /**
  * The last `limit` samples of something we measure, kept across reloads on
- * this device. Storage failures (blocked, full, unreadable data) never throw:
- * metrics must not break a payment.
+ * this device and shared by its tabs: adding re-reads storage, and
+ * subscribers hear about other tabs' writes (`storage` events). Storage
+ * failures (blocked, full, unreadable data) never throw: metrics must not
+ * break a payment.
  */
 export function createSampleStore<T>({
   key,
@@ -58,18 +60,19 @@ export function createSampleStore<T>({
     return storage === undefined ? browserStorage() : storage;
   }
 
-  function read(): readonly T[] {
+  /** What storage holds now, or `null` without storage or if it throws. */
+  function readStored(): readonly T[] | null {
+    const target = resolveStorage();
+    if (target === null) return null;
     try {
-      const stored: unknown = JSON.parse(
-        resolveStorage()?.getItem(key) ?? "[]",
-      );
+      const stored: unknown = JSON.parse(target.getItem(key) ?? "[]");
       if (!Array.isArray(stored)) return [];
       return stored
         .map((value: unknown) => parse(value))
         .filter((sample) => sample !== null)
         .slice(-limit);
     } catch {
-      return [];
+      return null;
     }
   }
 
@@ -88,20 +91,34 @@ export function createSampleStore<T>({
   }
 
   function getSnapshot(): readonly T[] {
-    samples ??= read();
+    samples ??= readStored() ?? [];
     return samples;
+  }
+
+  // Another tab wrote (or cleared) the samples: read them again.
+  function onStorage(event: StorageEvent) {
+    if (event.key !== key && event.key !== null) return;
+    samples = undefined;
+    for (const listener of listeners) listener();
   }
 
   return {
     getSnapshot,
     subscribe(listener) {
+      if (listeners.size === 0) {
+        globalThis.addEventListener?.("storage", onStorage);
+      }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+        if (listeners.size === 0) {
+          globalThis.removeEventListener?.("storage", onStorage);
+        }
       };
     },
     add(sample) {
-      write([...getSnapshot(), sample].slice(-limit));
+      // From storage, not this tab's copy: another tab may have added since.
+      write([...(readStored() ?? getSnapshot()), sample].slice(-limit));
     },
     clear() {
       write([]);
