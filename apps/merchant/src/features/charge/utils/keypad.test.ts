@@ -38,4 +38,8 @@ describe("pressKey", () => {
   it("accepts either separator already typed", () => {
     expect(type(["5", "5", "separator"], ",", "1.")).toBe("1.55");
   });
+
+  it("drops spaces typed around the amount", () => {
+    expect(type(["2"], ",", " 1,5 ")).toBe("1,52");
+  });
 });

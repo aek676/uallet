@@ -10,14 +10,15 @@ const MAX_WHOLE_DIGITS = 6;
 /**
  * The amount after pressing a key, as the shop assistant would type it: one
  * `separator` (the language's, `,` or `.`), at most 2 decimals and no
- * leading zeros. Either separator may already be in `amount`: it can also be
- * typed with a keyboard.
+ * leading zeros. Either separator, and spaces around the amount, may
+ * already be in `amount`: it can also be typed with a keyboard.
  */
 export function pressKey(
-  amount: string,
+  rawAmount: string,
   key: KeypadKey,
   separator: string,
 ): string {
+  const amount = rawAmount.trim();
   if (key === "delete") return amount.slice(0, -1);
 
   const [whole = "", decimals] = amount.split(/[.,]/);
