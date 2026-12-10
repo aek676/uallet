@@ -1,27 +1,10 @@
-/*
- * Uallet design tokens: shadcn/ui (style `base-nova`) re-themed with the
- * Stitch designs' colors. Components only use semantic tokens (`bg-primary`,
- * `text-muted-foreground`, `bg-success-muted`...), so the whole UI can be
- * re-themed from here.
- */
-
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-/*
- * Scan this package's components: apps reach it through node_modules, which
- * Tailwind's automatic detection skips. Each app's own files are scanned from
- * its Vite root.
- */
 @source "../**/*.{ts,tsx}";
 
-/*
- * The apps are light only: nothing adds `.dark`, so the `dark:` variants that
- * shadcn components ship with never apply (Tailwind's default `dark:` would
- * follow the system's setting instead).
- */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -74,43 +57,43 @@
 
 :root {
   color-scheme: light;
-  --background: #f7f9fc;
-  --foreground: #191c1e;
-  --card: #ffffff;
-  --card-foreground: #191c1e;
-  --popover: #ffffff;
-  --popover-foreground: #191c1e;
-  --primary: #316094;
-  --primary-foreground: #ffffff;
-  --secondary: #d3e4ff;
-  --secondary-foreground: #11487b;
-  --muted: #eceef1;
-  --muted-foreground: #42474f;
-  --accent: #eceef1;
-  --accent-foreground: #191c1e;
-  --destructive: #ba1a1a;
-  --destructive-muted: #ffdad6;
-  --success: #1a7f4b;
-  --success-muted: #dcf2e4;
-  --warning: #b45309;
-  --warning-muted: #fdecd8;
-  --border: #e0e3e6;
-  --input: #c2c6d0;
-  --ring: #316094;
-  --chart-1: #316094;
-  --chart-2: #0971ce;
-  --chart-3: #1a7f4b;
-  --chart-4: #a1c9ff;
-  --chart-5: #727780;
+  --background: oklch(0.981 0.005 258.3);
+  --foreground: oklch(0.224 0.006 236.8);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.224 0.006 236.8);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.224 0.006 236.8);
+  --primary: oklch(0.481 0.099 252.6);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.915 0.041 259.6);
+  --secondary-foreground: oklch(0.396 0.102 251.1);
+  --muted: oklch(0.948 0.005 258.3);
+  --muted-foreground: oklch(0.396 0.015 259.8);
+  --accent: oklch(0.948 0.005 258.3);
+  --accent-foreground: oklch(0.224 0.006 236.8);
+  --destructive: oklch(0.506 0.193 27.7);
+  --destructive-muted: oklch(0.918 0.042 25.2);
+  --success: oklch(0.528 0.121 155);
+  --success-muted: oklch(0.941 0.03 157.9);
+  --warning: oklch(0.555 0.146 49);
+  --warning-muted: oklch(0.951 0.032 71.9);
+  --border: oklch(0.914 0.005 247.9);
+  --input: oklch(0.826 0.015 268.5);
+  --ring: oklch(0.481 0.099 252.6);
+  --chart-1: oklch(0.481 0.099 252.6);
+  --chart-2: oklch(0.549 0.166 253.1);
+  --chart-3: oklch(0.528 0.121 155);
+  --chart-4: oklch(0.827 0.088 256);
+  --chart-5: oklch(0.568 0.015 262.3);
   --radius: 0.75rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #191c1e;
-  --sidebar-primary: #316094;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d3e4ff;
-  --sidebar-accent-foreground: #11487b;
-  --sidebar-border: #e0e3e6;
-  --sidebar-ring: #316094;
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.224 0.006 236.8);
+  --sidebar-primary: oklch(0.481 0.099 252.6);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.915 0.041 259.6);
+  --sidebar-accent-foreground: oklch(0.396 0.102 251.1);
+  --sidebar-border: oklch(0.914 0.005 247.9);
+  --sidebar-ring: oklch(0.481 0.099 252.6);
 }
 
 @layer base {
