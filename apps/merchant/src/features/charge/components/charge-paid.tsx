@@ -1,54 +1,90 @@
-import { CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
-import { Button } from "@repo/ui/components/button";
+import { Amount } from "@repo/ui/components/amount";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+} from "@repo/ui/components/empty";
+import { IconCircle } from "@repo/ui/components/icon-circle";
 
-import type { Charge } from "#/features/charge/utils/charge";
+import type { Charge, RecordedPayment } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
-import { formatDuration, formatEuros } from "#/lib/format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatEuros,
+  formatTime,
+} from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { toChargeTiming, VIA_LABELS } from "#/stores/charge-timings";
 
 type ChargePaidProps = {
   charge: Charge;
   payment: DetectedPayment;
+  /**
+   * The payment the API recorded, if it had before this screen opened: the
+   * watcher only finds it again, maybe on another device or much later.
+   */
+  recorded?: RecordedPayment;
   onDone: () => void;
 };
 
-export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
+function receivedAt(timestamp: number): string {
+  const today =
+    new Date().toDateString() === new Date(timestamp).toDateString();
+  return today
+    ? m.merchant_charge_paid_received_at({ time: formatTime(timestamp) })
+    : m.merchant_charge_paid_received_on({ date: formatDateTime(timestamp) });
+}
+
+export function ChargePaid({
+  charge,
+  payment,
+  recorded,
+  onDone,
+}: ChargePaidProps) {
   const { amount, message } = charge.request;
+  // Its time only if it's this payment: two transfers can name the charge.
+  const paidAt =
+    recorded?.signature === payment.signature ? recorded.paidAt : undefined;
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader className="flex flex-col items-center gap-2 text-center">
-        <CircleCheckIcon className="size-16 text-primary" aria-hidden />
-        <CardTitle className="text-2xl">
+    <Empty className="m-auto flex-none gap-8 p-0">
+      <EmptyHeader className="max-w-md gap-3">
+        <EmptyMedia className="mb-4">
+          <IconCircle tone="success-solid" size="xl">
+            <CheckIcon strokeWidth={3} />
+          </IconCircle>
+        </EmptyMedia>
+        <h1 className="text-4xl font-bold tracking-tight text-success">
           {m.merchant_charge_paid_title()}
-        </CardTitle>
-        <p className="text-5xl font-semibold tabular-nums">
+        </h1>
+        <Amount size="xl" className="my-1">
           {formatEuros(amount, PAYMENT_TOKEN.decimals)}
+        </Amount>
+        {message && <p className="text-lg wrap-break-word">{message}</p>}
+        <p className="text-sm text-muted-foreground">
+          {receivedAt(paidAt ?? payment.detectedAt)}
         </p>
-        {message && (
-          <p className="wrap-break-word text-muted-foreground">{message}</p>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-2 text-sm">
+      </EmptyHeader>
+      <EmptyContent className="max-w-sm gap-4">
+        <Button size="xl" className="w-full" onClick={onDone}>
+          <QrCodeIcon />
+          {m.merchant_new_charge()}
+        </Button>
         <a
           href={getExplorerTransactionUrl(payment.signature)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 underline underline-offset-4"
+          className={buttonVariants({ variant: "link" })}
         >
           {m.view_in_explorer()}
-          <ExternalLinkIcon className="size-3.5" aria-hidden />
+          <ExternalLinkIcon aria-hidden />
         </a>
         <p className="text-xs text-muted-foreground">
           {m.merchant_charge_paid_detected({
@@ -56,12 +92,7 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
             duration: formatDuration(toChargeTiming(payment).validateMs),
           })}
         </p>
-      </CardContent>
-      <CardFooter>
-        <Button size="lg" className="w-full" onClick={onDone}>
-          {m.merchant_new_charge()}
-        </Button>
-      </CardFooter>
-    </Card>
+      </EmptyContent>
+    </Empty>
   );
 }

@@ -85,7 +85,7 @@ export function MetricsCard() {
   const recent = timings.slice(-RECENT).toReversed();
 
   return (
-    <CollapsibleCard className="w-full max-w-sm">
+    <CollapsibleCard className="w-full">
       <CollapsibleCardTrigger>
         {m.metrics_title()}
         <span className="ml-auto text-sm font-normal text-muted-foreground">

@@ -2,6 +2,7 @@ import {
   formatDateTime as formatDateTimeIn,
   formatDuration as formatDurationIn,
   formatEuros as formatEurosIn,
+  formatTime as formatTimeIn,
 } from "@repo/payments/format";
 
 import { intlLocale } from "#/lib/i18n";
@@ -18,6 +19,11 @@ export function formatDateTime(timestamp: number): string {
   return formatDateTimeIn(timestamp, intlLocale());
 }
 
+/** `"10:42"`: the time of day, in the locale's clock. */
+export function formatTime(timestamp: number): string {
+  return formatTimeIn(timestamp, intlLocale());
+}
+
 // Built once: changing the language reloads the page.
 const percent = new Intl.NumberFormat(intlLocale(), {
   style: "percent",
@@ -27,3 +33,17 @@ const percent = new Intl.NumberFormat(intlLocale(), {
 export function formatPercent(value: number): string {
   return percent.format(value);
 }
+
+const euroParts = new Intl.NumberFormat(intlLocale(), {
+  style: "currency",
+  currency: "EUR",
+}).formatToParts(1.5);
+
+/** The language's decimal separator, as the amount keypad types it. */
+export const DECIMAL_SEPARATOR =
+  euroParts.find((part) => part.type === "decimal")?.value ?? ".";
+
+/** Whether the language writes € after the amount ("1,50 €") or before. */
+export const EURO_AFTER =
+  euroParts.findIndex((part) => part.type === "currency") >
+  euroParts.findIndex((part) => part.type === "integer");

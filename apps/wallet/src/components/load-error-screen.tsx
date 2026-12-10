@@ -1,12 +1,8 @@
-import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+import { CloudOffIcon } from "lucide-react";
 
+import { Button } from "@repo/ui/components/button";
+
+import { ResultScreen } from "#/components/result-screen";
 import { m } from "#/paraglide/messages.js";
 
 type LoadErrorScreenProps = {
@@ -19,16 +15,17 @@ export function LoadErrorScreen({
   description = m.load_error_description(),
 }: LoadErrorScreenProps) {
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardFooter>
-        <Button className="w-full" onClick={() => window.location.reload()}>
+    <ResultScreen
+      tone="destructive"
+      icon={<CloudOffIcon />}
+      title={title}
+      description={<p>{description}</p>}
+      announce="alert"
+      actions={
+        <Button size="xl" onClick={() => window.location.reload()}>
           {m.retry()}
         </Button>
-      </CardFooter>
-    </Card>
+      }
+    />
   );
 }

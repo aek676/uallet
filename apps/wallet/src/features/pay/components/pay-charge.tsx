@@ -4,11 +4,16 @@ import { toast } from "sonner";
 
 import type { TransferRequest } from "@repo/payments/solana-pay";
 
-import { DeadEndCard } from "#/components/dead-end-card";
 import { useEarlierPayment } from "#/features/pay/api/get-earlier-payment";
 import { useSentPaymentOutcome } from "#/features/pay/api/get-sent-payment-outcome";
-import { ChargeLoadCard } from "#/features/pay/components/charge-load-card";
-import { PaymentConfirmation } from "#/features/pay/components/payment-confirmation";
+import { AlreadyPaidScreen } from "#/features/pay/components/already-paid-screen";
+import { CannotPayScreen } from "#/features/pay/components/cannot-pay-screen";
+import { ChargeLoadScreen } from "#/features/pay/components/charge-load-screen";
+import {
+  type PayerBalance,
+  PaymentConfirmation,
+} from "#/features/pay/components/payment-confirmation";
+import { PaymentFailureScreen } from "#/features/pay/components/payment-failure-screen";
 import { PaymentSuccess } from "#/features/pay/components/payment-success";
 import { usePayableCharge } from "#/features/pay/hooks/use-payable-charge";
 import { usePayment } from "#/features/pay/hooks/use-payment";
@@ -22,6 +27,7 @@ import { m } from "#/paraglide/messages.js";
 
 type PayChargeProps = {
   link: PaymentLink;
+  balance: PayerBalance;
   onClose: () => void;
 };
 
@@ -29,7 +35,7 @@ type PayChargeProps = {
  * Paying a charge, from loading it to the result. Mount it with a new `key`
  * per link: the payment lives as long as this component.
  */
-export function PayCharge({ link, onClose }: PayChargeProps) {
+export function PayCharge({ link, balance, onClose }: PayChargeProps) {
   const { pay, paying, signature, timing, failure } = usePayment();
   const state = usePayableCharge(link);
   // Stable for the lifetime of the link: both checks read only the reference,
@@ -55,12 +61,12 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
 
   if (state.status === "loading") {
     return (
-      <ChargeLoadCard failure={null} onRetry={onClose} onCancel={onClose} />
+      <ChargeLoadScreen failure={null} onRetry={onClose} onCancel={onClose} />
     );
   }
   if (state.status === "failed") {
     return (
-      <ChargeLoadCard
+      <ChargeLoadScreen
         failure={state.problem}
         onRetry={state.retry}
         onCancel={onClose}
@@ -69,9 +75,9 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
   }
   if (state.status === "rejected") {
     return (
-      <DeadEndCard
-        title={m.wallet_cannot_pay_title()}
+      <CannotPayScreen
         description={chargeProblemMessage(state.problem)}
+        onClose={onClose}
       />
     );
   }
@@ -99,13 +105,37 @@ export function PayCharge({ link, onClose }: PayChargeProps) {
     sent && (sent.confirmed || sentOutcome === "landed")
       ? sent.signature
       : null;
+  const shownFailure = failure ?? sentFailure;
+  // It may have gone through, or it already did: paying again would charge
+  // twice. While paying, a payment that shows up is ours.
+  const paidWith = sentLanded ?? earlierPayment;
+  const alreadyPaid = paidWith !== null && !paying;
+
+  if (shownFailure && !paying) {
+    return (
+      <PaymentFailureScreen
+        charge={charge}
+        failure={shownFailure}
+        onRetry={alreadyPaid ? null : () => pay(charge)}
+        onClose={onClose}
+      />
+    );
+  }
+  if (alreadyPaid) {
+    return (
+      <AlreadyPaidScreen
+        charge={charge}
+        signature={paidWith}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <PaymentConfirmation
       charge={charge}
+      balance={balance}
       paying={paying}
-      failure={failure ?? sentFailure}
-      earlierPayment={sentLanded ?? earlierPayment}
       onPay={() => pay(charge)}
       onCancel={onClose}
     />

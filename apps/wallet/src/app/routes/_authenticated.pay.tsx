@@ -1,13 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 
-import { DeadEndCard } from "#/components/dead-end-card";
-import { BalanceCard } from "#/features/balance/components/balance-card";
+import { usePaymentTokenBalance } from "#/features/balance/hooks/use-payment-token-balance";
+import { CannotPayScreen } from "#/features/pay/components/cannot-pay-screen";
 import { PayCharge } from "#/features/pay/components/pay-charge";
 import { paySearchSchema } from "#/features/pay/utils/pay-search";
 import { checkPaymentLink } from "#/features/pay/utils/payment-link";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
-import { m } from "#/paraglide/messages.js";
 
 export const Route = createFileRoute("/_authenticated/pay")({
   validateSearch: paySearchSchema,
@@ -17,28 +16,30 @@ export const Route = createFileRoute("/_authenticated/pay")({
 function Pay() {
   const { link } = Route.useSearch();
   const { address } = useConnectedAccount();
+  const { amount, error, refreshing, refresh } =
+    usePaymentTokenBalance(address);
+  const balance = {
+    amount,
+    failed: error !== undefined,
+    refreshing,
+    refresh,
+  };
   const navigate = Route.useNavigate();
+  const close = () => void navigate({ to: "/", replace: true });
   // Memoized: `PayCharge` loads once per link object.
   const result = useMemo(() => checkPaymentLink(link), [link]);
 
   if (!result.success) {
-    return (
-      <DeadEndCard
-        title={m.wallet_cannot_pay_title()}
-        description={result.message}
-      />
-    );
+    return <CannotPayScreen description={result.message} onClose={close} />;
   }
 
   return (
-    <>
-      <BalanceCard owner={address} />
-      {/* Keyed: another link is another payment, from scratch. */}
-      <PayCharge
-        key={link}
-        link={result.link}
-        onClose={() => void navigate({ to: "/", replace: true })}
-      />
-    </>
+    // Keyed: another link is another payment, from scratch.
+    <PayCharge
+      key={link}
+      link={result.link}
+      balance={balance}
+      onClose={close}
+    />
   );
 }
