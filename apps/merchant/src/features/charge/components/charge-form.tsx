@@ -174,11 +174,15 @@ export function ChargeForm({ onSubmit }: ChargeFormProps) {
             {(field) => (
               <AmountKeypad
                 disabled={submitting}
-                onKey={(key) =>
-                  field.handleChange(
-                    pressKey(field.state.value, key, DECIMAL_SEPARATOR),
-                  )
-                }
+                onKey={(key) => {
+                  const amount = pressKey(
+                    field.state.value,
+                    key,
+                    DECIMAL_SEPARATOR,
+                  );
+                  field.handleChange(amount);
+                  return amount;
+                }}
               />
             )}
           </form.Field>

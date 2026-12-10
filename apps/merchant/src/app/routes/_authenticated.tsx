@@ -23,7 +23,12 @@ function AuthenticatedLayout() {
   const access = useMerchantAccess();
 
   if (access.status === "loading" || access.status === "checking") {
-    return <LoadingScreen />;
+    // Outside every layout: the `main` is this screen's own.
+    return (
+      <main className="flex flex-1 flex-col">
+        <LoadingScreen />
+      </main>
+    );
   }
   if (access.status === "logged-out") return <LoginScreen />;
   if (access.status === "merchant") return <Outlet />;

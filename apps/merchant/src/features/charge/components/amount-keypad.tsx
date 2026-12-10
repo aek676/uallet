@@ -1,5 +1,5 @@
 import { DeleteIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 
 import { Button } from "@repo/ui/components/button";
 
@@ -22,30 +22,39 @@ function Key(props: ComponentProps<typeof Button>) {
 }
 
 type AmountKeypadProps = {
-  onKey: (key: KeypadKey) => void;
+  /** Applies the key and returns the amount it leaves. */
+  onKey: (key: KeypadKey) => string;
   disabled?: boolean;
 };
 
 /** Types the amount on a touch screen, like a card terminal. */
 export function AmountKeypad({ onKey, disabled = false }: AmountKeypadProps) {
+  // The focus stays on the key: this says what the amount became. Only for
+  // the keypad: typing in the field is already read out.
+  const [announced, setAnnounced] = useState("");
+  const press = (key: KeypadKey) => setAnnounced(onKey(key));
+
   return (
     <fieldset disabled={disabled} className="grid grid-cols-3 gap-3">
       <legend className="sr-only">{m.merchant_keypad_label()}</legend>
+      <p aria-live="polite" className="sr-only">
+        {announced}
+      </p>
       {DIGITS.map((digit) => (
-        <Key key={digit} onClick={() => onKey(digit)}>
+        <Key key={digit} onClick={() => press(digit)}>
           {digit}
         </Key>
       ))}
       <Key
         aria-label={m.merchant_keypad_decimal()}
-        onClick={() => onKey("separator")}
+        onClick={() => press("separator")}
       >
         {DECIMAL_SEPARATOR}
       </Key>
-      <Key onClick={() => onKey("0")}>0</Key>
+      <Key onClick={() => press("0")}>0</Key>
       <Key
         aria-label={m.merchant_keypad_delete()}
-        onClick={() => onKey("delete")}
+        onClick={() => press("delete")}
       >
         <DeleteIcon className="size-6" />
       </Key>

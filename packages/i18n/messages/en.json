@@ -245,5 +245,6 @@
   "merchant_charge_expires_in": "Expires in {time}",
   "merchant_charge_cancel": "Cancel charge",
   "merchant_charge_paid_received_at": "Received at {time}",
+  "merchant_charge_paid_received_on": "Received on {date}",
   "merchant_charge_closed_description": "This QR code can't be paid anymore."
 }

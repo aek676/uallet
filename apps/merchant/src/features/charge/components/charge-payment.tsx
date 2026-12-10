@@ -15,6 +15,8 @@ type ChargePaymentProps = {
   charge: Charge;
   /** The API already recorded the payment, even if this screen expired. */
   knownPaid: boolean;
+  /** When the API recorded it, in ms since the epoch, if it had. */
+  paidAt?: number;
   onClose: () => void;
   onCancel: () => Promise<void>;
 };
@@ -26,6 +28,7 @@ type ChargePaymentProps = {
 export function ChargePayment({
   charge,
   knownPaid,
+  paidAt,
   onClose,
   onCancel,
 }: ChargePaymentProps) {
@@ -48,7 +51,12 @@ export function ChargePayment({
   // Paid first, whether the API said so or the watcher just found it.
   if (state.status === "paid") {
     return (
-      <ChargePaid charge={charge} payment={state.payment} onDone={onClose} />
+      <ChargePaid
+        charge={charge}
+        payment={state.payment}
+        paidAt={paidAt}
+        onDone={onClose}
+      />
     );
   }
 

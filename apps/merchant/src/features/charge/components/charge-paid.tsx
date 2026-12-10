@@ -14,17 +14,40 @@ import { IconCircle } from "@repo/ui/components/icon-circle";
 
 import type { Charge } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
-import { formatDuration, formatEuros, formatTime } from "#/lib/format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatEuros,
+  formatTime,
+} from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { toChargeTiming, VIA_LABELS } from "#/stores/charge-timings";
 
 type ChargePaidProps = {
   charge: Charge;
   payment: DetectedPayment;
+  /**
+   * When the API recorded the payment, if it had before this screen opened:
+   * the watcher only finds it again, maybe on another device or much later.
+   */
+  paidAt?: number;
   onDone: () => void;
 };
 
-export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
+function receivedAt(timestamp: number): string {
+  const today =
+    new Date().toDateString() === new Date(timestamp).toDateString();
+  return today
+    ? m.merchant_charge_paid_received_at({ time: formatTime(timestamp) })
+    : m.merchant_charge_paid_received_on({ date: formatDateTime(timestamp) });
+}
+
+export function ChargePaid({
+  charge,
+  payment,
+  paidAt,
+  onDone,
+}: ChargePaidProps) {
   const { amount, message } = charge.request;
 
   return (
@@ -43,9 +66,7 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
         </Amount>
         {message && <p className="text-lg wrap-break-word">{message}</p>}
         <p className="text-sm text-muted-foreground">
-          {m.merchant_charge_paid_received_at({
-            time: formatTime(payment.detectedAt),
-          })}
+          {receivedAt(paidAt ?? payment.detectedAt)}
         </p>
       </EmptyHeader>
       <EmptyContent className="max-w-sm gap-4">
