@@ -39,7 +39,9 @@ function Profile() {
           {user.name ?? user.email ?? m.wallet_nav_profile()}
         </h1>
         {user.name && user.email && (
-          <p className="mt-0.5 text-sm text-muted-foreground">{user.email}</p>
+          <p className="mt-0.5 text-sm wrap-anywhere text-muted-foreground">
+            {user.email}
+          </p>
         )}
       </section>
       <SettingsSection title={m.wallet_profile_account()}>

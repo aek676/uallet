@@ -36,6 +36,8 @@ export function PaymentSuccess({
       tone="success"
       icon={<CheckIcon />}
       title={m.wallet_success_title()}
+      // It replaces the confirmation screen without moving the focus.
+      alert
       titleClassName="text-success"
       leading={<CloseButton onClick={onDone} />}
       description={
@@ -44,7 +46,9 @@ export function PaymentSuccess({
             {formatEuros(amount, PAYMENT_TOKEN.decimals)}
           </Amount>
           <span className="flex items-center justify-center gap-1.5 text-base text-foreground">
-            {m.wallet_success_to({ merchant: charge.merchant.name })}
+            <span className="min-w-0 wrap-anywhere">
+              {m.wallet_success_to({ merchant: charge.merchant.name })}
+            </span>
             <VerifiedIcon
               label={m.wallet_confirm_name_verified()}
               className="size-4.5"

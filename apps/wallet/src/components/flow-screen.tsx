@@ -13,7 +13,6 @@ type FlowScreenProps = {
   title?: string;
   /** The top bar's left button: `CloseButton` or `BackLink`. */
   leading?: ReactNode;
-  trailing?: ReactNode;
   /** The screen's buttons, at the bottom. */
   actions?: ReactNode;
   /** The content's gap and top padding, in place of `gap-6 pt-4`. */
@@ -28,7 +27,6 @@ type FlowScreenProps = {
 export function FlowScreen({
   title,
   leading,
-  trailing,
   actions,
   spacing = "gap-6 pt-4",
   children,
@@ -45,7 +43,6 @@ export function FlowScreen({
             </h1>
           )
         }
-        end={trailing}
       />
       <main className={cn("flex flex-1 flex-col", spacing)}>{children}</main>
       {actions && <div className="flex flex-col gap-2 pt-8">{actions}</div>}

@@ -112,7 +112,7 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
               <CameraOffIcon className="size-10" />
             </div>
           ) : scanning ? (
-            <div className="animate-scan absolute inset-x-3 h-0.5 rounded-full bg-secondary" />
+            <div className="animate-scan absolute inset-x-3 h-0.5 rounded-full bg-secondary motion-reduce:animate-none" />
           ) : (
             <div className="flex size-full items-center justify-center">
               <Spinner className="size-7" />

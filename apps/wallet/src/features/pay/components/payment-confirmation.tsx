@@ -79,7 +79,8 @@ export function PaymentConfirmation({
           <span className="wrap-anywhere">{charge.merchant.name}</span>
           <VerifiedIcon label={m.wallet_confirm_name_verified()} />
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        {/* The icon already says it to screen readers. */}
+        <p aria-hidden className="mt-1 text-sm text-muted-foreground">
           {m.wallet_confirm_name_verified()}
         </p>
       </section>
