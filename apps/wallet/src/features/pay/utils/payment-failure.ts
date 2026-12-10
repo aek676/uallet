@@ -1,4 +1,5 @@
 import {
+  type Blockhash,
   isSolanaError,
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   SOLANA_ERROR__INSTRUCTION_ERROR__INVALID_ACCOUNT_DATA,
@@ -60,17 +61,17 @@ export class PaymentRequestError extends Error {
  */
 export class PaymentSendError extends Error {
   readonly signature: Signature;
-  /** Past it, a transaction that hasn't landed never will. */
-  readonly lastValidBlockHeight: bigint | undefined;
+  /** The signed blockhash: once it expires, the payment can't land. */
+  readonly blockhash: Blockhash | undefined;
 
   constructor(
     signature: Signature,
-    options: { cause: unknown; lastValidBlockHeight?: bigint },
+    options: { cause: unknown; blockhash?: Blockhash },
   ) {
     super("Couldn't send the payment", { cause: options.cause });
     this.name = "PaymentSendError";
     this.signature = signature;
-    this.lastValidBlockHeight = options.lastValidBlockHeight;
+    this.blockhash = options.blockhash;
   }
 }
 

@@ -16,10 +16,15 @@ async function checkSentPayment(
   abortSignal: AbortSignal,
 ): Promise<SentPaymentOutcome> {
   try {
-    const blockHeight = await rpc
-      .getBlockHeight({ commitment: "confirmed" })
-      .send({ abortSignal });
+    // First, so the status below can be checked to describe a later slot.
+    const blockhashValid =
+      sent.blockhash === undefined
+        ? null
+        : await rpc
+            .isBlockhashValid(sent.blockhash, { commitment: "finalized" })
+            .send({ abortSignal });
     const {
+      context,
       value: [status],
     } = await rpc
       .getSignatureStatuses([sent.signature], {
@@ -27,12 +32,11 @@ async function checkSentPayment(
       })
       .send({ abortSignal });
     return resolveSentPayment({
-      status: status ?? null,
-      blockHeight,
-      lastValidBlockHeight:
-        sent.lastValidBlockHeight === undefined
-          ? undefined
-          : BigInt(sent.lastValidBlockHeight),
+      status: { slot: context.slot, value: status ?? null },
+      blockhashValid:
+        blockhashValid === null
+          ? null
+          : { slot: blockhashValid.context.slot, value: blockhashValid.value },
     });
   } catch {
     return "unknown";
@@ -41,9 +45,9 @@ async function checkSentPayment(
 
 /**
  * How an attempt this device recorded as unknown ended, as a query; skipped
- * when `sent` is `null` or confirmed. The block height is read before the
- * status (see `resolveSentPayment`). A failed check is `unknown`: it never
- * lets the student pay twice. Asked once per load and not kept (`gcTime: 0`).
+ * when `sent` is `null` or confirmed. Whether its signed blockhash is still
+ * valid is read before its status (see `resolveSentPayment`). A failed check
+ * is `unknown`: it never lets the student pay twice. Asked once per load and not kept (`gcTime: 0`).
  */
 export function getSentPaymentOutcomeQueryOptions(
   sent: SentPayment | null,

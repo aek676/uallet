@@ -80,7 +80,7 @@ export function usePayment() {
             failure.signature,
             false,
             sendError instanceof PaymentSendError
-              ? sendError.lastValidBlockHeight
+              ? sendError.blockhash
               : undefined,
           );
           void reportPaidCharge({

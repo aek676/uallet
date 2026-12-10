@@ -1,4 +1,9 @@
-import type { Address, Signature } from "@solana/kit";
+import {
+  type Address,
+  type Blockhash,
+  isBlockhash,
+  type Signature,
+} from "@solana/kit";
 import { z } from "zod";
 
 import { createSampleStore } from "@repo/payments/sample-store";
@@ -12,20 +17,21 @@ export interface SentPayment {
   /** `false`: we don't know how it ended, and it may have landed. */
   confirmed: boolean;
   /**
-   * The transaction's last valid block height, in decimal (JSON has no
-   * bigint): past it, a transaction that hasn't landed never will. Missing
-   * in records from before it was kept.
+   * The blockhash the transaction was signed with: once it expires, a
+   * transaction that hasn't landed never will. Missing in records from
+   * before it was kept.
    */
-  lastValidBlockHeight?: string;
+  blockhash?: Blockhash;
 }
 
 const sentPaymentSchema = z.object({
   reference: addressSchema,
   signature: signatureSchema,
   confirmed: z.boolean(),
-  lastValidBlockHeight: z
-    .string()
-    .regex(/^[0-9]{1,20}$/)
+  blockhash: z
+    .custom<Blockhash>(
+      (value) => typeof value === "string" && isBlockhash(value),
+    )
     .optional(),
 });
 
@@ -43,7 +49,7 @@ export function recordSentPayment(
   request: Pick<TransferRequest, "reference">,
   signature: Signature,
   confirmed: boolean,
-  lastValidBlockHeight?: bigint,
+  signedBlockhash?: Blockhash,
 ) {
   const [reference] = request.reference;
   if (reference !== undefined) {
@@ -51,9 +57,7 @@ export function recordSentPayment(
       reference,
       signature,
       confirmed,
-      ...(lastValidBlockHeight === undefined
-        ? {}
-        : { lastValidBlockHeight: lastValidBlockHeight.toString() }),
+      ...(signedBlockhash === undefined ? {} : { blockhash: signedBlockhash }),
     });
   }
 }

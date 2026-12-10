@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { resolveSentPayment } from "#/features/pay/utils/sent-payment-outcome";
 
-const LAST_VALID = 1_000n;
+const SLOT = 1_000n;
+const EXPIRED = { slot: SLOT, value: false };
+const notFound = (slot = SLOT) => ({ slot, value: null });
 
 describe("resolveSentPayment", () => {
   it.each(["confirmed", "finalized"] as const)(
@@ -10,56 +12,64 @@ describe("resolveSentPayment", () => {
     (confirmationStatus) => {
       expect(
         resolveSentPayment({
-          status: { err: null, confirmationStatus },
-          blockHeight: LAST_VALID + 1n,
-          lastValidBlockHeight: LAST_VALID,
+          status: { slot: SLOT, value: { err: null, confirmationStatus } },
+          blockhashValid: EXPIRED,
         }),
       ).toBe("landed");
     },
   );
 
-  it("says failed when it landed with an error", () => {
+  it("says failed when it's confirmed with an error", () => {
     expect(
       resolveSentPayment({
         status: {
-          err: { InstructionError: [0, { Custom: 1 }] },
-          confirmationStatus: "confirmed",
+          slot: SLOT,
+          value: {
+            err: { InstructionError: [0, { Custom: 1 }] },
+            confirmationStatus: "confirmed",
+          },
         },
-        blockHeight: LAST_VALID,
-        lastValidBlockHeight: LAST_VALID,
+        blockhashValid: { slot: SLOT, value: true },
       }),
     ).toBe("failed");
   });
 
-  it("stays unknown while it's only processed", () => {
-    expect(
-      resolveSentPayment({
-        status: { err: null, confirmationStatus: "processed" },
-        blockHeight: LAST_VALID + 1n,
-        lastValidBlockHeight: LAST_VALID,
-      }),
-    ).toBe("unknown");
-  });
-
-  it("says expired when it never landed and its blockhash expired", () => {
-    expect(
-      resolveSentPayment({
-        status: null,
-        blockHeight: LAST_VALID + 1n,
-        lastValidBlockHeight: LAST_VALID,
-      }),
-    ).toBe("expired");
-  });
+  it.each(["processed", null] as const)(
+    "stays unknown while its confirmation is %s",
+    (confirmationStatus) => {
+      expect(
+        resolveSentPayment({
+          status: { slot: SLOT, value: { err: null, confirmationStatus } },
+          blockhashValid: EXPIRED,
+        }),
+      ).toBe("unknown");
+    },
+  );
 
   it.each([
-    ["its blockhash is still valid", LAST_VALID, LAST_VALID],
-    ["its last valid height wasn't recorded", LAST_VALID + 1n, undefined],
+    ["at the same slot", SLOT],
+    ["at a later slot", SLOT + 5n],
   ])(
-    "stays unknown when it hasn't landed and %s",
-    (_, blockHeight, lastValidBlockHeight) => {
+    "says expired when it's not found %s as its blockhash expired",
+    (_, slot) => {
       expect(
-        resolveSentPayment({ status: null, blockHeight, lastValidBlockHeight }),
-      ).toBe("unknown");
+        resolveSentPayment({ status: notFound(slot), blockhashValid: EXPIRED }),
+      ).toBe("expired");
+    },
+  );
+
+  it.each([
+    ["its blockhash is still valid", notFound(), { slot: SLOT, value: true }],
+    [
+      "the status is older than the blockhash check",
+      notFound(SLOT - 1n),
+      EXPIRED,
+    ],
+    ["its blockhash wasn't recorded", notFound(), null],
+  ])(
+    "stays unknown when it's not found and %s",
+    (_, status, blockhashValid) => {
+      expect(resolveSentPayment({ status, blockhashValid })).toBe("unknown");
     },
   );
 });

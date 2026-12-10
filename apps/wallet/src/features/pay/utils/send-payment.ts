@@ -138,7 +138,7 @@ export async function sendPayment({
   } catch (cause) {
     throw new PaymentSendError(signature, {
       cause,
-      lastValidBlockHeight: signed.lifetimeConstraint.lastValidBlockHeight,
+      blockhash: signed.lifetimeConstraint.blockhash,
     });
   } finally {
     clearTimeout(timer);

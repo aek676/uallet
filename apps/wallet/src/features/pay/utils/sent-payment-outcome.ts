@@ -1,10 +1,12 @@
+import type { Slot } from "@solana/kit";
+
 /**
  * How an attempt whose outcome we didn't know ended, checked again later:
  * - `landed`: it's confirmed and succeeded, the charge is paid.
- * - `failed`: it landed with an error, the money didn't move.
+ * - `failed`: it's confirmed with an error, the money didn't move.
  * - `expired`: it never landed and its blockhash expired, so it never will.
- * - `unknown`: it may still land (or we couldn't tell): paying again could
- *   pay twice.
+ * - `unknown`: it may still land, or we couldn't tell: paying again could pay
+ *   twice.
  */
 export type SentPaymentOutcome = "landed" | "failed" | "expired" | "unknown";
 
@@ -14,28 +16,39 @@ export type SignatureStatus = {
   confirmationStatus: "processed" | "confirmed" | "finalized" | null;
 } | null;
 
+/** An RPC answer with the slot it describes. */
+type AtSlot<T> = { slot: Slot; value: T };
+
 /**
- * `blockHeight` must be read **before** `status`: if the chain was already
- * past `lastValidBlockHeight` then, the transaction can only have landed
- * earlier, and a later status read would see it.
+ * `blockhashValid` is `isBlockhashValid` at `finalized` for the attempt's
+ * signed blockhash (never the API's `lastValidBlockHeight`, which its fee
+ * payer's signature doesn't cover). Once it's false there, no block to come
+ * can include the attempt: it landed at or before that slot or never will.
+ * So `status` only proves it never landed if it describes that slot or a
+ * later one (RPCs behind a load balancer answer from different nodes).
+ * `blockhashValid` is `null` for attempts recorded before the blockhash was
+ * kept.
  */
 export function resolveSentPayment({
   status,
-  blockHeight,
-  lastValidBlockHeight,
+  blockhashValid,
 }: {
-  status: SignatureStatus;
-  blockHeight: bigint;
-  /** Unknown for attempts recorded before it was kept. */
-  lastValidBlockHeight: bigint | undefined;
+  status: AtSlot<SignatureStatus>;
+  blockhashValid: AtSlot<boolean> | null;
 }): SentPaymentOutcome {
-  if (status !== null) {
+  if (status.value !== null) {
+    const { confirmationStatus, err } = status.value;
     // `processed` can still be dropped with its fork.
-    if (status.confirmationStatus === "processed") return "unknown";
-    return status.err === null ? "landed" : "failed";
+    if (
+      confirmationStatus !== "confirmed" &&
+      confirmationStatus !== "finalized"
+    )
+      return "unknown";
+    return err === null ? "landed" : "failed";
   }
-  return lastValidBlockHeight !== undefined &&
-    blockHeight > lastValidBlockHeight
+  return blockhashValid !== null &&
+    !blockhashValid.value &&
+    status.slot >= blockhashValid.slot
     ? "expired"
     : "unknown";
 }

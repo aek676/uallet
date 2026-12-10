@@ -1,4 +1,4 @@
-import { signature } from "@solana/kit";
+import { blockhash, signature } from "@solana/kit";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
@@ -16,6 +16,8 @@ const SIGNATURE_A = signature(
 const SIGNATURE_B = signature(
   "BVyRxLQLRMQuW3rishL3MLF97KVXCkX2ebwZhEunC5o5ZTUHXJamkonoSpdk79Rt7uLkF14VCT3TgUm7ynCaG9g",
 );
+
+const BLOCKHASH = blockhash("EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N");
 
 describe("findSentPayment", () => {
   const reference = createReference();
@@ -59,13 +61,13 @@ describe("recordSentPayment", () => {
     sentPayments.clear();
   });
 
-  it("keeps the last valid block height, in decimal", () => {
+  it("keeps the signed blockhash", () => {
     const reference = createReference();
     recordSentPayment(
       { reference: [reference] },
       SIGNATURE_A,
       false,
-      2n ** 63n,
+      BLOCKHASH,
     );
 
     expect(sentPayments.getSnapshot()).toEqual([
@@ -73,7 +75,7 @@ describe("recordSentPayment", () => {
         reference,
         signature: SIGNATURE_A,
         confirmed: false,
-        lastValidBlockHeight: "9223372036854775808",
+        blockhash: BLOCKHASH,
       },
     ]);
   });
