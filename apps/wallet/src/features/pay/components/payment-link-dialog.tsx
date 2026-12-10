@@ -25,12 +25,14 @@ type PaymentLinkDialogProps = {
   onLink: (link: PaymentLink) => void;
   /** `outline` on the scanner's sheet; a quiet link elsewhere. */
   variant?: "ghost" | "outline";
+  onOpenChange?: (open: boolean) => void;
 };
 
 /** For a charge the merchant shared as a link instead of showing its QR. */
 export function PaymentLinkDialog({
   onLink,
   variant = "ghost",
+  onOpenChange,
 }: PaymentLinkDialogProps) {
   const linkId = useId();
   const linkErrorId = useId();
@@ -50,6 +52,7 @@ export function PaymentLinkDialog({
     <Dialog
       onOpenChange={(open) => {
         if (!open) form.reset();
+        onOpenChange?.(open);
       }}
     >
       <DialogTrigger

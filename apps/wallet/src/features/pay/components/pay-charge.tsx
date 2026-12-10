@@ -9,7 +9,10 @@ import { useSentPaymentOutcome } from "#/features/pay/api/get-sent-payment-outco
 import { AlreadyPaidScreen } from "#/features/pay/components/already-paid-screen";
 import { CannotPayScreen } from "#/features/pay/components/cannot-pay-screen";
 import { ChargeLoadScreen } from "#/features/pay/components/charge-load-screen";
-import { PaymentConfirmation } from "#/features/pay/components/payment-confirmation";
+import {
+  type PayerBalance,
+  PaymentConfirmation,
+} from "#/features/pay/components/payment-confirmation";
 import { PaymentFailureScreen } from "#/features/pay/components/payment-failure-screen";
 import { PaymentSuccess } from "#/features/pay/components/payment-success";
 import { usePayableCharge } from "#/features/pay/hooks/use-payable-charge";
@@ -24,8 +27,7 @@ import { m } from "#/paraglide/messages.js";
 
 type PayChargeProps = {
   link: PaymentLink;
-  /** The payment token balance, while it's known. */
-  balance: bigint | undefined;
+  balance: PayerBalance;
   onClose: () => void;
 };
 

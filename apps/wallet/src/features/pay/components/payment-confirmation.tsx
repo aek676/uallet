@@ -1,4 +1,4 @@
-import { StoreIcon } from "lucide-react";
+import { RefreshCwIcon, StoreIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { Amount } from "@repo/ui/components/amount";
@@ -14,10 +14,19 @@ import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { shortenAddress } from "#/utils/shorten-address";
 
+/** The student's payment token balance, as `/pay` reads it. */
+export type PayerBalance = {
+  /** While it's known. */
+  amount: bigint | undefined;
+  /** Reading it failed or timed out. */
+  failed: boolean;
+  refreshing: boolean;
+  refresh: () => void;
+};
+
 type PaymentConfirmationProps = {
   charge: PayableCharge;
-  /** The payment token balance, while it's known. */
-  balance: bigint | undefined;
+  balance: PayerBalance;
   paying: boolean;
   onPay: () => void;
   onCancel: () => void;
@@ -83,15 +92,35 @@ export function PaymentConfirmation({
         )}
       </section>
       <DetailList>
-        {balance !== undefined && (
+        {balance.amount === undefined && balance.failed && (
+          // Paying doesn't need it: the transfer fails without enough funds.
+          <DetailRow label={m.wallet_confirm_balance_now()}>
+            <span className="text-muted-foreground">
+              {m.wallet_balance_load_failed()}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-primary"
+              aria-label={m.retry()}
+              disabled={balance.refreshing}
+              onClick={balance.refresh}
+            >
+              <RefreshCwIcon
+                className={balance.refreshing ? "animate-spin" : undefined}
+              />
+            </Button>
+          </DetailRow>
+        )}
+        {balance.amount !== undefined && (
           <>
             <DetailRow label={m.wallet_confirm_balance_now()}>
-              <span className="tabular-nums">{format(balance)}</span>
+              <span className="tabular-nums">{format(balance.amount)}</span>
             </DetailRow>
             <DetailRow label={m.wallet_confirm_balance_after()}>
-              {balance >= amount ? (
+              {balance.amount >= amount ? (
                 <span className="font-semibold tabular-nums">
-                  {format(balance - amount)}
+                  {format(balance.amount - amount)}
                 </span>
               ) : (
                 <span className="text-destructive">

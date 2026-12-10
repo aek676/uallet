@@ -16,7 +16,14 @@ export const Route = createFileRoute("/_authenticated/pay")({
 function Pay() {
   const { link } = Route.useSearch();
   const { address } = useConnectedAccount();
-  const { amount: balance } = usePaymentTokenBalance(address);
+  const { amount, error, refreshing, refresh } =
+    usePaymentTokenBalance(address);
+  const balance = {
+    amount,
+    failed: error !== undefined,
+    refreshing,
+    refresh,
+  };
   const navigate = Route.useNavigate();
   const close = () => void navigate({ to: "/", replace: true });
   // Memoized: `PayCharge` loads once per link object.

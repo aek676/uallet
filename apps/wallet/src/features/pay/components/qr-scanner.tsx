@@ -43,9 +43,12 @@ type QrScannerProps = {
 export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [rejection, setRejection] = useState<string | null>(null);
+  const [typingLink, setTypingLink] = useState(false);
   const schema = createPaymentLinkSchema();
 
   const { error, scanning } = useQrScanner(videoRef, (values) => {
+    // A code seen behind the dialog would throw away the link being typed.
+    if (typingLink) return;
     const results = [...new Set(values)].map((value) =>
       schema.safeParse(value),
     );
@@ -130,7 +133,11 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
             <AlertDescription>{problem}</AlertDescription>
           </Alert>
         )}
-        <PaymentLinkDialog variant="outline" onLink={onLink} />
+        <PaymentLinkDialog
+          variant="outline"
+          onLink={onLink}
+          onOpenChange={setTypingLink}
+        />
         <p className="text-center text-xs font-medium text-muted-foreground">
           {m.wallet_scan_hint()}
         </p>

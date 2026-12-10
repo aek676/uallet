@@ -28,6 +28,8 @@ export function AlreadyPaidScreen({
   return (
     <ResultScreen
       tone="success"
+      // It replaces the confirmation screen without moving the focus.
+      alert
       icon={<CheckCheckIcon />}
       title={m.wallet_already_paid_title()}
       description={<p>{m.wallet_confirm_already_paid()}</p>}

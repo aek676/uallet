@@ -47,7 +47,7 @@ export function FlowScreen({
         }
         end={trailing}
       />
-      <div className={cn("flex flex-1 flex-col", spacing)}>{children}</div>
+      <main className={cn("flex flex-1 flex-col", spacing)}>{children}</main>
       {actions && <div className="flex flex-col gap-2 pt-8">{actions}</div>}
     </div>
   );
@@ -80,7 +80,7 @@ export function BackLink({ to }: { to: LinkProps["to"] }) {
       size="icon-lg"
       aria-label={m.wallet_back()}
       nativeButton={false}
-      render={<Link to={to} />}
+      render={<Link to={to} replace />}
     >
       <ArrowLeftIcon className="size-6" />
     </Button>
