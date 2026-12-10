@@ -17,3 +17,47 @@ export function formatDuration(ms: number): string {
 export function formatDateTime(timestamp: number): string {
   return formatDateTimeIn(timestamp, intlLocale());
 }
+
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+
+const sentenceCase = (text: string) =>
+  text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/**
+ * The day something happened, as people say it: "Today", "Yesterday",
+ * "1 Dec", or "1 Dec 2025" for another year.
+ */
+export function formatDay(timestamp: number, now = Date.now()): string {
+  const date = new Date(timestamp);
+  const today = new Date(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(today.getDate() - 1);
+
+  const relative = new Intl.RelativeTimeFormat(intlLocale(), {
+    numeric: "auto",
+  });
+  if (sameDay(date, today)) return sentenceCase(relative.format(0, "day"));
+  if (sameDay(date, yesterday)) return sentenceCase(relative.format(-1, "day"));
+
+  return new Intl.DateTimeFormat(intlLocale(), {
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() !== today.getFullYear() && { year: "numeric" }),
+  }).format(date);
+}
+
+/** `"10:42"`: the time of day, in the locale's clock. */
+export function formatTime(timestamp: number): string {
+  return new Intl.DateTimeFormat(intlLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(timestamp);
+}
+
+/** `"8 Dec 2026, 10:42"`: a full date and time, for a payment's detail. */
+export function formatDateAndTime(timestamp: number): string {
+  return new Intl.DateTimeFormat(intlLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(timestamp);
+}

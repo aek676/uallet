@@ -1,0 +1,85 @@
+import { Link, type LinkProps } from "@tanstack/react-router";
+import { ArrowLeftIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { Button } from "@repo/ui/components/button";
+
+import { m } from "#/paraglide/messages.js";
+
+type FlowScreenProps = {
+  /** Centered in the top bar; omit when the screen has its own heading. */
+  title?: string;
+  /** The top bar's left button: `CloseButton` or `BackLink`. */
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  /** The screen's buttons, at the bottom. */
+  actions?: ReactNode;
+  /** The content's gap and top padding, in place of `gap-6 pt-4`. */
+  spacing?: string;
+  children: ReactNode;
+};
+
+/**
+ * A screen outside the tabs (paying, a result, a payment): a top bar, the
+ * content and its buttons at the bottom, within a phone's width.
+ */
+export function FlowScreen({
+  title,
+  leading,
+  trailing,
+  actions,
+  spacing = "gap-6 pt-4",
+  children,
+}: FlowScreenProps) {
+  return (
+    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col px-5 pb-8">
+      <div className="grid h-16 shrink-0 grid-cols-[2.5rem_1fr_2.5rem] items-center">
+        <div>{leading}</div>
+        {title ? (
+          <h1 className="truncate text-center text-base font-semibold">
+            {title}
+          </h1>
+        ) : (
+          <span />
+        )}
+        <div className="justify-self-end">{trailing}</div>
+      </div>
+      <div className={`flex flex-1 flex-col ${spacing}`}>{children}</div>
+      {actions && <div className="flex flex-col gap-2 pt-8">{actions}</div>}
+    </div>
+  );
+}
+
+type CloseButtonProps = {
+  onClick: () => void;
+  disabled?: boolean;
+};
+
+export function CloseButton({ onClick, disabled }: CloseButtonProps) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      aria-label={m.wallet_close()}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <XIcon className="size-6" />
+    </Button>
+  );
+}
+
+/** Goes back to a fixed place (`replace`, so back doesn't return here). */
+export function BackLink({ to }: { to: LinkProps["to"] }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      aria-label={m.wallet_back()}
+      nativeButton={false}
+      render={<Link to={to} />}
+    >
+      <ArrowLeftIcon className="size-6" />
+    </Button>
+  );
+}

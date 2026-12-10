@@ -2,7 +2,10 @@ import { sendAndConfirmTransactionFactory } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 
 import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
-import { recordSentPayment } from "#/features/pay/stores/sent-payments";
+import {
+  recordSentPayment,
+  type SentPaymentDetails,
+} from "#/features/pay/stores/sent-payments";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
 import {
@@ -32,6 +35,15 @@ export function usePayment() {
   const { dispatch, data, error, isRunning } = useAction(
     async (_signal: AbortSignal, charge: PayableCharge) => {
       const marks: PaymentMarks = { startedAt: Date.now() };
+      // What the confirmation screen showed: the history has nothing else.
+      const details: SentPaymentDetails = {
+        sentAt: marks.startedAt,
+        amount: charge.request.amount.toString(),
+        merchantName: charge.merchant.name,
+        ...(charge.request.message !== undefined && {
+          message: charge.request.message,
+        }),
+      };
       const timedSigner = withSignTiming(signer, {
         onStart: () => {
           marks.signStartedAt ??= Date.now();
@@ -60,7 +72,7 @@ export function usePayment() {
         });
         const confirmedAt = Date.now();
 
-        recordSentPayment(charge.request, signature, true);
+        recordSentPayment(charge.request, signature, true, details);
         const timing = toPaymentTiming(signature, marks, confirmedAt);
         if (timing) paymentTimings.add(timing);
         void reportPaidCharge({
@@ -72,7 +84,7 @@ export function usePayment() {
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
-          recordSentPayment(charge.request, failure.signature, false);
+          recordSentPayment(charge.request, failure.signature, false, details);
           void reportPaidCharge({
             api,
             reference: charge.link.reference,

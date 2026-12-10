@@ -1,30 +1,37 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { ScanLineIcon } from "lucide-react";
+import { LinkIcon } from "lucide-react";
 import { useId } from "react";
 import { z } from "zod";
 
 import { Button } from "@repo/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@repo/ui/components/dialog";
 import { Field, FieldError, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
-import { Separator } from "@repo/ui/components/separator";
 
 import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import { createPaymentLinkSchema } from "#/features/pay/utils/payment-link";
 import { m } from "#/paraglide/messages.js";
 
-type PaymentLinkFormProps = {
+type PaymentLinkDialogProps = {
   onLink: (link: PaymentLink) => void;
-  onScan: () => void;
+  /** `outline` on the scanner's sheet; a quiet link elsewhere. */
+  variant?: "ghost" | "outline";
 };
 
-export function PaymentLinkForm({ onLink, onScan }: PaymentLinkFormProps) {
+/** For a charge the merchant shared as a link instead of showing its QR. */
+export function PaymentLinkDialog({
+  onLink,
+  variant = "ghost",
+}: PaymentLinkDialogProps) {
   const linkId = useId();
   const linkErrorId = useId();
 
@@ -40,36 +47,45 @@ export function PaymentLinkForm({ onLink, onScan }: PaymentLinkFormProps) {
   });
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{m.wallet_pay_title()}</CardTitle>
-        <CardDescription>{m.wallet_pay_description()}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <Button onClick={onScan}>
-          <ScanLineIcon />
-          {m.wallet_pay_scan_qr()}
-        </Button>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <Separator className="flex-1" />
-          {m.or()}
-          <Separator className="flex-1" />
-        </div>
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset();
+      }}
+    >
+      <DialogTrigger
+        render={
+          variant === "ghost" ? (
+            <Button variant="ghost" className="mx-auto text-primary" />
+          ) : (
+            <Button variant="outline" size="xl" className="w-full" />
+          )
+        }
+      >
+        {variant === "outline" && <LinkIcon className="text-primary" />}
+        {m.wallet_pay_paste_link()}
+      </DialogTrigger>
+      <DialogContent showCloseButton={false}>
         <form
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void form.handleSubmit();
           }}
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
         >
+          <DialogHeader>
+            <DialogTitle>{m.wallet_pay_link_label()}</DialogTitle>
+            <DialogDescription>
+              {m.wallet_pay_link_description()}
+            </DialogDescription>
+          </DialogHeader>
           <form.Field name="link">
             {(field) => {
               const isInvalid =
                 field.state.meta.isTouched && !field.state.meta.isValid;
               return (
                 <Field data-invalid={isInvalid}>
-                  <FieldLabel htmlFor={linkId}>
+                  <FieldLabel htmlFor={linkId} className="sr-only">
                     {m.wallet_pay_link_label()}
                   </FieldLabel>
                   <Input
@@ -82,6 +98,7 @@ export function PaymentLinkForm({ onLink, onScan }: PaymentLinkFormProps) {
                     onBlur={field.handleBlur}
                     aria-invalid={isInvalid}
                     aria-describedby={isInvalid ? linkErrorId : undefined}
+                    className="h-11 rounded-xl px-3.5 text-base"
                   />
                   {isInvalid && (
                     <FieldError
@@ -93,11 +110,14 @@ export function PaymentLinkForm({ onLink, onScan }: PaymentLinkFormProps) {
               );
             }}
           </form.Field>
-          <Button type="submit" variant="outline">
-            {m.continue()}
-          </Button>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>
+              {m.cancel()}
+            </DialogClose>
+            <Button type="submit">{m.continue()}</Button>
+          </DialogFooter>
         </form>
-      </CardContent>
-    </Card>
+      </DialogContent>
+    </Dialog>
   );
 }

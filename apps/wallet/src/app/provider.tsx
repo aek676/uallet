@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { Toaster } from "@repo/ui/components/sonner";
-import { ThemeProvider } from "@repo/ui/components/theme-provider";
 
 import { EmbeddedWalletProvider } from "#/lib/embedded-wallet";
 import { queryConfig } from "#/lib/query-client.js";
@@ -19,13 +18,13 @@ export function AppProvider({ children }: AppProviderProps) {
   );
 
   return (
-    <ThemeProvider>
+    <>
       <QueryClientProvider client={queryClient}>
         <EmbeddedWalletProvider>
           <ClientProvider client={solanaClient}>{children}</ClientProvider>
         </EmbeddedWalletProvider>
       </QueryClientProvider>
       <Toaster />
-    </ThemeProvider>
+    </>
   );
 }

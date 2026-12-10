@@ -1,137 +1,117 @@
-import type { Signature } from "@solana/kit";
-import { LoaderCircleIcon } from "lucide-react";
+import { StoreIcon } from "lucide-react";
 
-import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
-import { getExplorerTransactionUrl } from "@repo/payments/explorer";
+import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
+import { EmptyMedia } from "@repo/ui/components/empty";
+import { Spinner } from "@repo/ui/components/spinner";
+import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
+import { CloseButton, FlowScreen } from "#/components/flow-screen";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
-import {
-  type PaymentFailure,
-  paymentFailureMessage,
-} from "#/features/pay/utils/payment-failure";
 import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
+import { shortenAddress } from "#/utils/shorten-address";
 
 type PaymentConfirmationProps = {
   charge: PayableCharge;
+  /** The payment token balance, while it's known. */
+  balance: bigint | undefined;
   paying: boolean;
-  failure: PaymentFailure | null;
-  /** A payment for this charge already on chain, if any. */
-  earlierPayment: Signature | null;
   onPay: () => void;
   onCancel: () => void;
 };
 
+function format(amount: bigint) {
+  return formatEuros(amount, PAYMENT_TOKEN.decimals);
+}
+
+/** Who gets how much, and the one button that pays. */
 export function PaymentConfirmation({
   charge,
+  balance,
   paying,
-  failure,
-  earlierPayment,
   onPay,
   onCancel,
 }: PaymentConfirmationProps) {
   const { amount, message, recipient } = charge.request;
-  // It may have gone through, or it already did: paying again would charge
-  // twice. While paying, a payment that shows up is ours.
-  const alreadyPaid = earlierPayment !== null && !paying;
-  const canPay =
-    failure?.kind !== "unknown" &&
-    failure?.kind !== "not-payable" &&
-    !alreadyPaid;
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader className="text-center">
-        <CardTitle>{m.wallet_confirm_title()}</CardTitle>
-        <p className="text-5xl font-semibold tabular-nums">
-          {formatEuros(amount, PAYMENT_TOKEN.decimals)}
+    <FlowScreen
+      title={m.wallet_confirm_title()}
+      leading={<CloseButton onClick={onCancel} disabled={paying} />}
+      spacing="gap-10 pt-8"
+      actions={
+        <>
+          <Button size="xl" disabled={paying} onClick={onPay}>
+            {paying && <Spinner />}
+            {paying
+              ? m.wallet_confirm_paying()
+              : m.wallet_confirm_pay_amount({ amount: format(amount) })}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xl"
+            className="text-primary"
+            disabled={paying}
+            onClick={onCancel}
+          >
+            {m.cancel()}
+          </Button>
+        </>
+      }
+    >
+      <section className="flex flex-col items-center text-center">
+        <EmptyMedia
+          variant="icon"
+          aria-hidden
+          className="size-20 rounded-full bg-secondary text-primary [&_svg:not([class*='size-'])]:size-9"
+        >
+          <StoreIcon />
+        </EmptyMedia>
+        <h2 className="mt-2 flex items-center gap-1.5 text-xl font-semibold tracking-tight">
+          <span className="wrap-anywhere">{charge.merchant.name}</span>
+          <VerifiedIcon label={m.wallet_confirm_name_verified()} />
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {m.wallet_confirm_name_verified()}
+        </p>
+      </section>
+      <section className="flex flex-col items-center text-center">
+        <p className="text-6xl leading-none font-semibold tracking-tight tabular-nums">
+          {format(amount)}
         </p>
         {message && (
-          <p className="wrap-break-word text-muted-foreground">{message}</p>
+          <p className="mt-3 wrap-break-word text-muted-foreground">
+            {message}
+          </p>
         )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <dl className="flex flex-col gap-3 text-sm">
-          <div>
-            <dt className="text-muted-foreground">{m.wallet_confirm_to()}</dt>
-            <dd className="font-medium wrap-break-word">
-              {charge.merchant.name}
-            </dd>
-            <dd className="text-xs text-muted-foreground">
-              {m.wallet_confirm_name_verified()}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">
-              {m.wallet_confirm_token_and_network()}
-            </dt>
-            <dd>
-              {m.wallet_token_on_network({
-                token: PAYMENT_TOKEN.symbol,
-                network: SOLANA_NETWORK.name,
-              })}
-            </dd>
-          </div>
-        </dl>
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">
-            {m.wallet_confirm_address()}
-          </summary>
-          <p className="mt-1 font-mono text-xs break-all">{recipient}</p>
-        </details>
-        {alreadyPaid && !failure && (
-          <div role="alert" className="text-sm text-destructive">
-            <p>{m.wallet_confirm_already_paid()}</p>
-            <a
-              href={getExplorerTransactionUrl(earlierPayment)}
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-4"
-            >
-              {m.wallet_confirm_view_payment()}
-            </a>
-          </div>
+      </section>
+      <DetailList>
+        {balance !== undefined && (
+          <>
+            <DetailRow label={m.wallet_confirm_balance_now()}>
+              <span className="tabular-nums">{format(balance)}</span>
+            </DetailRow>
+            <DetailRow label={m.wallet_confirm_balance_after()}>
+              {balance >= amount ? (
+                <span className="font-semibold tabular-nums">
+                  {format(balance - amount)}
+                </span>
+              ) : (
+                <span className="text-destructive">
+                  {m.wallet_confirm_balance_short()}
+                </span>
+              )}
+            </DetailRow>
+          </>
         )}
-        {failure && !paying && (
-          <div role="alert" className="text-sm text-destructive">
-            <p>{paymentFailureMessage(failure)}</p>
-            {failure.kind === "unknown" && (
-              <a
-                href={getExplorerTransactionUrl(failure.signature)}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-4"
-              >
-                {m.view_in_explorer()}
-              </a>
-            )}
-          </div>
-        )}
-      </CardContent>
-      <CardFooter className="flex gap-2">
-        <Button
-          variant="ghost"
-          className="flex-1"
-          disabled={paying}
-          onClick={onCancel}
-        >
-          {canPay ? m.cancel() : m.wallet_back()}
-        </Button>
-        {canPay && (
-          <Button className="flex-1" disabled={paying} onClick={onPay}>
-            {paying && <LoaderCircleIcon className="animate-spin" />}
-            {paying ? m.wallet_confirm_paying() : m.wallet_confirm_pay()}
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
+        <DetailRow label={m.wallet_confirm_address()}>
+          <span className="font-mono text-sm" title={recipient}>
+            {shortenAddress(recipient, 6)}
+          </span>
+        </DetailRow>
+      </DetailList>
+    </FlowScreen>
   );
 }

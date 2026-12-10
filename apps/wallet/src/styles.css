@@ -1,1 +1,18 @@
 @import "@repo/ui/globals.css";
+
+@theme {
+  /* The line that sweeps the QR scanner's frame. */
+  --animate-scan: scan 2.6s ease-in-out infinite;
+
+  @keyframes scan {
+    0%,
+    100% {
+      top: 0.75rem;
+      opacity: 0.4;
+    }
+    50% {
+      top: calc(100% - 0.75rem);
+      opacity: 0.95;
+    }
+  }
+}

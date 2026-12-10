@@ -7,6 +7,8 @@ import {
   findSentPayment,
   recordHeightBound,
   recordSentPayment,
+  parseSentPayment,
+  paymentHistory,
   type SentPayment,
   sentPayments,
 } from "#/features/pay/stores/sent-payments";
@@ -76,5 +78,62 @@ describe("recordHeightBound", () => {
       confirmed: false,
       heightBound: "9223372036854775808",
     });
+  });
+});
+
+describe("paymentHistory", () => {
+  it("lists the newest first, once per transaction, as last recorded", () => {
+    const reference = createReference();
+    const uncertain: SentPayment = {
+      reference,
+      signature: SIGNATURE_A,
+      confirmed: false,
+    };
+    const confirmed: SentPayment = { ...uncertain, confirmed: true };
+    const later: SentPayment = {
+      reference: createReference(),
+      signature: SIGNATURE_B,
+      confirmed: true,
+    };
+
+    expect(paymentHistory([uncertain, confirmed, later])).toEqual([
+      later,
+      confirmed,
+    ]);
+  });
+});
+
+describe("parseSentPayment", () => {
+  const stored = {
+    reference: createReference(),
+    signature: SIGNATURE_A,
+    confirmed: true,
+  };
+  const details = {
+    sentAt: 1_765_000_000_000,
+    amount: "3500000",
+    merchantName: "Cafetería Central",
+    message: "Coffee and toast",
+  };
+
+  it("reads a payment with the details the history shows", () => {
+    expect(parseSentPayment({ ...stored, details })).toEqual({
+      ...stored,
+      details,
+    });
+  });
+
+  it("reads what older versions stored, without details", () => {
+    expect(parseSentPayment(stored)).toEqual(stored);
+  });
+
+  it("keeps a payment whose details are unreadable: it still guards the charge", () => {
+    expect(
+      parseSentPayment({ ...stored, details: { ...details, amount: -1 } }),
+    ).toEqual({ ...stored, details: undefined });
+  });
+
+  it("drops anything that isn't a payment", () => {
+    expect(parseSentPayment({ ...stored, signature: "nope" })).toBeNull();
   });
 });
