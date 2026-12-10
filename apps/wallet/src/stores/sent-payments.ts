@@ -35,9 +35,16 @@ export interface SentPayment {
    * attempt again.
    */
   heightBound?: string;
+  /**
+   * For an unconfirmed attempt that a later check found didn't land
+   * (`resolveSentPayment`): the money didn't move, and it never will.
+   */
+  outcome?: NotPaidOutcome;
   /** For the history. Missing in what older versions of the app stored. */
   details?: SentPaymentDetails;
 }
+
+export type NotPaidOutcome = "failed" | "expired";
 
 /** The largest time a `Date` holds: `formatDay` throws past it. */
 const MAX_DATE_MS = 8.64e15;
@@ -58,6 +65,7 @@ const sentPaymentSchema = z.object({
     .string()
     .regex(/^[0-9]{1,20}$/)
     .optional(),
+  outcome: z.enum(["failed", "expired"]).optional(),
   // A record with unreadable details still guards the charge.
   details: sentPaymentDetailsSchema.optional().catch(undefined),
 });
@@ -70,12 +78,14 @@ export function parseSentPayment(value: unknown): SentPayment | null {
 /**
  * The last payments sent from this device, so reloading `/pay` still knows
  * the charge was paid, or may have been, without waiting for the RPC. They
- * are also the history: the only payments the wallet knows about.
+ * are also the history: the only payments the wallet knows about. One record
+ * per transaction: recording it again replaces it.
  */
 export const sentPayments = createSampleStore<SentPayment>({
   key: "uallet:wallet:sent-payments:v1",
   limit: 50,
   parse: parseSentPayment,
+  identity: (payment) => payment.signature,
 });
 
 export function recordSentPayment(
@@ -108,13 +118,27 @@ export function recordLanded(sent: SentPayment) {
   sentPayments.add({ ...sent, confirmed: true });
 }
 
+/**
+ * Records that an attempt recorded as unknown didn't land and never will:
+ * the charge can be paid again, and the history says nothing was taken.
+ */
+export function recordNotPaid(sent: SentPayment, outcome: NotPaidOutcome) {
+  sentPayments.add({ ...sent, outcome });
+}
+
 export function findSentPayment(
   payments: readonly SentPayment[],
   request: Pick<TransferRequest, "reference">,
 ): SentPayment | null {
   const [reference] = request.reference;
+  const forCharge = payments.filter(
+    (payment) => payment.reference === reference,
+  );
+  // One that may have paid wins over one recorded later as not paid.
   return (
-    payments.findLast((payment) => payment.reference === reference) ?? null
+    forCharge.findLast((payment) => payment.outcome === undefined) ??
+    forCharge.at(-1) ??
+    null
   );
 }
 

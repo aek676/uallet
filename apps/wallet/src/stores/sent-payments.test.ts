@@ -7,6 +7,7 @@ import {
   findSentPayment,
   recordHeightBound,
   recordLanded,
+  recordNotPaid,
   recordSentPayment,
   parseSentPayment,
   paymentHistory,
@@ -116,6 +117,46 @@ describe("recordLanded", () => {
   });
 });
 
+describe("recordNotPaid", () => {
+  afterEach(() => {
+    sentPayments.clear();
+  });
+
+  it("replaces the attempt, once, with how it ended", () => {
+    const reference = createReference();
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, false);
+    const [sent] = sentPayments.getSnapshot();
+    if (sent === undefined) throw new Error("not recorded");
+
+    recordHeightBound(sent, 100n);
+    recordNotPaid(sent, "expired");
+
+    expect(sentPayments.getSnapshot()).toEqual([
+      {
+        reference,
+        signature: SIGNATURE_A,
+        confirmed: false,
+        outcome: "expired",
+      },
+    ]);
+  });
+
+  it("never hides a later payment of the same charge", () => {
+    const reference = createReference();
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, false);
+    const [unknown] = sentPayments.getSnapshot();
+    if (unknown === undefined) throw new Error("not recorded");
+    recordSentPayment({ reference: [reference] }, SIGNATURE_B, true);
+
+    // Found not paid after the student paid again, from another tab.
+    recordNotPaid(unknown, "failed");
+
+    expect(
+      findSentPayment(sentPayments.getSnapshot(), { reference: [reference] }),
+    ).toEqual({ reference, signature: SIGNATURE_B, confirmed: true });
+  });
+});
+
 describe("paymentHistory", () => {
   it("lists one per transaction, as last recorded", () => {
     const uncertain: SentPayment = {
@@ -194,6 +235,14 @@ describe("parseSentPayment", () => {
       ...stored,
       details,
     });
+  });
+
+  it("reads how an unknown attempt ended", () => {
+    expect(parseSentPayment({ ...stored, outcome: "failed" })).toEqual({
+      ...stored,
+      outcome: "failed",
+    });
+    expect(parseSentPayment({ ...stored, outcome: "landed" })).toBeNull();
   });
 
   it("reads what older versions stored, without details", () => {

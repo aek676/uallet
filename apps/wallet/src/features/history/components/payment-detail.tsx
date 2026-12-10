@@ -8,9 +8,13 @@ import { CopyButton } from "@repo/ui/components/copy-button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
 import { IconCircle } from "@repo/ui/components/icon-circle";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
+import { cn } from "@repo/ui/lib/utils";
 
 import { BackLink, FlowScreen } from "#/components/flow-screen";
-import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
+import {
+  NotChargedBadge,
+  UnconfirmedBadge,
+} from "#/components/unconfirmed-badge";
 import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDateAndTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
@@ -19,7 +23,7 @@ import { shortenAddress } from "#/utils/shorten-address";
 
 /** One payment of the history: only what this device recorded when paying. */
 export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
-  const { details, confirmed } = payment;
+  const { details, confirmed, outcome } = payment;
 
   return (
     <FlowScreen
@@ -48,7 +52,13 @@ export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
             className="size-4.5"
           />
         </h2>
-        <Amount size="lg" className="my-1">
+        <Amount
+          size="lg"
+          className={cn(
+            "my-1",
+            outcome && "text-muted-foreground line-through",
+          )}
+        >
           {formatSpent(details.amount)}
         </Amount>
         {confirmed ? (
@@ -56,6 +66,13 @@ export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
             <CircleCheckIcon />
             {m.wallet_payment_paid()}
           </Badge>
+        ) : outcome ? (
+          <>
+            <NotChargedBadge />
+            <p className="text-sm text-pretty text-muted-foreground">
+              {m.wallet_payment_not_charged_description()}
+            </p>
+          </>
         ) : (
           <>
             <UnconfirmedBadge />

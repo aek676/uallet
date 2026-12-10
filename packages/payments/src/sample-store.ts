@@ -13,6 +13,12 @@ export interface SampleStoreConfig<T> {
   parse: (value: unknown) => T | null;
   /** Defaults to `localStorage`. `null` keeps the samples in memory only. */
   storage?: SampleStorage | null;
+  /**
+   * What makes two samples the same one: adding a sample replaces those
+   * with its identity, so updates don't take the place of other samples.
+   * Without it, every sample is kept.
+   */
+  identity?: (sample: T) => unknown;
 }
 
 /**
@@ -26,6 +32,7 @@ export interface SampleStore<T> {
    */
   getSnapshot: () => readonly T[];
   subscribe: (listener: () => void) => () => void;
+  /** Appends `sample`, as the newest, replacing any with its `identity`. */
   add: (sample: T) => void;
   clear: () => void;
 }
@@ -51,6 +58,7 @@ export function createSampleStore<T>({
   limit,
   parse,
   storage,
+  identity,
 }: SampleStoreConfig<T>): SampleStore<T> {
   const listeners = new Set<() => void>();
   let samples: readonly T[] | undefined;
@@ -118,7 +126,12 @@ export function createSampleStore<T>({
     },
     add(sample) {
       // From storage, not this tab's copy: another tab may have added since.
-      write([...(readStored() ?? getSnapshot()), sample].slice(-limit));
+      const current = readStored() ?? getSnapshot();
+      const id = identity?.(sample);
+      const others = identity
+        ? current.filter((stored) => identity(stored) !== id)
+        : current;
+      write([...others, sample].slice(-limit));
     },
     clear() {
       write([]);

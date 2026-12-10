@@ -12,8 +12,12 @@ import {
   ItemTitle,
 } from "@repo/ui/components/item";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
+import { cn } from "@repo/ui/lib/utils";
 
-import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
+import {
+  NotChargedBadge,
+  UnconfirmedBadge,
+} from "#/components/unconfirmed-badge";
 import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDay, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
@@ -54,13 +58,22 @@ function PaymentRow({ payment, when }: PaymentRowProps) {
             label={m.wallet_confirm_name_verified()}
             className="size-4"
           />
-          {!payment.confirmed && <UnconfirmedBadge />}
+          {payment.outcome ? (
+            <NotChargedBadge />
+          ) : (
+            !payment.confirmed && <UnconfirmedBadge />
+          )}
         </ItemTitle>
         <ItemDescription className="truncate">
           {[details.message, time].filter(Boolean).join(" · ")}
         </ItemDescription>
       </ItemContent>
-      <ItemActions className="pl-1 text-[0.9375rem] font-semibold whitespace-nowrap tabular-nums">
+      <ItemActions
+        className={cn(
+          "pl-1 text-[0.9375rem] font-semibold whitespace-nowrap tabular-nums",
+          payment.outcome && "text-muted-foreground line-through",
+        )}
+      >
         {formatSpent(details.amount)}
       </ItemActions>
     </Item>

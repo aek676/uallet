@@ -80,6 +80,20 @@ describe("createSampleStore", () => {
     expect(samples.getSnapshot()).toEqual([3, 4, 5]);
   });
 
+  it("replaces the samples with the same identity, as the newest", () => {
+    const samples = createSampleStore({
+      key: KEY,
+      limit: 3,
+      parse: parseNumber,
+      storage: memoryStorage(),
+      identity: (value) => value % 10,
+    });
+
+    for (const value of [1, 2, 11]) samples.add(value);
+
+    expect(samples.getSnapshot()).toEqual([2, 11]);
+  });
+
   it("loads what a previous session stored", () => {
     expect(store(memoryStorage("[1,2]")).getSnapshot()).toEqual([1, 2]);
   });
