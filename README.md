@@ -46,7 +46,7 @@ Varlock prompts for the secret and stores it encrypted for this device. Infisica
 
 ## Design system
 
-Tokens live in `packages/ui/src/styles/globals.css` (OKLCH colors for light and `.dark`, fonts, `--radius`); components use only semantic classes (`bg-primary`, `text-muted-foreground`) and are imported as `@repo/ui/components/<name>`. Wrap each app in `ThemeProvider` and import `@repo/ui/globals.css` once.
+Tokens live in `packages/ui/src/styles/globals.css` (the Stitch palette, light mode only, plus `success`, `warning` and `*-muted` tints; fonts; `--radius`); components use only semantic classes (`bg-primary`, `text-muted-foreground`, never `dark:`) and are imported as `@repo/ui/components/<name>`. Each app imports `@repo/ui/globals.css` once. The designs are the Stitch projects "Uallet Wallet" and "Uallet Merchant": screens with no feature behind them (top up, sales, cash out, receipts) aren't built.
 
 ### Adding shadcn/ui components
 

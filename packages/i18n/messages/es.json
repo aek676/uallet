@@ -1,8 +1,6 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "language_menu_label": "Idioma",
-  "theme_to_light": "Cambiar a tema claro",
-  "theme_to_dark": "Cambiar a tema oscuro",
   "not_found_title": "Esta página no existe",
   "route_error_title": "Algo ha fallado",
   "view_in_explorer": "Ver en el Explorer",
