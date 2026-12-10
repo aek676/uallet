@@ -1,11 +1,14 @@
 import { signature } from "@solana/kit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
 
 import {
   findSentPayment,
+  recordHeightBound,
+  recordSentPayment,
   type SentPayment,
+  sentPayments,
 } from "#/features/pay/stores/sent-payments";
 
 const SIGNATURE_A = signature(
@@ -49,5 +52,29 @@ describe("findSentPayment", () => {
       findSentPayment(payments, { reference: [createReference()] }),
     ).toBeNull();
     expect(findSentPayment(payments, { reference: [] })).toBeNull();
+  });
+});
+
+describe("recordHeightBound", () => {
+  afterEach(() => {
+    sentPayments.clear();
+  });
+
+  it("records the attempt again with the bound, in decimal", () => {
+    const reference = createReference();
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, false);
+    const [sent] = sentPayments.getSnapshot();
+    if (sent === undefined) throw new Error("not recorded");
+
+    recordHeightBound(sent, 2n ** 63n);
+
+    expect(
+      findSentPayment(sentPayments.getSnapshot(), { reference: [reference] }),
+    ).toEqual({
+      reference,
+      signature: SIGNATURE_A,
+      confirmed: false,
+      heightBound: "9223372036854775808",
+    });
   });
 });

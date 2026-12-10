@@ -11,12 +11,24 @@ export interface SentPayment {
   signature: Signature;
   /** `false`: we don't know how it ended, and it may have landed. */
   confirmed: boolean;
+  /**
+   * For an unconfirmed attempt: a block height, in decimal (JSON has no
+   * bigint), the wallet read at `confirmed` after the attempt. Its blockhash
+   * can't be newer, so it bounds when the attempt can no longer land
+   * (`resolveSentPayment`). Missing until the wallet first checks the
+   * attempt again.
+   */
+  heightBound?: string;
 }
 
 const sentPaymentSchema = z.object({
   reference: addressSchema,
   signature: signatureSchema,
   confirmed: z.boolean(),
+  heightBound: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
+    .optional(),
 });
 
 /**
@@ -38,6 +50,11 @@ export function recordSentPayment(
   if (reference !== undefined) {
     sentPayments.add({ reference, signature, confirmed });
   }
+}
+
+/** Records `heightBound` for `sent`: the latest record for its charge. */
+export function recordHeightBound(sent: SentPayment, heightBound: bigint) {
+  sentPayments.add({ ...sent, heightBound: heightBound.toString() });
 }
 
 export function findSentPayment(

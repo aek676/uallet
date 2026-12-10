@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSampleStore } from "./sample-store";
 
@@ -25,6 +25,35 @@ function parseNumber(value: unknown): number | null {
 
 function store(storage: ReturnType<typeof memoryStorage> | null, limit = 3) {
   return createSampleStore({ key: KEY, limit, parse: parseNumber, storage });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Captures the `storage` listener a store adds to the window. */
+function stubWindowEvents() {
+  const handlers = new Set<(event: StorageEvent) => void>();
+  vi.stubGlobal(
+    "addEventListener",
+    (type: string, handler: (event: StorageEvent) => void) => {
+      if (type === "storage") handlers.add(handler);
+    },
+  );
+  vi.stubGlobal(
+    "removeEventListener",
+    (type: string, handler: (event: StorageEvent) => void) => {
+      if (type === "storage") handlers.delete(handler);
+    },
+  );
+  return {
+    handlers,
+    fire: (key: string | null) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the store reads only `key`
+      const event = { key } as StorageEvent;
+      for (const handler of handlers) handler(event);
+    },
+  };
 }
 
 describe("createSampleStore", () => {
@@ -130,5 +159,37 @@ describe("createSampleStore", () => {
     expect(samples.getSnapshot()).toEqual([1]);
     samples.clear();
     expect(samples.getSnapshot()).toEqual([]);
+  });
+
+  it("keeps what another tab added since this one read", () => {
+    const storage = memoryStorage();
+    const tabA = store(storage);
+    const tabB = store(storage);
+    expect(tabA.getSnapshot()).toEqual([]);
+
+    tabB.add(1);
+    tabA.add(2);
+
+    expect(tabA.getSnapshot()).toEqual([1, 2]);
+    expect(storage.data.get(KEY)).toBe("[1,2]");
+  });
+
+  it("reads again and notifies when another tab writes its key", () => {
+    const window = stubWindowEvents();
+    const storage = memoryStorage("[1]");
+    const samples = store(storage);
+    const listener = vi.fn<() => void>();
+    const unsubscribe = samples.subscribe(listener);
+    expect(samples.getSnapshot()).toEqual([1]);
+
+    storage.data.set(KEY, "[1,2]");
+    window.fire("other:key");
+    expect(listener).not.toHaveBeenCalled();
+    window.fire(KEY);
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(samples.getSnapshot()).toEqual([1, 2]);
+    unsubscribe();
+    expect(window.handlers.size).toBe(0);
   });
 });
