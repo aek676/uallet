@@ -105,9 +105,15 @@ export function recordSentPayment(
   }
 }
 
+// The three below change one field of the stored record, not of `sent`:
+// another tab may have recorded how it ended meanwhile.
+
 /** Records `heightBound` for `sent`: the latest record for its charge. */
 export function recordHeightBound(sent: SentPayment, heightBound: bigint) {
-  sentPayments.add({ ...sent, heightBound: heightBound.toString() });
+  sentPayments.update(sent, (latest) => ({
+    ...latest,
+    heightBound: heightBound.toString(),
+  }));
 }
 
 /**
@@ -115,7 +121,7 @@ export function recordHeightBound(sent: SentPayment, heightBound: bigint) {
  * calling it unconfirmed.
  */
 export function recordLanded(sent: SentPayment) {
-  sentPayments.add({ ...sent, confirmed: true });
+  sentPayments.update(sent, (latest) => ({ ...latest, confirmed: true }));
 }
 
 /**
@@ -123,7 +129,7 @@ export function recordLanded(sent: SentPayment) {
  * the charge can be paid again, and the history says nothing was taken.
  */
 export function recordNotPaid(sent: SentPayment, outcome: NotPaidOutcome) {
-  sentPayments.add({ ...sent, outcome });
+  sentPayments.update(sent, (latest) => ({ ...latest, outcome }));
 }
 
 export function findSentPayment(

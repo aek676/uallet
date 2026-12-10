@@ -21,7 +21,6 @@ import { m } from "#/paraglide/messages.js";
 import type { HistoryPayment } from "#/stores/sent-payments";
 import { shortenAddress } from "#/utils/shorten-address";
 
-/** One payment of the history: only what this device recorded when paying. */
 export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
   const { details, confirmed, outcome } = payment;
 

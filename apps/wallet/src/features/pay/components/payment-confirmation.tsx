@@ -93,8 +93,9 @@ export function PaymentConfirmation({
         )}
       </section>
       <DetailList>
-        {balance.amount === undefined && balance.failed && (
+        {balance.failed && (
           // Paying doesn't need it: the transfer fails without enough funds.
+          // A failed read may keep an older amount: it isn't shown.
           <DetailRow label={m.wallet_confirm_balance_now()}>
             <span className="text-muted-foreground">
               {m.wallet_balance_load_failed()}
@@ -113,7 +114,7 @@ export function PaymentConfirmation({
             </Button>
           </DetailRow>
         )}
-        {balance.amount !== undefined && (
+        {!balance.failed && balance.amount !== undefined && (
           <>
             <DetailRow label={m.wallet_confirm_balance_now()}>
               <span className="tabular-nums">{format(balance.amount)}</span>

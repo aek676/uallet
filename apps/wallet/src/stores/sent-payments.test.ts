@@ -136,7 +136,28 @@ describe("recordNotPaid", () => {
         reference,
         signature: SIGNATURE_A,
         confirmed: false,
+        heightBound: "100",
         outcome: "expired",
+      },
+    ]);
+  });
+
+  it("survives another tab recording the height bound from an older copy", () => {
+    const reference = createReference();
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, false);
+    const [stale] = sentPayments.getSnapshot();
+    if (stale === undefined) throw new Error("not recorded");
+
+    recordNotPaid(stale, "failed");
+    recordHeightBound(stale, 100n);
+
+    expect(sentPayments.getSnapshot()).toEqual([
+      {
+        reference,
+        signature: SIGNATURE_A,
+        confirmed: false,
+        heightBound: "100",
+        outcome: "failed",
       },
     ]);
   });

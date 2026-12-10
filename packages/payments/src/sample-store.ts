@@ -34,6 +34,13 @@ export interface SampleStore<T> {
   subscribe: (listener: () => void) => () => void;
   /** Appends `sample`, as the newest, replacing any with its `identity`. */
   add: (sample: T) => void;
+  /**
+   * Replaces the stored sample with `sample`'s `identity` with what `change`
+   * makes of it, as the newest; `sample` itself if none is stored. It reads
+   * storage first, so a field another tab wrote meanwhile isn't lost.
+   * Without `identity`, `change` gets `sample`.
+   */
+  update: (sample: T, change: (latest: T) => T) => void;
   clear: () => void;
 }
 
@@ -110,6 +117,20 @@ export function createSampleStore<T>({
     for (const listener of listeners) listener();
   }
 
+  function replace(sample: T, change: (latest: T) => T) {
+    // From storage, not this tab's copy: another tab may have added since.
+    const current = readStored() ?? getSnapshot();
+    if (!identity) {
+      write([...current, change(sample)].slice(-limit));
+      return;
+    }
+    const id = identity(sample);
+    const latest =
+      current.findLast((stored) => identity(stored) === id) ?? sample;
+    const others = current.filter((stored) => identity(stored) !== id);
+    write([...others, change(latest)].slice(-limit));
+  }
+
   return {
     getSnapshot,
     subscribe(listener) {
@@ -125,13 +146,10 @@ export function createSampleStore<T>({
       };
     },
     add(sample) {
-      // From storage, not this tab's copy: another tab may have added since.
-      const current = readStored() ?? getSnapshot();
-      const id = identity?.(sample);
-      const others = identity
-        ? current.filter((stored) => identity(stored) !== id)
-        : current;
-      write([...others, sample].slice(-limit));
+      replace(sample, () => sample);
+    },
+    update(sample, change) {
+      replace(sample, change);
     },
     clear() {
       write([]);

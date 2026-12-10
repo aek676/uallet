@@ -94,6 +94,47 @@ describe("createSampleStore", () => {
     expect(samples.getSnapshot()).toEqual([2, 11]);
   });
 
+  it("updates the stored sample, not the caller's copy", () => {
+    type Sample = { id: number; a?: string; b?: string };
+    const storage = memoryStorage();
+    const options = {
+      key: KEY,
+      limit: 3,
+      parse: (value: unknown): Sample | null =>
+        typeof value === "object" && value !== null && "id" in value
+          ? { ...value, id: Number(value.id) }
+          : null,
+      storage,
+      identity: (sample: Sample) => sample.id,
+    };
+    const tab = createSampleStore(options);
+    const otherTab = createSampleStore(options);
+    tab.add({ id: 1 });
+    const stale = tab.getSnapshot()[0];
+    if (stale === undefined) throw new Error("not added");
+
+    otherTab.update(stale, (latest) => ({ ...latest, a: "other tab" }));
+    tab.update(stale, (latest) => ({ ...latest, b: "this tab" }));
+
+    expect(tab.getSnapshot()).toEqual([
+      { id: 1, a: "other tab", b: "this tab" },
+    ]);
+  });
+
+  it("updates `sample` itself when none is stored", () => {
+    const samples = createSampleStore({
+      key: KEY,
+      limit: 3,
+      parse: parseNumber,
+      storage: memoryStorage(),
+      identity: (value) => value,
+    });
+
+    samples.update(1, (latest) => latest);
+
+    expect(samples.getSnapshot()).toEqual([1]);
+  });
+
   it("loads what a previous session stored", () => {
     expect(store(memoryStorage("[1,2]")).getSnapshot()).toEqual([1, 2]);
   });

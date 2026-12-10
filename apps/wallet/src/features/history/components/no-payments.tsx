@@ -10,7 +10,6 @@ import {
 
 import { m } from "#/paraglide/messages.js";
 
-/** In place of the payment list while this device hasn't paid anything. */
 export function NoPayments() {
   return (
     <Empty className="border border-dashed py-8">

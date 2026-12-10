@@ -67,7 +67,6 @@ function TokenBalance({ owner }: { owner: Address }) {
   );
 }
 
-/** The balance, big, on the brand color: the first thing on the home screen. */
 export function BalanceCard({ owner }: { owner: Address }) {
   return (
     <Card className="gap-5 rounded-2xl bg-primary py-6 text-primary-foreground shadow-sm ring-0">

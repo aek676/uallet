@@ -21,10 +21,6 @@ type ChargeQrProps = {
   onCancel: () => Promise<void>;
 };
 
-/**
- * The charge for the student to scan. Phones stack it; large screens put the
- * QR on the right and the amount, status and cancel on the left.
- */
 export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
   const { amount, message } = charge.request;
   const [cancelling, setCancelling] = useState(false);
