@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#components/button";
@@ -30,13 +30,18 @@ function CopyButton({
   ...props
 }: CopyButtonProps) {
   const [done, setDone] = useState(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
       setDone(true);
       toast.success(copied);
-      setTimeout(() => setDone(false), 1800);
+      // Restarted on each copy: an earlier one mustn't end this one's check.
+      clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setDone(false), 1800);
     } catch {
       toast.error(failed);
     }

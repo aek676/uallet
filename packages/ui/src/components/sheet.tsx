@@ -38,10 +38,14 @@ function SheetContent({
   className,
   children,
   side = "right",
-  showCloseButton = true,
+  closeLabel,
+  showCloseButton = closeLabel !== undefined,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
+  /** "Close", already translated: the close button's name. */
+  closeLabel?: string;
+  /** Defaults to whether there's a `closeLabel` to name it. */
   showCloseButton?: boolean;
 }) {
   return (
@@ -69,7 +73,7 @@ function SheetContent({
             }
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>
