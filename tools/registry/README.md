@@ -10,7 +10,7 @@ A merchant is an address with an attestation from the university on the [Solana 
 - SAS can't update an attestation: renaming closes and recreates it in the same transaction. Names are stored NFC, without control or invisible characters.
 - Anyone can send SOL to a merchant's attestation or token account before it exists: SAS and the ATA program create over it, and the plans treat it as missing.
 - SAS doesn't invalidate an attestation when its signer leaves the credential, and the reader doesn't check who signed. Today the authority is the only signer; before removing one (the planned admin app, #55), close the attestations it signed (their `signer` field).
-- Registering also creates the merchant's token account for `PAYMENT_TOKEN`, so the first payment (or a sponsored fee payer) never has to.
+- Registering also creates the merchant's token account for `PAYMENT_TOKEN`, so a payment (sponsored by the API's fee payer) never has to.
 
 ## Setup
 

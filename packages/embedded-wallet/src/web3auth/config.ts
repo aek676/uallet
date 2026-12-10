@@ -1,5 +1,6 @@
 import {
   CHAIN_NAMESPACES,
+  CONFIRMATION_STRATEGY,
   type CustomChainConfig,
   type IWeb3AuthCoreOptions,
   WEB3AUTH_NETWORK,
@@ -88,6 +89,11 @@ export function toWeb3AuthConfig(
       multiInjectedProviderDiscovery: false,
       disableAnalytics: true,
       uiConfig: { defaultLanguage: config.language },
+      walletServicesConfig: {
+        confirmationStrategy: CONFIRMATION_STRATEGY.AUTO_APPROVE,
+        enableKeyExport: false,
+        loginMode: "plugin",
+      },
     },
   };
 }

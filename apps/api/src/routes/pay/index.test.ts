@@ -20,6 +20,7 @@ import {
 import { sessionAuth } from "#/plugins/session-auth";
 import { payRoutes } from "#/routes/pay/index";
 import type {
+  BuildStoredPayment,
   ReportedCharge,
   ReportPayment,
   ReportPaymentResult,
@@ -149,16 +150,18 @@ function reportPaymentWith(
 
 function makeApp({
   getTransaction = () => Promise.resolve(null),
+  buildStoredPayment = () =>
+    Promise.resolve({ ok: false, error: "charge_not_found" }),
 }: {
   getTransaction?: GetFinalizedTransaction;
+  buildStoredPayment?: BuildStoredPayment;
 } = {}) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const sessions = createSessionTokens({ key, kind: "wallet" });
   const charges = new Map<Address, StoredCharge>();
   const limiters = createRateLimiters();
   const app = payRoutes({
-    buildStoredPayment: () =>
-      Promise.resolve({ ok: false, error: "charge_not_found" }),
+    buildStoredPayment,
     readCharge: () => Promise.resolve({ ok: false, error: "charge_not_found" }),
     reportPayment: reportPaymentWith(charges, getTransaction),
     sessionAuth: sessionAuth(sessions),
@@ -218,6 +221,175 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+async function pay(
+  setup: Setup,
+  reference: string,
+  { account = PAYER }: { account?: string } = {},
+) {
+  const headers = new Headers({
+    authorization: `Bearer ${(await setup.sessions.sign(PAYER)).token}`,
+    "content-type": "application/json",
+  });
+  const response = await setup.app.handle(
+    new Request(`http://localhost/pay/${reference}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ account }),
+    }),
+  );
+  const responseBody: unknown = await response.json();
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: responseBody,
+  };
+}
+
+describe("POST /pay/:reference", () => {
+  it("answers the signed transaction and until when it's valid", async () => {
+    const reference = createReference();
+    const setup = makeApp({
+      buildStoredPayment: () =>
+        Promise.resolve({
+          ok: true,
+          request: {
+            recipient: MERCHANT,
+            amount: 1_200_000n,
+            splToken: PAYMENT_TOKEN.mint,
+            reference: [reference],
+          },
+          transaction: "AAAA",
+          lastValidBlockHeight: "123456789",
+          feePayer: MERCHANT,
+        }),
+    });
+
+    expect(await pay(setup, reference)).toMatchObject({
+      status: 200,
+      body: { transaction: "AAAA", lastValidBlockHeight: "123456789" },
+    });
+    expect(logs.info).toHaveBeenCalledWith(
+      {
+        address: PAYER,
+        recipient: MERCHANT,
+        amount: "1200000",
+        reference: [reference],
+        feePayer: MERCHANT,
+      },
+      "Payment sponsored",
+    );
+  });
+
+  it("answers 409 merchant_not_registered", async () => {
+    const setup = makeApp({
+      buildStoredPayment: () =>
+        Promise.resolve({
+          ok: false,
+          error: "merchant_not_registered",
+          merchant: MERCHANT,
+          reason: "missing",
+        }),
+    });
+
+    expect(await pay(setup, createReference())).toMatchObject({
+      status: 409,
+      body: { error: "merchant_not_registered" },
+    });
+    expect(logs.warn).toHaveBeenCalledWith(
+      { merchant: MERCHANT, reason: "missing" },
+      "The charge's merchant isn't registered",
+    );
+  });
+
+  it("answers 429 with Retry-After when the sponsor budget is spent", async () => {
+    const setup = makeApp({
+      buildStoredPayment: () =>
+        Promise.resolve({ ok: false, error: "rate_limited", retryAfter: 4 }),
+    });
+
+    const response = await pay(setup, createReference());
+
+    expect(response.status).toBe(429);
+    expect(response.body).toStrictEqual({ error: "rate_limited" });
+    expect(response.headers.get("retry-after")).toBe("4");
+    expect(logs.warn).toHaveBeenCalledWith(
+      { address: PAYER, limit: "sponsoredPayments", retryAfter: 4 },
+      "Rate limited",
+    );
+  });
+
+  it("answers 503 sponsor_unavailable when the check refuses to sign", async () => {
+    const setup = makeApp({
+      buildStoredPayment: () =>
+        Promise.resolve({
+          ok: false,
+          error: "sponsor_unavailable",
+          reason: "check_failed",
+          problem: "wrong_fee_payer",
+        }),
+    });
+
+    expect(await pay(setup, createReference())).toMatchObject({
+      status: 503,
+      body: { error: "sponsor_unavailable" },
+    });
+    expect(logs.error).toHaveBeenCalledWith(
+      { address: PAYER, problem: "wrong_fee_payer" },
+      "Refused to sign a payment that failed the sponsoring check",
+    );
+  });
+
+  it("answers 503 sponsor_unavailable when the signer fails", async () => {
+    const cause = new Error("KMS down");
+    const setup = makeApp({
+      buildStoredPayment: () =>
+        Promise.resolve({
+          ok: false,
+          error: "sponsor_unavailable",
+          reason: "signing_failed",
+          cause,
+        }),
+    });
+
+    expect(await pay(setup, createReference())).toMatchObject({
+      status: 503,
+      body: { error: "sponsor_unavailable" },
+    });
+    expect(logs.error).toHaveBeenCalledWith(
+      { address: PAYER, err: cause },
+      "The fee payer couldn't sign the payment",
+    );
+  });
+
+  it.each([
+    ["registry", "Couldn't read the merchant registry"],
+    ["blockhash", "Couldn't read the latest blockhash"],
+  ] as const)(
+    "answers 503 rpc_unavailable and says the %s failed",
+    async (operation, message) => {
+      const cause = new Error("fetch failed");
+      const setup = makeApp({
+        buildStoredPayment: () =>
+          Promise.resolve({
+            ok: false,
+            error: "rpc_unavailable",
+            operation,
+            cause,
+          }),
+      });
+
+      expect(await pay(setup, createReference())).toMatchObject({
+        status: 503,
+        body: { error: "rpc_unavailable" },
+      });
+      expect(logs.warn).toHaveBeenCalledWith(
+        { address: PAYER, err: cause },
+        message,
+      );
+    },
+  );
 });
 
 describe("POST /pay/:reference/payment", () => {

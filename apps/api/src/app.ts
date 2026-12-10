@@ -5,6 +5,7 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
 import { createDatabase } from "#/lib/db/index";
+import { createKeypairFeePayer } from "#/lib/fee-payer";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import {
@@ -16,6 +17,7 @@ import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createChargeBudget,
   createRateLimiters,
+  createSponsorBudget,
   rateLimit as createRateLimit,
 } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
@@ -43,6 +45,7 @@ const merchantSessions = createSessionTokens({
 const limiters = createRateLimiters();
 const rateLimit = createRateLimit(limiters);
 const chargeBudget = createChargeBudget(limiters);
+const sponsorBudget = createSponsorBudget(limiters);
 const findMerchant = createMerchantLookup({
   fetchAccount: createAccountSource(ENV.solanaRpcUrl),
 });
@@ -51,6 +54,8 @@ const merchantAuth = createMerchantAuth({
   sessions: merchantSessions,
   findMerchant,
 });
+
+export const feePayer = await createKeypairFeePayer(ENV.feePayerKeypair);
 
 const db = createDatabase(ENV.databaseUrl);
 const getLatestBlockhash = createLatestBlockhashSource(ENV.solanaRpcUrl);
@@ -86,6 +91,9 @@ export const app = new Elysia()
         charges,
         getLatestBlockhash,
         token: PAYMENT_TOKEN,
+        findMerchant,
+        feePayer,
+        sponsorBudget,
       }),
       readCharge: createChargeReader({ charges, findMerchant }),
       reportPayment: chargesService.reportPayment,

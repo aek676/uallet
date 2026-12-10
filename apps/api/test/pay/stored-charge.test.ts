@@ -2,6 +2,7 @@ import {
   type Address,
   address,
   blockhash,
+  generateKeyPairSigner,
   getBase58Decoder,
   getBase64Encoder,
   getTransactionDecoder,
@@ -18,6 +19,7 @@ import { buildPaymentTransaction } from "@repo/payments/transfer";
 import { RATE_LIMITS, type RateLimitName } from "#/config/rate-limits";
 import type { Db } from "#/lib/db/index";
 import { migrateToLatest } from "#/lib/db/migrations";
+import type { FeePayer } from "#/lib/fee-payer";
 import type { FindMerchant } from "#/lib/merchant-lookup";
 import type { RateLimit } from "#/lib/rate-limit";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
@@ -30,6 +32,7 @@ import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import {
   createChargeBudget,
   createRateLimiters,
+  createSponsorBudget,
   rateLimit,
 } from "#/plugins/rate-limit";
 import { sessionAuth } from "#/plugins/session-auth";
@@ -59,6 +62,7 @@ const PAID_SIGNATURE = signature(
 
 let logs: ReturnType<typeof spyOnRequestLogs>;
 let db: Db;
+let feePayer: FeePayer;
 
 async function migratedDatabase(): Promise<Db> {
   const database = await createTestDatabase();
@@ -73,6 +77,7 @@ beforeEach(async () => {
   vi.setSystemTime(NOW);
   logs = spyOnRequestLogs();
   db = await migratedDatabase();
+  feePayer = await generateKeyPairSigner();
 });
 
 afterEach(() => {
@@ -135,6 +140,9 @@ function makeApp({
       charges,
       getLatestBlockhash,
       token: PAYMENT_TOKEN,
+      findMerchant,
+      feePayer,
+      sponsorBudget: createSponsorBudget(limiters),
     }),
     readCharge: createChargeReader({ charges, findMerchant }),
     reportPayment: chargesService.reportPayment,
@@ -197,7 +205,11 @@ function pay(
   });
 }
 
-const Transaction = z.strictObject({ transaction: z.string() });
+const Transaction = z.strictObject({
+  transaction: z.string(),
+  lastValidBlockHeight: z.string(),
+});
+const PayResponse = Transaction;
 
 describe("GET /pay/:reference", () => {
   it("serves the stored charge and the merchant's attested name", async () => {
@@ -365,20 +377,26 @@ describe("POST /pay/:reference", () => {
         reference: [charge.reference],
         message: "Café con leche",
       },
-      payer: PAYER,
+      feePayer: feePayer.address,
+      authority: PAYER,
       token: PAYMENT_TOKEN,
       lifetime: LIFETIME,
     });
     expect(decoded.messageBytes).toEqual(expected.messageBytes);
-    expect(decoded.signatures).toEqual({ [PAYER]: null });
+    expect(decoded.signatures[PAYER]).toBeNull();
+    expect(decoded.signatures[feePayer.address]).not.toBeNull();
+    expect(PayResponse.parse(body).lastValidBlockHeight).toBe(
+      LIFETIME.lastValidBlockHeight.toString(),
+    );
     expect(logs.info).toHaveBeenCalledWith(
       {
         address: PAYER,
         recipient: MERCHANT,
         amount: "1200000",
         reference: [charge.reference],
+        feePayer: feePayer.address,
       },
-      "Payment transaction built",
+      "Payment sponsored",
     );
   });
 

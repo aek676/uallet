@@ -1,14 +1,25 @@
 import {
+  AccountRole,
   type Address,
+  appendTransactionMessageInstructions,
   address,
   assertIsTransactionWithinSizeLimit,
   blockhash,
+  compileTransaction,
+  createNoopSigner,
+  createTransactionMessage,
   generateKeyPairSigner,
+  getBase64Encoder,
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
+  getTransactionDecoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
   type TransactionModifyingSigner,
   type TransactionPartialSigner,
   type TransactionSigner,
+  verifySignature,
 } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,12 +28,14 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 import {
+  buildPaymentInstructions,
   buildPaymentTransaction,
   type PaymentTransaction,
 } from "@repo/payments/transfer";
 
 import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import {
+  classifyPaymentFailure,
   PaymentRequestError,
   PaymentSendError,
 } from "#/features/pay/utils/payment-failure";
@@ -31,6 +44,7 @@ import {
   UnexpectedPaymentTransactionError,
 } from "#/features/pay/utils/payment-transaction";
 import {
+  CONFIRMATION_TIMEOUT_MS,
   requestPaymentTransaction,
   sendPayment,
   type SendPaymentInput,
@@ -44,13 +58,14 @@ const LIFETIME = {
   blockhash: blockhash("EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"),
   lastValidBlockHeight: 123_456_789n,
 };
-/** The latest blockhash, as the wallet reads it. */
-const WALLET_LIFETIME = {
+/** Another blockhash, to change a transaction after it was signed. */
+const OTHER_LIFETIME = {
   blockhash: blockhash("4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM"),
   lastValidBlockHeight: 123_456_800n,
 };
 
 const payer = await generateKeyPairSigner();
+const feePayer = await generateKeyPairSigner();
 
 const request: TransferRequest = {
   recipient: MERCHANT,
@@ -67,18 +82,43 @@ const shortCharge: TransferRequest = {
 };
 const shortLink: PaymentLink = { reference: shortReference };
 
-/** What the API answers: the payment of `charge` by `account`. */
+/** The payment of `charge` by `account`, unsigned, as the API builds it. */
+async function unsignedPayment(
+  charge: TransferRequest = request,
+  account: Address = payer.address,
+  lifetime = LIFETIME,
+) {
+  const transaction = await buildPaymentTransaction({
+    request: charge,
+    feePayer: feePayer.address,
+    authority: account,
+    token: PAYMENT_TOKEN,
+    lifetime,
+  });
+  assertIsTransactionWithinSizeLimit(transaction);
+  return transaction;
+}
+
+function toResponse(
+  transaction: PaymentTransaction,
+): PaymentTransactionResponse {
+  return {
+    transaction: getBase64EncodedWireTransaction(transaction),
+    lastValidBlockHeight: String(LIFETIME.lastValidBlockHeight),
+  };
+}
+
+/** What the API answers: the payment of `charge` by `account`, signed by the fee payer. */
 async function apiResponse(
   charge: TransferRequest = request,
   account: Address = payer.address,
 ): Promise<PaymentTransactionResponse> {
-  const transaction = await buildPaymentTransaction({
-    request: charge,
-    payer: account,
-    token: PAYMENT_TOKEN,
-    lifetime: LIFETIME,
+  const transaction = await unsignedPayment(charge, account);
+  const [signatures] = await feePayer.signTransactions([transaction]);
+  return toResponse({
+    ...transaction,
+    signatures: { ...transaction.signatures, ...signatures },
   });
-  return { transaction: getBase64EncodedWireTransaction(transaction) };
 }
 
 /** Signs like Web3Auth's wallet, optionally swapping the transaction first. */
@@ -187,17 +227,16 @@ function recordingApi(answer: () => Response | Promise<Response>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function pay({
   signer = payer,
   response = apiResponse(),
-  lifetime = Promise.resolve(WALLET_LIFETIME),
   sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve()),
 }: {
   signer?: TransactionSigner;
   response?: Promise<PaymentTransactionResponse>;
-  lifetime?: Promise<typeof WALLET_LIFETIME>;
   sendAndConfirm?: SendAndConfirm;
 } = {}) {
   const requestTransaction = vi.fn<SendPaymentInput["requestTransaction"]>(
@@ -209,37 +248,59 @@ function pay({
       request,
       signer,
       requestTransaction,
-      getLatestBlockhash: () => lifetime,
       sendAndConfirm,
     }),
   };
 }
 
 describe("sendPayment", () => {
-  it("signs and sends the API's payment with the wallet's latest blockhash", async () => {
+  it("signs and sends the API's payment, keeping its blockhash and the fee payer's signature", async () => {
     const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
     const { requestTransaction, result } = pay({ sendAndConfirm });
     const signature = await result;
 
     expect(requestTransaction).toHaveBeenCalledWith(request);
-    const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
-    const expected = await buildPaymentTransaction({
-      request,
-      payer: payer.address,
-      token: PAYMENT_TOKEN,
-      lifetime: WALLET_LIFETIME,
-    });
-    expect(sentTransaction?.messageBytes).toEqual(expected.messageBytes);
-    expect(sentTransaction?.lifetimeConstraint).toEqual(WALLET_LIFETIME);
-    expect(
-      sentTransaction && getSignatureFromTransaction(sentTransaction),
-    ).toBe(signature);
+    const [sent] = sendAndConfirm.mock.calls[0] ?? [];
+    const expected = await unsignedPayment();
+    expect(sent?.messageBytes).toEqual(expected.messageBytes);
+    expect(sent?.lifetimeConstraint).toEqual(LIFETIME);
+    expect(sent && getSignatureFromTransaction(sent)).toBe(signature);
+    expect(Object.keys(sent?.signatures ?? {}).toSorted()).toEqual(
+      [feePayer.address, payer.address].toSorted(),
+    );
+    for (const signer of [feePayer, payer]) {
+      const sentSignature = sent?.signatures[signer.address];
+      expect(sentSignature).toBeTruthy();
+      expect(
+        sentSignature &&
+          (await verifySignature(
+            signer.keyPair.publicKey,
+            sentSignature,
+            expected.messageBytes,
+          )),
+      ).toBe(true);
+    }
   });
 
   it("works with a wallet that signs through modifyAndSignTransactions", async () => {
     const { result } = pay({ signer: modifyingSigner() });
 
     await expect(result).resolves.toEqual(expect.any(String));
+  });
+
+  it("keeps the fee payer's signature when the wallet returns it empty", async () => {
+    const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
+    const signer = modifyingSigner((transaction) =>
+      Promise.resolve({
+        ...transaction,
+        signatures: { ...transaction.signatures, [feePayer.address]: null },
+      }),
+    );
+    const { result } = pay({ signer, sendAndConfirm });
+
+    await expect(result).resolves.toEqual(expect.any(String));
+    const [sent] = sendAndConfirm.mock.calls[0] ?? [];
+    expect(sent?.signatures[feePayer.address]).not.toBeNull();
   });
 
   it.each([
@@ -267,17 +328,50 @@ describe("sendPayment", () => {
     ["isn't base64", { transaction: "not a transaction!" }],
     ["isn't a transaction", { transaction: "AAAA" }],
   ])("rejects an answer that %s", async (_, response) => {
-    const { result } = pay({ response: Promise.resolve(response) });
+    const { result } = pay({
+      response: Promise.resolve({ ...response, lastValidBlockHeight: "1" }),
+    });
 
     await expect(result).rejects.toThrow(UnexpectedPaymentTransactionError);
   });
+
+  it.each([
+    ["is missing", undefined],
+    ["is empty", ""],
+    ["isn't a number", "soon"],
+    ["is negative", "-1"],
+    ["is a decimal", "1.5"],
+    ["is beyond a u64", "18446744073709551616"],
+  ])(
+    "never signs when lastValidBlockHeight %s",
+    async (_, lastValidBlockHeight) => {
+      const signer = spyingSigner();
+      const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
+      const answer = await apiResponse();
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- simulates a malformed answer
+      const response = {
+        ...answer,
+        lastValidBlockHeight,
+      } as PaymentTransactionResponse;
+      const { result } = pay({
+        signer,
+        response: Promise.resolve(response),
+        sendAndConfirm,
+      });
+
+      await expect(result).rejects.toThrow(UnexpectedPaymentTransactionError);
+      expect(signer.signTransactions).not.toHaveBeenCalled();
+      expect(sendAndConfirm).not.toHaveBeenCalled();
+    },
+  );
 
   it("never sends a transaction the wallet changed while signing", async () => {
     const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
     const signer = modifyingSigner(() =>
       buildPaymentTransaction({
         request: { ...request, amount: 120_000_000n },
-        payer: payer.address,
+        feePayer: feePayer.address,
+        authority: payer.address,
         token: PAYMENT_TOKEN,
         lifetime: LIFETIME,
       }),
@@ -295,13 +389,114 @@ describe("sendPayment", () => {
     await expect(result).rejects.toBe(failure);
   });
 
-  it("signs nothing if it can't read the latest blockhash", async () => {
+  it.each([
+    [
+      "the fee payer's signature is missing",
+      async () => {
+        const transaction = await unsignedPayment();
+        return toResponse(transaction);
+      },
+    ],
+    [
+      "the fee payer's signature is of other bytes",
+      async () => {
+        const transaction = await unsignedPayment();
+        const other = await unsignedPayment({ ...request, amount: 1n });
+        const [signatures] = await feePayer.signTransactions([other]);
+        return toResponse({ ...transaction, signatures });
+      },
+    ],
+    [
+      "the student is the fee payer",
+      async () => {
+        const transaction = await buildPaymentTransaction({
+          request,
+          feePayer: payer.address,
+          authority: payer.address,
+          token: PAYMENT_TOKEN,
+          lifetime: LIFETIME,
+        });
+        assertIsTransactionWithinSizeLimit(transaction);
+        const [signatures] = await payer.signTransactions([transaction]);
+        return toResponse({ ...transaction, signatures });
+      },
+    ],
+    [
+      "the blockhash changed after the fee payer signed",
+      async () => {
+        const signed = await apiResponse();
+        const transaction = await unsignedPayment(
+          request,
+          payer.address,
+          OTHER_LIFETIME,
+        );
+        const { signatures } = getTransactionDecoder().decode(
+          getBase64Encoder().encode(signed.transaction),
+        );
+        return toResponse({ ...transaction, signatures });
+      },
+    ],
+    [
+      "an extra signer is present",
+      async () => {
+        const extra = await generateKeyPairSigner();
+        const instructions = await buildPaymentInstructions({
+          request,
+          authority: createNoopSigner(payer.address),
+          token: PAYMENT_TOKEN,
+        });
+        const transaction = compileTransaction(
+          pipe(
+            createTransactionMessage({ version: 0 }),
+            (message) =>
+              setTransactionMessageFeePayer(feePayer.address, message),
+            (message) =>
+              setTransactionMessageLifetimeUsingBlockhash(LIFETIME, message),
+            (message) =>
+              appendTransactionMessageInstructions(
+                [
+                  ...instructions,
+                  {
+                    programAddress: MERCHANT,
+                    accounts: [
+                      {
+                        address: extra.address,
+                        role: AccountRole.READONLY_SIGNER,
+                      },
+                    ],
+                  },
+                ],
+                message,
+              ),
+          ),
+        );
+        assertIsTransactionWithinSizeLimit(transaction);
+        const [feePayerSignatures] = await feePayer.signTransactions([
+          transaction,
+        ]);
+        return toResponse({
+          ...transaction,
+          signatures: { ...transaction.signatures, ...feePayerSignatures },
+        });
+      },
+    ],
+    [
+      "the student's signature is already there",
+      async () => {
+        const transaction = await unsignedPayment();
+        const [a] = await feePayer.signTransactions([transaction]);
+        const [b] = await payer.signTransactions([transaction]);
+        return toResponse({ ...transaction, signatures: { ...a, ...b } });
+      },
+    ],
+  ])("never signs when %s", async (_, build) => {
     const signer = spyingSigner();
-    const failure = new Error("fetch failed");
-    const { result } = pay({ signer, lifetime: Promise.reject(failure) });
+    const sendAndConfirm = vi.fn<SendAndConfirm>(() => Promise.resolve());
+    const { result } = pay({ signer, response: build(), sendAndConfirm });
 
-    await expect(result).rejects.toBe(failure);
+    await expect(result).rejects.toThrow(UnexpectedPaymentTransactionError);
     expect(signer.signTransactions).not.toHaveBeenCalled();
+    expect(sendAndConfirm).not.toHaveBeenCalled();
   });
 
   it("wraps a failure to send in PaymentSendError, with the signature", async () => {
@@ -314,6 +509,37 @@ describe("sendPayment", () => {
     const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
     expect(error).toMatchObject({
       cause,
+      signature:
+        sentTransaction && getSignatureFromTransaction(sentTransaction),
+    });
+  });
+
+  it("stops waiting for the confirmation after its own deadline, with the signature", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { promise: called, resolve: onCall } = Promise.withResolvers<void>();
+    // Like Kit: never confirms, rejects when the signal aborts.
+    const sendAndConfirm = vi.fn<SendAndConfirm>(
+      (_, abortSignal) =>
+        new Promise((_resolve, reject) => {
+          abortSignal.addEventListener("abort", () => {
+            reject(new Error("aborted", { cause: abortSignal.reason }));
+          });
+          onCall();
+        }),
+    );
+    const { result } = pay({ sendAndConfirm });
+    const settled = result.catch((caught: unknown) => caught);
+
+    await called;
+    await vi.advanceTimersByTimeAsync(CONFIRMATION_TIMEOUT_MS - 1);
+    expect(sendAndConfirm.mock.calls[0]?.[1].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const error = await settled;
+    const [sentTransaction] = sendAndConfirm.mock.calls[0] ?? [];
+    expect(error).toBeInstanceOf(PaymentSendError);
+    expect(classifyPaymentFailure(error)).toEqual({
+      kind: "unknown",
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
     });
@@ -356,7 +582,10 @@ describe("requestPaymentTransaction", () => {
 
   it.each([
     [403, { error: "account_mismatch" }],
+    [409, { error: "merchant_not_registered" }],
+    [429, { error: "rate_limited" }],
     [503, { error: "rpc_unavailable" }],
+    [503, { error: "sponsor_unavailable" }],
   ] as const)("sets no problem on a %i", async (status, body) => {
     const api = apiWith(() => json(body, status));
 
@@ -402,7 +631,6 @@ describe("requestPaymentTransaction", () => {
       signer,
       requestTransaction: () =>
         requestPaymentTransaction(api, shortLink, payer.address),
-      getLatestBlockhash: () => Promise.resolve(WALLET_LIFETIME),
       sendAndConfirm,
     });
 

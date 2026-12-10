@@ -26,6 +26,7 @@ export function createRateLimiters(
     reportPayment: limiter("reportPayment"),
     buildsPerCharge: limiter("buildsPerCharge"),
     charges: limiter("charges"),
+    sponsoredPayments: limiter("sponsoredPayments"),
   };
 }
 
@@ -77,6 +78,29 @@ export type ChargeBudget = (
 export function createChargeBudget({ buildsPerCharge }: RateLimiters) {
   return (reference: Address): ReturnType<ChargeBudget> => {
     const decision = buildsPerCharge.take(reference);
+    if (decision.ok) return decision;
+    return {
+      ok: false,
+      retryAfter: retryAfterSeconds(decision.retryAfterMs),
+    };
+  };
+}
+
+export type SponsorBudget = () =>
+  | { ok: true }
+  | { ok: false; retryAfter: number };
+
+/**
+ * The global budget of sponsored payments (every one costs the fee payer's
+ * SOL), for the service to spend once every cheaper check has passed: the
+ * `rateLimit` macro runs before the handler even reads the charge, so a 403,
+ * 404 or 409 would drain it for everybody without sponsoring anything.
+ */
+export function createSponsorBudget({
+  sponsoredPayments,
+}: RateLimiters): SponsorBudget {
+  return () => {
+    const decision = sponsoredPayments.take("all");
     if (decision.ok) return decision;
     return {
       ok: false,

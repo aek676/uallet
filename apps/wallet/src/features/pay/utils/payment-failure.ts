@@ -2,13 +2,8 @@ import {
   isSolanaError,
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   SOLANA_ERROR__INSTRUCTION_ERROR__INVALID_ACCOUNT_DATA,
-  SOLANA_ERROR__TRANSACTION_ERROR__ACCOUNT_NOT_FOUND,
-  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_FEE,
-  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
   type Signature,
 } from "@solana/kit";
-
-import { PAYMENT_TRANSFER_INDEX } from "@repo/payments/transfer";
 
 import {
   chargeProblemMessage,
@@ -17,7 +12,9 @@ import {
 import { m } from "#/paraglide/messages.js";
 
 /**
- * - `no-funds`, `no-sol`, `failed`: the money didn't move, trying again is safe.
+ * - `no-funds`, `failed`: the money didn't move, trying again is safe.
+ * - `no-sol`: no longer produced (the university's fee payer pays the fees);
+ *   it goes with the UI's SOL texts.
  * - `not-payable`: the charge itself can't be paid (paid, cancelled, expired
  *   or gone): trying again won't help.
  * - `unknown`: the transaction was signed and may have been sent, but we don't
@@ -102,22 +99,9 @@ export function classifyPaymentFailure(error: unknown): PaymentFailure {
 
   const chain = causesOf(error.cause);
   for (const cause of chain) {
-    if (
-      isSolanaError(
-        cause,
-        SOLANA_ERROR__TRANSACTION_ERROR__ACCOUNT_NOT_FOUND,
-      ) ||
-      isSolanaError(
-        cause,
-        SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_FEE,
-      ) ||
-      isSolanaError(
-        cause,
-        SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
-      )
-    ) {
-      return { kind: "no-sol" };
-    }
+    // `ACCOUNT_NOT_FOUND`, `INSUFFICIENT_FUNDS_FOR_FEE` and `..._FOR_RENT` fall
+    // through to `failed`: the university's fee payer is out of SOL (the
+    // student pays no fee and creates no account), not the student's problem.
     // No token account yet: the student never received the token.
     if (
       isSolanaError(
@@ -131,14 +115,9 @@ export function classifyPaymentFailure(error: unknown): PaymentFailure {
       isSolanaError(cause, SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM) &&
       cause.context.code === INSUFFICIENT_FUNDS_CODE
     ) {
-      // Before the transfer it comes from creating the merchant's token
-      // account: the System program couldn't charge the rent.
-      return {
-        kind:
-          cause.context.index === PAYMENT_TRANSFER_INDEX
-            ? "no-funds"
-            : "no-sol",
-      };
+      // The transfer is the only instruction, so this is the student's
+      // balance.
+      return { kind: "no-funds" };
     }
   }
 
