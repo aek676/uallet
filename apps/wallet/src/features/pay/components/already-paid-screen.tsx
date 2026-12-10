@@ -55,9 +55,7 @@ export function AlreadyPaidScreen({
     >
       <ChargeDetails charge={charge}>
         <DetailRow label={m.wallet_payment_status()}>
-          <Badge className="bg-success-muted text-success">
-            {m.wallet_payment_paid()}
-          </Badge>
+          <Badge variant="success">{m.wallet_payment_paid()}</Badge>
         </DetailRow>
       </ChargeDetails>
     </ResultScreen>

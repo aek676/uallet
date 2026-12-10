@@ -2,10 +2,6 @@ import { sendAndConfirmTransactionFactory } from "@solana/kit";
 import { useAction, useClient } from "@solana/react";
 
 import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
-import {
-  recordSentPayment,
-  type SentPaymentDetails,
-} from "#/features/pay/stores/sent-payments";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
 import {
@@ -20,6 +16,10 @@ import { withSignTiming } from "#/features/pay/utils/timed-signer";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 import { paymentTimings } from "#/stores/payment-timings";
+import {
+  recordSentPayment,
+  type SentPaymentDetails,
+} from "#/stores/sent-payments";
 
 /**
  * Pays a charge (`sendPayment`) and waits for `confirmed`. Never retries on

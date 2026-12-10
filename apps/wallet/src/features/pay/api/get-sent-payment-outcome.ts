@@ -3,15 +3,12 @@ import { useClient } from "@solana/react";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 
 import {
-  recordHeightBound,
-  type SentPayment,
-} from "#/features/pay/stores/sent-payments";
-import {
   resolveSentPayment,
   type SentPaymentOutcome,
 } from "#/features/pay/utils/sent-payment-outcome";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
+import { recordHeightBound, type SentPayment } from "#/stores/sent-payments";
 
 async function checkSentPayment(
   sent: SentPayment,

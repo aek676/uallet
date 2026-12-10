@@ -1,24 +1,17 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
 } from "@repo/ui/components/empty";
+import { IconCircle } from "@repo/ui/components/icon-circle";
+import { cn } from "@repo/ui/lib/utils";
 
 import { FlowScreen } from "#/components/flow-screen";
 
-const TONES = {
-  primary: "bg-secondary text-primary",
-  success: "bg-success-muted text-success",
-  warning: "bg-warning-muted text-warning",
-  destructive: "bg-destructive-muted text-destructive",
-  muted: "bg-muted text-muted-foreground",
-} as const;
-
 type ResultScreenProps = {
-  tone: keyof typeof TONES;
+  tone: NonNullable<ComponentProps<typeof IconCircle>["tone"]>;
   icon: ReactNode;
   title: string;
   titleClassName?: string;
@@ -42,7 +35,7 @@ export function ResultScreen({
   tone,
   icon,
   title,
-  titleClassName = "",
+  titleClassName,
   description,
   leading,
   topBarTitle,
@@ -60,15 +53,14 @@ export function ResultScreen({
         className="flex-none gap-4 p-0 pt-6"
       >
         <EmptyHeader className="max-w-none gap-3">
-          <EmptyMedia
-            variant="icon"
-            aria-hidden
-            className={`mb-1 size-20 rounded-full [&_svg:not([class*='size-'])]:size-9 ${TONES[tone]}`}
-          >
+          <IconCircle tone={tone} size="xl" className="mb-1">
             {icon}
-          </EmptyMedia>
+          </IconCircle>
           <Heading
-            className={`text-2xl font-semibold tracking-tight text-balance ${titleClassName}`}
+            className={cn(
+              "text-2xl font-semibold tracking-tight text-balance",
+              titleClassName,
+            )}
           >
             {title}
           </Heading>

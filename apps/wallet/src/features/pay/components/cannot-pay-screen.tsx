@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { InfoIcon, ShieldAlertIcon } from "lucide-react";
 
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
-import { Card, CardContent } from "@repo/ui/components/card";
 
 import { CloseButton } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
@@ -42,15 +42,10 @@ export function CannotPayScreen({
         </>
       }
     >
-      <Card>
-        <CardContent className="flex gap-3 text-sm text-muted-foreground">
-          <InfoIcon
-            aria-hidden
-            className="mt-0.5 size-4.5 shrink-0 text-primary"
-          />
-          {m.wallet_cannot_pay_hint()}
-        </CardContent>
-      </Card>
+      <Alert variant="info" role={undefined}>
+        <InfoIcon aria-hidden />
+        <AlertDescription>{m.wallet_cannot_pay_hint()}</AlertDescription>
+      </Alert>
     </ResultScreen>
   );
 }

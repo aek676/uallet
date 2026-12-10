@@ -2,6 +2,7 @@ import type { Address } from "@solana/kit";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
+import { Amount } from "@repo/ui/components/amount";
 import { Button } from "@repo/ui/components/button";
 import {
   Card,
@@ -62,9 +63,7 @@ function TokenBalance({ owner }: { owner: Address }) {
   }
 
   return (
-    <p className="text-5xl leading-none font-semibold tracking-tight tabular-nums">
-      {formatEuros(amount, PAYMENT_TOKEN.decimals)}
-    </p>
+    <Amount size="lg">{formatEuros(amount, PAYMENT_TOKEN.decimals)}</Amount>
   );
 }
 

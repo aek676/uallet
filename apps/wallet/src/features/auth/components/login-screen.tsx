@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@repo/ui/components/card";
+import { FieldSeparator } from "@repo/ui/components/field";
 import { LanguageToggle } from "@repo/ui/components/language-toggle";
-import { Separator } from "@repo/ui/components/separator";
 
 import campusPayment from "#/assets/campus-payment.webp";
 import { EmailLogin } from "#/features/auth/components/email-login";
@@ -9,16 +9,6 @@ import { useLogin } from "#/features/auth/hooks/use-login";
 import { LANGUAGES } from "#/lib/i18n";
 import { m } from "#/paraglide/messages.js";
 import { getLocale, setLocale } from "#/paraglide/runtime.js";
-
-function OrSeparator() {
-  return (
-    <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
-      <Separator className="flex-1" />
-      {m.or()}
-      <Separator className="flex-1" />
-    </div>
-  );
-}
 
 export function LoginScreen() {
   const { login, pending } = useLogin();
@@ -47,7 +37,7 @@ export function LoginScreen() {
               disabled={disabled}
               pending={pending === "email"}
             />
-            <OrSeparator />
+            <FieldSeparator>{m.or()}</FieldSeparator>
             <GoogleLogin
               onClick={() => login({ method: "google" })}
               disabled={disabled}

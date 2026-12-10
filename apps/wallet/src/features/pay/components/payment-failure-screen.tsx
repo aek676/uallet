@@ -15,8 +15,8 @@ import { DetailRow } from "@repo/ui/components/detail-list";
 
 import { CloseButton } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
+import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
 import { ChargeDetails } from "#/features/pay/components/charge-details";
-import { UnconfirmedBadge } from "#/features/pay/components/payment-list";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import {
   type PaymentFailure,

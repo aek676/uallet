@@ -6,7 +6,7 @@ import {
   findSentPayment,
   type SentPayment,
   sentPayments,
-} from "#/features/pay/stores/sent-payments";
+} from "#/stores/sent-payments";
 
 export function useSentPayment(
   request: Pick<TransferRequest, "reference">,

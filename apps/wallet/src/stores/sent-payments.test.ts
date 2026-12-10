@@ -11,7 +11,7 @@ import {
   paymentHistory,
   type SentPayment,
   sentPayments,
-} from "#/features/pay/stores/sent-payments";
+} from "#/stores/sent-payments";
 
 const SIGNATURE_A = signature(
   "2eQV3QW28jCTtWUjK8Fvc41Nq2k3i3iR9MXja1fBynPhmLy6qt1LBGAyfgeGtMy1zDEEeXZb2e1T3tswtE648C6v",

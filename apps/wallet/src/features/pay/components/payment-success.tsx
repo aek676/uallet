@@ -3,6 +3,7 @@ import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
+import { Amount } from "@repo/ui/components/amount";
 import { Button } from "@repo/ui/components/button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
@@ -39,9 +40,9 @@ export function PaymentSuccess({
       leading={<CloseButton onClick={onDone} />}
       description={
         <>
-          <span className="my-1 text-6xl leading-none font-semibold tracking-tight text-foreground tabular-nums">
+          <Amount size="xl" render={<span />} className="my-1 text-foreground">
             {formatEuros(amount, PAYMENT_TOKEN.decimals)}
-          </span>
+          </Amount>
           <span className="flex items-center justify-center gap-1.5 text-base text-foreground">
             {m.wallet_success_to({ merchant: charge.merchant.name })}
             <VerifiedIcon

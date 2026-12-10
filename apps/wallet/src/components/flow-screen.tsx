@@ -3,6 +3,8 @@ import { ArrowLeftIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@repo/ui/components/button";
+import { TopBar } from "@repo/ui/components/top-bar";
+import { cn } from "@repo/ui/lib/utils";
 
 import { m } from "#/paraglide/messages.js";
 
@@ -33,18 +35,19 @@ export function FlowScreen({
 }: FlowScreenProps) {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-md flex-col px-5 pb-8">
-      <div className="grid h-16 shrink-0 grid-cols-[2.5rem_1fr_2.5rem] items-center">
-        <div>{leading}</div>
-        {title ? (
-          <h1 className="truncate text-center text-base font-semibold">
-            {title}
-          </h1>
-        ) : (
-          <span />
-        )}
-        <div className="justify-self-end">{trailing}</div>
-      </div>
-      <div className={`flex flex-1 flex-col ${spacing}`}>{children}</div>
+      <TopBar
+        variant="plain"
+        start={leading}
+        center={
+          title && (
+            <h1 className="truncate text-center text-base font-semibold">
+              {title}
+            </h1>
+          )
+        }
+        end={trailing}
+      />
+      <div className={cn("flex flex-1 flex-col", spacing)}>{children}</div>
       {actions && <div className="flex flex-col gap-2 pt-8">{actions}</div>}
     </div>
   );

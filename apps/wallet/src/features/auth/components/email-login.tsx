@@ -74,7 +74,6 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
                 disabled={disabled}
                 aria-invalid={isInvalid}
                 aria-describedby={isInvalid ? emailErrorId : emailHintId}
-                className="h-12 rounded-xl px-3.5 text-base"
               />
               {isInvalid ? (
                 <FieldError

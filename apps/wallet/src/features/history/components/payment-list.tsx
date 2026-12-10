@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { StoreIcon } from "lucide-react";
 
-import { Badge } from "@repo/ui/components/badge";
 import { Card } from "@repo/ui/components/card";
+import { IconCircle } from "@repo/ui/components/icon-circle";
 import {
   Item,
   ItemActions,
@@ -13,20 +13,12 @@ import {
 } from "@repo/ui/components/item";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
-import type { SentPayment } from "#/features/pay/stores/sent-payments";
-import { formatSpent } from "#/features/pay/utils/format-spent";
+import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
+import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDay, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
+import type { SentPayment } from "#/stores/sent-payments";
 import { shortenAddress } from "#/utils/shorten-address";
-
-/** A payment whose outcome we don't know: it may or may not have landed. */
-export function UnconfirmedBadge() {
-  return (
-    <Badge className="bg-warning-muted text-warning">
-      {m.wallet_payment_unconfirmed()}
-    </Badge>
-  );
-}
 
 type PaymentRowProps = {
   payment: SentPayment;
@@ -52,11 +44,10 @@ function PaymentRow({ payment, when }: PaymentRowProps) {
         />
       }
     >
-      <ItemMedia
-        variant="icon"
-        className="size-11 rounded-full bg-secondary text-primary [&_svg:not([class*='size-'])]:size-5"
-      >
-        <StoreIcon />
+      <ItemMedia>
+        <IconCircle size="md">
+          <StoreIcon />
+        </IconCircle>
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="w-full text-[0.9375rem] font-semibold">

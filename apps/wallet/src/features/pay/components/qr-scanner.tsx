@@ -1,8 +1,10 @@
 import { CameraOffIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
+import { cn } from "@repo/ui/lib/utils";
 
 import { PaymentLinkDialog } from "#/features/pay/components/payment-link-dialog";
 import {
@@ -96,7 +98,10 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
           {CORNERS.map((corner) => (
             <div
               key={corner}
-              className={`absolute size-8 border-primary-foreground ${corner}`}
+              className={cn(
+                "absolute size-8 border-primary-foreground",
+                corner,
+              )}
             />
           ))}
           {error ? (
@@ -121,9 +126,9 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
           className="mx-auto mb-1 h-1 w-10 rounded-full bg-input"
         />
         {problem && (
-          <p role="alert" className="text-center text-sm text-destructive">
-            {problem}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
         )}
         <PaymentLinkDialog variant="outline" onLink={onLink} />
         <p className="text-center text-xs font-medium text-muted-foreground">

@@ -1,9 +1,10 @@
 import { StoreIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { Amount } from "@repo/ui/components/amount";
 import { Button } from "@repo/ui/components/button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
-import { EmptyMedia } from "@repo/ui/components/empty";
+import { IconCircle } from "@repo/ui/components/icon-circle";
 import { Spinner } from "@repo/ui/components/spinner";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
@@ -62,13 +63,9 @@ export function PaymentConfirmation({
       }
     >
       <section className="flex flex-col items-center text-center">
-        <EmptyMedia
-          variant="icon"
-          aria-hidden
-          className="size-20 rounded-full bg-secondary text-primary [&_svg:not([class*='size-'])]:size-9"
-        >
+        <IconCircle size="xl">
           <StoreIcon />
-        </EmptyMedia>
+        </IconCircle>
         <h2 className="mt-2 flex items-center gap-1.5 text-xl font-semibold tracking-tight">
           <span className="wrap-anywhere">{charge.merchant.name}</span>
           <VerifiedIcon label={m.wallet_confirm_name_verified()} />
@@ -78,9 +75,7 @@ export function PaymentConfirmation({
         </p>
       </section>
       <section className="flex flex-col items-center text-center">
-        <p className="text-6xl leading-none font-semibold tracking-tight tabular-nums">
-          {format(amount)}
-        </p>
+        <Amount size="xl">{format(amount)}</Amount>
         {message && (
           <p className="mt-3 wrap-break-word text-muted-foreground">
             {message}

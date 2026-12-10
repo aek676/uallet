@@ -4,7 +4,7 @@ import {
   paymentHistory,
   type SentPayment,
   sentPayments,
-} from "#/features/pay/stores/sent-payments";
+} from "#/stores/sent-payments";
 
 /** This device's payments, newest first, as `paymentHistory` lists them. */
 export function usePaymentHistory(): SentPayment[] {

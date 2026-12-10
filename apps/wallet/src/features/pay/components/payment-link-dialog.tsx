@@ -98,7 +98,6 @@ export function PaymentLinkDialog({
                     onBlur={field.handleBlur}
                     aria-invalid={isInvalid}
                     aria-describedby={isInvalid ? linkErrorId : undefined}
-                    className="h-11 rounded-xl px-3.5 text-base"
                   />
                   {isInvalid && (
                     <FieldError
