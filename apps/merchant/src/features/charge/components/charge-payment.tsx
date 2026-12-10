@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@repo/ui/components/button";
 
-import { DeadEndCard } from "#/components/dead-end-card";
 import { ChargeChecking } from "#/features/charge/components/charge-checking";
+import { ChargeClosed } from "#/features/charge/components/charge-closed";
 import { ChargePaid } from "#/features/charge/components/charge-paid";
 import { ChargeQr } from "#/features/charge/components/charge-qr";
 import { useChargePayment } from "#/features/charge/hooks/use-charge-payment";
@@ -73,17 +73,12 @@ export function ChargePayment({
   // stopped watcher stays restartable; a running one keeps listening.
   if (expired) {
     return (
-      <DeadEndCard
-        title={m.merchant_charge_expired_title()}
-        description={m.merchant_charge_expired_description()}
+      <ChargeClosed
+        reason="expired"
+        charge={charge}
         action={
           state.status === "error" ? (
-            <Button
-              variant="outline"
-              size="lg"
-              className="flex-1"
-              onClick={retry}
-            >
+            <Button variant="outline" size="xl" onClick={retry}>
               <RefreshCwIcon />
               {m.retry()}
             </Button>

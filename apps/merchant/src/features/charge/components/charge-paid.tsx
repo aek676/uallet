@@ -1,19 +1,18 @@
-import { CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
 import { Button } from "@repo/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+} from "@repo/ui/components/empty";
 
 import type { Charge } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
-import { formatDuration, formatEuros } from "#/lib/format";
+import { formatDuration, formatEuros, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { toChargeTiming, VIA_LABELS } from "#/stores/charge-timings";
 
@@ -27,25 +26,37 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
   const { amount, message } = charge.request;
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader className="flex flex-col items-center gap-2 text-center">
-        <CircleCheckIcon className="size-16 text-primary" aria-hidden />
-        <CardTitle className="text-2xl">
+    <Empty className="m-auto flex-none gap-8 p-0">
+      <EmptyHeader className="max-w-md gap-3">
+        <EmptyMedia
+          aria-hidden
+          className="mb-4 size-20 rounded-full bg-success text-primary-foreground ring-10 ring-success-muted [&_svg]:size-10"
+        >
+          <CheckIcon strokeWidth={3} />
+        </EmptyMedia>
+        <h1 className="text-4xl font-bold tracking-tight text-success">
           {m.merchant_charge_paid_title()}
-        </CardTitle>
-        <p className="text-5xl font-semibold tabular-nums">
+        </h1>
+        <p className="text-6xl font-semibold tracking-tight tabular-nums">
           {formatEuros(amount, PAYMENT_TOKEN.decimals)}
         </p>
-        {message && (
-          <p className="wrap-break-word text-muted-foreground">{message}</p>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-2 text-sm">
+        {message && <p className="text-lg wrap-break-word">{message}</p>}
+        <p className="text-sm text-muted-foreground">
+          {m.merchant_charge_paid_received_at({
+            time: formatTime(payment.detectedAt),
+          })}
+        </p>
+      </EmptyHeader>
+      <EmptyContent className="max-w-sm gap-4">
+        <Button size="xl" className="w-full" onClick={onDone}>
+          <QrCodeIcon />
+          {m.merchant_new_charge()}
+        </Button>
         <a
           href={getExplorerTransactionUrl(payment.signature)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 underline underline-offset-4"
+          className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           {m.view_in_explorer()}
           <ExternalLinkIcon className="size-3.5" aria-hidden />
@@ -56,12 +67,7 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
             duration: formatDuration(toChargeTiming(payment).validateMs),
           })}
         </p>
-      </CardContent>
-      <CardFooter>
-        <Button size="lg" className="w-full" onClick={onDone}>
-          {m.merchant_new_charge()}
-        </Button>
-      </CardFooter>
-    </Card>
+      </EmptyContent>
+    </Empty>
   );
 }

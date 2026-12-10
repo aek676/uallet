@@ -10,18 +10,30 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
-import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated.index";
+import { Route as AuthenticatedShellRouteImport } from "./routes/_authenticated._shell";
+import { Route as AuthenticatedShellIndexRouteImport } from "./routes/_authenticated._shell.index";
+import { Route as AuthenticatedShellSettingsRouteImport } from "./routes/_authenticated._shell.settings";
 import { Route as AuthenticatedChargesReferenceRouteImport } from "./routes/_authenticated.charges.$reference";
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
   getParentRoute: () => rootRouteImport,
 } as any);
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: "/",
-  path: "/",
+const AuthenticatedShellRoute = AuthenticatedShellRouteImport.update({
+  id: "/_shell",
   getParentRoute: () => AuthenticatedRoute,
 } as any);
+const AuthenticatedShellIndexRoute = AuthenticatedShellIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => AuthenticatedShellRoute,
+} as any);
+const AuthenticatedShellSettingsRoute =
+  AuthenticatedShellSettingsRouteImport.update({
+    id: "/settings",
+    path: "/settings",
+    getParentRoute: () => AuthenticatedShellRoute,
+  } as any);
 const AuthenticatedChargesReferenceRoute =
   AuthenticatedChargesReferenceRouteImport.update({
     id: "/charges/$reference",
@@ -30,29 +42,35 @@ const AuthenticatedChargesReferenceRoute =
   } as any);
 
 export interface FileRoutesByFullPath {
-  "/": typeof AuthenticatedIndexRoute;
+  "/": typeof AuthenticatedShellIndexRoute;
+  "/settings": typeof AuthenticatedShellSettingsRoute;
   "/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
 }
 export interface FileRoutesByTo {
-  "/": typeof AuthenticatedIndexRoute;
+  "/": typeof AuthenticatedShellIndexRoute;
+  "/settings": typeof AuthenticatedShellSettingsRoute;
   "/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/_authenticated": typeof AuthenticatedRouteWithChildren;
-  "/_authenticated/": typeof AuthenticatedIndexRoute;
+  "/_authenticated/_shell": typeof AuthenticatedShellRouteWithChildren;
+  "/_authenticated/_shell/settings": typeof AuthenticatedShellSettingsRoute;
   "/_authenticated/charges/$reference": typeof AuthenticatedChargesReferenceRoute;
+  "/_authenticated/_shell/": typeof AuthenticatedShellIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/charges/$reference";
+  fullPaths: "/" | "/settings" | "/charges/$reference";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/charges/$reference";
+  to: "/" | "/settings" | "/charges/$reference";
   id:
     | "__root__"
     | "/_authenticated"
-    | "/_authenticated/"
-    | "/_authenticated/charges/$reference";
+    | "/_authenticated/_shell"
+    | "/_authenticated/_shell/settings"
+    | "/_authenticated/charges/$reference"
+    | "/_authenticated/_shell/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -68,12 +86,26 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/_authenticated/": {
-      id: "/_authenticated/";
+    "/_authenticated/_shell": {
+      id: "/_authenticated/_shell";
+      path: "";
+      fullPath: "/";
+      preLoaderRoute: typeof AuthenticatedShellRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
+    };
+    "/_authenticated/_shell/": {
+      id: "/_authenticated/_shell/";
       path: "/";
       fullPath: "/";
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport;
-      parentRoute: typeof AuthenticatedRoute;
+      preLoaderRoute: typeof AuthenticatedShellIndexRouteImport;
+      parentRoute: typeof AuthenticatedShellRoute;
+    };
+    "/_authenticated/_shell/settings": {
+      id: "/_authenticated/_shell/settings";
+      path: "/settings";
+      fullPath: "/settings";
+      preLoaderRoute: typeof AuthenticatedShellSettingsRouteImport;
+      parentRoute: typeof AuthenticatedShellRoute;
     };
     "/_authenticated/charges/$reference": {
       id: "/_authenticated/charges/$reference";
@@ -85,13 +117,26 @@ declare module "@tanstack/react-router" {
   }
 }
 
+interface AuthenticatedShellRouteChildren {
+  AuthenticatedShellSettingsRoute: typeof AuthenticatedShellSettingsRoute;
+  AuthenticatedShellIndexRoute: typeof AuthenticatedShellIndexRoute;
+}
+
+const AuthenticatedShellRouteChildren: AuthenticatedShellRouteChildren = {
+  AuthenticatedShellSettingsRoute: AuthenticatedShellSettingsRoute,
+  AuthenticatedShellIndexRoute: AuthenticatedShellIndexRoute,
+};
+
+const AuthenticatedShellRouteWithChildren =
+  AuthenticatedShellRoute._addFileChildren(AuthenticatedShellRouteChildren);
+
 interface AuthenticatedRouteChildren {
-  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute;
+  AuthenticatedShellRoute: typeof AuthenticatedShellRouteWithChildren;
   AuthenticatedChargesReferenceRoute: typeof AuthenticatedChargesReferenceRoute;
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
-  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedShellRoute: AuthenticatedShellRouteWithChildren,
   AuthenticatedChargesReferenceRoute: AuthenticatedChargesReferenceRoute,
 };
 

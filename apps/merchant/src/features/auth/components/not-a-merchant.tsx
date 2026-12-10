@@ -1,18 +1,11 @@
 import type { Address } from "@solana/kit";
-import { CopyIcon } from "lucide-react";
-import { toast } from "sonner";
+import { LockIcon, StoreIcon } from "lucide-react";
 
 import { SOLANA_NETWORK } from "@repo/payments/config";
 import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+import { CopyButton } from "@repo/ui/components/copy-button";
 
+import { StatusCard } from "#/components/status-card";
 import { LogoutButton } from "#/features/auth/components/logout-button";
 import { m } from "#/paraglide/messages.js";
 
@@ -22,45 +15,42 @@ type NotAMerchantProps = {
 };
 
 export function NotAMerchant({ address, onCheckAgain }: NotAMerchantProps) {
-  async function copyAddress() {
-    try {
-      await navigator.clipboard.writeText(address);
-      toast.success(m.address_copied());
-    } catch {
-      toast.error(m.address_copy_failed());
-    }
-  }
-
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader role="alert">
-        <CardTitle>{m.merchant_not_registered_title()}</CardTitle>
-        <CardDescription>
-          {m.merchant_not_registered_description()}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">
+    <StatusCard
+      tone="muted"
+      icon={StoreIcon}
+      badge={LockIcon}
+      title={m.merchant_not_registered_title()}
+      description={m.merchant_not_registered_description()}
+      alert
+      actions={
+        <>
+          <Button size="xl" onClick={onCheckAgain}>
+            {m.merchant_check_again()}
+          </Button>
+          <LogoutButton />
+        </>
+      }
+    >
+      <div className="flex w-full flex-col gap-2 text-left">
+        <span className="text-xs font-medium text-muted-foreground">
           {m.address_on({ network: SOLANA_NETWORK.name })}
         </span>
-        <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-          <span className="font-mono text-sm break-all">{address}</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={m.copy_address()}
-            onClick={() => void copyAddress()}
+        <div className="flex items-center gap-3 rounded-xl border bg-muted/50 p-3 pl-4">
+          <span className="min-w-0 flex-1 font-mono text-sm break-all">
+            {address}
+          </span>
+          <CopyButton
+            variant="outline"
+            value={address}
+            label={m.copy_address()}
+            copied={m.address_copied()}
+            failed={m.address_copy_failed()}
           >
-            <CopyIcon />
-          </Button>
+            {m.merchant_copy()}
+          </CopyButton>
         </div>
-      </CardContent>
-      <CardFooter className="flex flex-col gap-2">
-        <Button className="w-full" onClick={onCheckAgain}>
-          {m.merchant_check_again()}
-        </Button>
-        <LogoutButton />
-      </CardFooter>
-    </Card>
+      </div>
+    </StatusCard>
   );
 }

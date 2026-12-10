@@ -1,16 +1,19 @@
 import { isAddress } from "@solana/kit";
 import { createFileRoute } from "@tanstack/react-router";
+import { ReceiptTextIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { isApiError } from "@repo/api-client/errors";
 
+import { ChargeLayout } from "#/components/charge-layout";
 import { DeadEndCard } from "#/components/dead-end-card";
-import { LoadErrorScreen } from "#/components/load-error-screen";
+import { LoadErrorCard } from "#/components/load-error-card";
 import { LoadingScreen } from "#/components/loading-screen";
 import {
   notCancellableStatusOf,
   useCancelCharge,
 } from "#/features/charge/api/cancel-charge";
+import { ChargeClosed } from "#/features/charge/components/charge-closed";
 import { ChargePayment } from "#/features/charge/components/charge-payment";
 import { useChargeRecord } from "#/features/charge/hooks/use-charge-record";
 import { toScreenCharge } from "#/features/charge/utils/charge";
@@ -27,6 +30,14 @@ export const Route = createFileRoute("/_authenticated/charges/$reference")({
 });
 
 function ChargeScreen() {
+  return (
+    <ChargeLayout>
+      <ChargeContent />
+    </ChargeLayout>
+  );
+}
+
+function ChargeContent() {
   const merchant = useMerchant();
   const { reference } = Route.useParams();
   const navigate = Route.useNavigate();
@@ -62,13 +73,15 @@ function ChargeScreen() {
   if (state.status === "not-found") {
     return (
       <DeadEndCard
+        icon={ReceiptTextIcon}
+        badge={SearchIcon}
         title={m.merchant_charge_not_found_title()}
         description={m.merchant_charge_not_found_description()}
       />
     );
   }
   if (state.status === "failed") {
-    return <LoadErrorScreen title={m.merchant_charge_load_error_title()} />;
+    return <LoadErrorCard title={m.merchant_charge_load_error_title()} />;
   }
 
   const charge = toScreenCharge(state.record, merchant);
@@ -88,19 +101,8 @@ function ChargeScreen() {
         />
       );
     case "cancelled":
-      return (
-        <DeadEndCard
-          title={m.merchant_charge_cancelled_title()}
-          description={m.merchant_charge_cancelled_description()}
-        />
-      );
     case "expired":
-      return (
-        <DeadEndCard
-          title={m.merchant_charge_expired_title()}
-          description={m.merchant_charge_expired_description()}
-        />
-      );
+      return <ChargeClosed reason={state.record.status} charge={charge} />;
     default:
       return null;
   }
