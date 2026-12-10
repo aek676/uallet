@@ -1,4 +1,4 @@
-import { signature } from "@solana/kit";
+import { address, signature } from "@solana/kit";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
@@ -6,10 +6,12 @@ import { createReference } from "@repo/payments/reference";
 import {
   findSentPayment,
   recordHeightBound,
+  recordLanded,
   recordSentPayment,
   parseSentPayment,
   paymentHistory,
   type SentPayment,
+  type SentPaymentDetails,
   sentPayments,
 } from "#/stores/sent-payments";
 
@@ -19,6 +21,15 @@ const SIGNATURE_A = signature(
 const SIGNATURE_B = signature(
   "BVyRxLQLRMQuW3rishL3MLF97KVXCkX2ebwZhEunC5o5ZTUHXJamkonoSpdk79Rt7uLkF14VCT3TgUm7ynCaG9g",
 );
+const SIGNATURE_C = signature(
+  "99eUso3aSbE9tqGSTXzo3TLfKb9RkMTURrHKQ1K7Zh3BbeqPevr5E1iCbpTjqHuTFLtfxTTD5ekfVuZFzQyEQf8",
+);
+const PAYER = address("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin");
+const OTHER_PAYER = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+
+function detailsAt(sentAt: number): SentPaymentDetails {
+  return { payer: PAYER, sentAt, amount: "3500000", merchantName: "Cafetería" };
+}
 
 describe("findSentPayment", () => {
   const reference = createReference();
@@ -81,25 +92,86 @@ describe("recordHeightBound", () => {
   });
 });
 
-describe("paymentHistory", () => {
-  it("lists the newest first, once per transaction, as last recorded", () => {
+describe("recordLanded", () => {
+  afterEach(() => {
+    sentPayments.clear();
+  });
+
+  it("records the attempt again as confirmed, so the history says so", () => {
     const reference = createReference();
+    recordSentPayment(
+      { reference: [reference] },
+      SIGNATURE_A,
+      false,
+      detailsAt(1),
+    );
+    const [sent] = sentPayments.getSnapshot();
+    if (sent === undefined) throw new Error("not recorded");
+
+    recordLanded(sent);
+
+    expect(paymentHistory(sentPayments.getSnapshot(), PAYER)).toEqual([
+      { ...sent, confirmed: true },
+    ]);
+  });
+});
+
+describe("paymentHistory", () => {
+  it("lists one per transaction, as last recorded", () => {
     const uncertain: SentPayment = {
-      reference,
+      reference: createReference(),
       signature: SIGNATURE_A,
       confirmed: false,
+      details: detailsAt(1),
     };
     const confirmed: SentPayment = { ...uncertain, confirmed: true };
+
+    expect(paymentHistory([uncertain, confirmed], PAYER)).toEqual([confirmed]);
+  });
+
+  it("lists the newest sent first, whenever it was last recorded", () => {
+    const earlier: SentPayment = {
+      reference: createReference(),
+      signature: SIGNATURE_A,
+      confirmed: false,
+      details: detailsAt(1),
+    };
     const later: SentPayment = {
       reference: createReference(),
       signature: SIGNATURE_B,
       confirmed: true,
+      details: detailsAt(2),
+    };
+    // Checking `earlier` again records it after `later`.
+    const rechecked: SentPayment = { ...earlier, heightBound: "100" };
+
+    expect(paymentHistory([earlier, later, rechecked], PAYER)).toEqual([
+      later,
+      rechecked,
+    ]);
+  });
+
+  it("lists only the payer's payments", () => {
+    const mine: SentPayment = {
+      reference: createReference(),
+      signature: SIGNATURE_A,
+      confirmed: true,
+      details: detailsAt(1),
+    };
+    const theirs: SentPayment = {
+      reference: createReference(),
+      signature: SIGNATURE_B,
+      confirmed: true,
+      details: { ...detailsAt(2), payer: OTHER_PAYER },
+    };
+    // An older version's record: nothing says whose it is.
+    const unknown: SentPayment = {
+      reference: createReference(),
+      signature: SIGNATURE_C,
+      confirmed: true,
     };
 
-    expect(paymentHistory([uncertain, confirmed, later])).toEqual([
-      later,
-      confirmed,
-    ]);
+    expect(paymentHistory([mine, theirs, unknown], PAYER)).toEqual([mine]);
   });
 });
 
@@ -110,6 +182,7 @@ describe("parseSentPayment", () => {
     confirmed: true,
   };
   const details = {
+    payer: PAYER,
     sentAt: 1_765_000_000_000,
     amount: "3500000",
     merchantName: "Cafetería Central",
@@ -127,11 +200,19 @@ describe("parseSentPayment", () => {
     expect(parseSentPayment(stored)).toEqual(stored);
   });
 
-  it("keeps a payment whose details are unreadable: it still guards the charge", () => {
-    expect(
-      parseSentPayment({ ...stored, details: { ...details, amount: -1 } }),
-    ).toEqual({ ...stored, details: undefined });
-  });
+  it.each([
+    ["a negative amount", { ...details, amount: -1 }],
+    ["no payer", { ...details, payer: undefined }],
+    ["a time no date can hold", { ...details, sentAt: 8.64e15 + 1 }],
+  ])(
+    "keeps a payment whose details have %s: it still guards the charge",
+    (_, unreadable) => {
+      expect(parseSentPayment({ ...stored, details: unreadable })).toEqual({
+        ...stored,
+        details: undefined,
+      });
+    },
+  );
 
   it("drops anything that isn't a payment", () => {
     expect(parseSentPayment({ ...stored, signature: "nope" })).toBeNull();

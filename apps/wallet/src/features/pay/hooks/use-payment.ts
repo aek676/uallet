@@ -37,6 +37,7 @@ export function usePayment() {
       const marks: PaymentMarks = { startedAt: Date.now() };
       // What the confirmation screen showed: the history has nothing else.
       const details: SentPaymentDetails = {
+        payer: signer.address,
         sentAt: marks.startedAt,
         amount: charge.request.amount.toString(),
         merchantName: charge.merchant.name,

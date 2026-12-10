@@ -8,7 +8,11 @@ import {
 } from "#/features/pay/utils/sent-payment-outcome";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
-import { recordHeightBound, type SentPayment } from "#/stores/sent-payments";
+import {
+  recordHeightBound,
+  recordLanded,
+  type SentPayment,
+} from "#/stores/sent-payments";
 
 async function checkSentPayment(
   sent: SentPayment,
@@ -37,7 +41,7 @@ async function checkSentPayment(
         searchTransactionHistory: true,
       })
       .send({ abortSignal });
-    return resolveSentPayment({
+    const outcome = resolveSentPayment({
       status: { slot: context.slot, value: status ?? null },
       finalized: {
         slot: finalized.absoluteSlot,
@@ -45,6 +49,9 @@ async function checkSentPayment(
       },
       heightBound,
     });
+    // Remembered, so the history (and the next load) needn't ask again.
+    if (outcome === "landed") recordLanded(sent);
+    return outcome;
   } catch {
     return "unknown";
   }

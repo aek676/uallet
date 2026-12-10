@@ -1,25 +1,28 @@
-import { signature } from "@solana/kit";
+import { address, signature } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
 
 import { byDay } from "#/features/history/utils/by-day";
 import { formatDay } from "#/lib/format";
-import { m } from "#/paraglide/messages.js";
-import type { SentPayment } from "#/stores/sent-payments";
+import type { HistoryPayment } from "#/stores/sent-payments";
 
 const SIGNATURE = signature(
   "2eQV3QW28jCTtWUjK8Fvc41Nq2k3i3iR9MXja1fBynPhmLy6qt1LBGAyfgeGtMy1zDEEeXZb2e1T3tswtE648C6v",
 );
+const PAYER = address("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin");
 
-function sent(sentAt?: number): SentPayment {
+function sent(sentAt: number): HistoryPayment {
   return {
     reference: createReference(),
     signature: SIGNATURE,
     confirmed: true,
-    ...(sentAt !== undefined && {
-      details: { sentAt, amount: "3500000", merchantName: "Cafetería" },
-    }),
+    details: {
+      payer: PAYER,
+      sentAt,
+      amount: "3500000",
+      merchantName: "Cafetería",
+    },
   };
 }
 
@@ -34,18 +37,6 @@ describe("byDay", () => {
     expect(byDay(payments)).toEqual([
       { label: formatDay(EVENING), payments: [payments[0], payments[1]] },
       { label: formatDay(EARLIER), payments: [payments[2]] },
-    ]);
-  });
-
-  it("puts the payments without details last, wherever they were", () => {
-    const payments = [sent(), sent(EVENING), sent()];
-
-    expect(byDay(payments)).toEqual([
-      { label: formatDay(EVENING), payments: [payments[1]] },
-      {
-        label: m.wallet_history_undated(),
-        payments: [payments[0], payments[2]],
-      },
     ]);
   });
 

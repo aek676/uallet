@@ -17,11 +17,10 @@ import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
 import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDay, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
-import type { SentPayment } from "#/stores/sent-payments";
-import { shortenAddress } from "#/utils/shorten-address";
+import type { HistoryPayment } from "#/stores/sent-payments";
 
 type PaymentRowProps = {
-  payment: SentPayment;
+  payment: HistoryPayment;
   /** `time` under a day's heading; `day` ("Yesterday 16:15") in a flat list. */
   when: "time" | "day";
 };
@@ -29,10 +28,9 @@ type PaymentRowProps = {
 function PaymentRow({ payment, when }: PaymentRowProps) {
   const { details } = payment;
   const time =
-    details &&
-    (when === "time"
+    when === "time"
       ? formatTime(details.sentAt)
-      : `${formatDay(details.sentAt)} ${formatTime(details.sentAt)}`);
+      : `${formatDay(details.sentAt)} ${formatTime(details.sentAt)}`;
 
   return (
     <Item
@@ -51,34 +49,26 @@ function PaymentRow({ payment, when }: PaymentRowProps) {
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="w-full text-[0.9375rem] font-semibold">
-          <span className="truncate">
-            {details?.merchantName ?? m.wallet_payment_title()}
-          </span>
-          {details && (
-            <VerifiedIcon
-              label={m.wallet_confirm_name_verified()}
-              className="size-4"
-            />
-          )}
+          <span className="truncate">{details.merchantName}</span>
+          <VerifiedIcon
+            label={m.wallet_confirm_name_verified()}
+            className="size-4"
+          />
           {!payment.confirmed && <UnconfirmedBadge />}
         </ItemTitle>
         <ItemDescription className="truncate">
-          {details
-            ? [details.message, time].filter(Boolean).join(" · ")
-            : shortenAddress(payment.signature, 6)}
+          {[details.message, time].filter(Boolean).join(" · ")}
         </ItemDescription>
       </ItemContent>
-      {details && (
-        <ItemActions className="pl-1 text-[0.9375rem] font-semibold whitespace-nowrap tabular-nums">
-          {formatSpent(details.amount)}
-        </ItemActions>
-      )}
+      <ItemActions className="pl-1 text-[0.9375rem] font-semibold whitespace-nowrap tabular-nums">
+        {formatSpent(details.amount)}
+      </ItemActions>
     </Item>
   );
 }
 
 type PaymentListProps = {
-  payments: readonly SentPayment[];
+  payments: readonly HistoryPayment[];
   when: PaymentRowProps["when"];
 };
 

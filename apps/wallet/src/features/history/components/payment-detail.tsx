@@ -14,11 +14,11 @@ import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
 import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDateAndTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
-import type { SentPayment } from "#/stores/sent-payments";
+import type { HistoryPayment } from "#/stores/sent-payments";
 import { shortenAddress } from "#/utils/shorten-address";
 
 /** One payment of the history: only what this device recorded when paying. */
-export function PaymentDetail({ payment }: { payment: SentPayment }) {
+export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
   const { details, confirmed } = payment;
 
   return (
@@ -42,19 +42,15 @@ export function PaymentDetail({ payment }: { payment: SentPayment }) {
           <StoreIcon />
         </IconCircle>
         <h2 className="flex items-center gap-1.5 text-lg font-semibold">
-          {details?.merchantName ?? m.wallet_payment_title()}
-          {details && (
-            <VerifiedIcon
-              label={m.wallet_confirm_name_verified()}
-              className="size-4.5"
-            />
-          )}
+          <span className="wrap-anywhere">{details.merchantName}</span>
+          <VerifiedIcon
+            label={m.wallet_confirm_name_verified()}
+            className="size-4.5"
+          />
         </h2>
-        {details && (
-          <Amount size="lg" className="my-1">
-            {formatSpent(details.amount)}
-          </Amount>
-        )}
+        <Amount size="lg" className="my-1">
+          {formatSpent(details.amount)}
+        </Amount>
         {confirmed ? (
           <Badge variant="success" size="lg">
             <CircleCheckIcon />
@@ -70,12 +66,10 @@ export function PaymentDetail({ payment }: { payment: SentPayment }) {
         )}
       </section>
       <DetailList>
-        {details && (
-          <DetailRow label={m.wallet_payment_date()}>
-            {formatDateAndTime(details.sentAt)}
-          </DetailRow>
-        )}
-        {details?.message && (
+        <DetailRow label={m.wallet_payment_date()}>
+          {formatDateAndTime(details.sentAt)}
+        </DetailRow>
+        {details.message && (
           <DetailRow label={m.wallet_payment_concept()}>
             {details.message}
           </DetailRow>

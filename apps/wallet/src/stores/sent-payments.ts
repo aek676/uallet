@@ -7,6 +7,11 @@ import type { TransferRequest } from "@repo/payments/solana-pay";
 
 /** What the student paid, as the confirmation screen showed it. */
 export interface SentPaymentDetails {
+  /**
+   * The account that paid: students share devices, and the history shows
+   * only the connected account's payments.
+   */
+  payer: Address;
   /** When it was sent, in ms since the epoch. */
   sentAt: number;
   /** In the payment token's base units, as a string: JSON has no bigint. */
@@ -34,8 +39,12 @@ export interface SentPayment {
   details?: SentPaymentDetails;
 }
 
+/** The largest time a `Date` holds: `formatDay` throws past it. */
+const MAX_DATE_MS = 8.64e15;
+
 const sentPaymentDetailsSchema = z.object({
-  sentAt: z.number().positive(),
+  payer: addressSchema,
+  sentAt: z.number().positive().max(MAX_DATE_MS),
   amount: z.string().regex(/^\d+$/),
   merchantName: z.string(),
   message: z.string().optional(),
@@ -91,6 +100,14 @@ export function recordHeightBound(sent: SentPayment, heightBound: bigint) {
   sentPayments.add({ ...sent, heightBound: heightBound.toString() });
 }
 
+/**
+ * Records that an attempt recorded as unknown landed, so the history stops
+ * calling it unconfirmed.
+ */
+export function recordLanded(sent: SentPayment) {
+  sentPayments.add({ ...sent, confirmed: true });
+}
+
 export function findSentPayment(
   payments: readonly SentPayment[],
   request: Pick<TransferRequest, "reference">,
@@ -101,17 +118,29 @@ export function findSentPayment(
   );
 }
 
+/** A payment the history can show: what was paid, and by whom. */
+export type HistoryPayment = SentPayment & { details: SentPaymentDetails };
+
 /**
- * Newest first, one per transaction: a payment recorded as uncertain and
- * later as confirmed shows once, as its latest record says.
+ * `payer`'s payments, newest sent first, one per transaction: a payment
+ * recorded as uncertain and later as confirmed shows once, as its latest
+ * record says. Records without details are left out: nothing says whose
+ * they are.
  */
 export function paymentHistory(
   payments: readonly SentPayment[],
-): SentPayment[] {
+  payer: Address,
+): HistoryPayment[] {
   const seen = new Set<Signature>();
-  return payments.toReversed().filter((payment) => {
-    if (seen.has(payment.signature)) return false;
-    seen.add(payment.signature);
-    return true;
-  });
+  return payments
+    .toReversed()
+    .filter((payment) => {
+      if (seen.has(payment.signature)) return false;
+      seen.add(payment.signature);
+      return true;
+    })
+    .filter(
+      (payment): payment is HistoryPayment => payment.details?.payer === payer,
+    )
+    .toSorted((a, b) => b.details.sentAt - a.details.sentAt);
 }
