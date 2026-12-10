@@ -1,9 +1,11 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
+import { CircleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { z } from "zod";
 
 import { MAX_CHARGE_UNITS, MAX_CONCEPT_LENGTH } from "@repo/payments/charge";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
 import {
@@ -15,25 +17,18 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { AmountInput } from "#/features/charge/components/amount-input";
 import { AmountKeypad } from "#/features/charge/components/amount-keypad";
 import { conceptSchema } from "#/features/charge/utils/concept";
 import { euroAmountSchema } from "#/features/charge/utils/euro-amount";
 import { pressKey } from "#/features/charge/utils/keypad";
-import { DECIMAL_SEPARATOR, EURO_AFTER, formatEuros } from "#/lib/format";
+import { DECIMAL_SEPARATOR, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
 const chargeFormSchema = z.object({
   amount: euroAmountSchema,
   concept: conceptSchema,
 });
-
-function EuroSign() {
-  return (
-    <span aria-hidden className="text-3xl font-medium text-muted-foreground">
-      €
-    </span>
-  );
-}
 
 type ChargeFormProps = {
   /** Creates the charge; `false` shows the form's error and stays here. */
@@ -97,28 +92,16 @@ export function ChargeForm({ onSubmit }: ChargeFormProps) {
                   >
                     {m.merchant_charge_form_amount_label()}
                   </FieldLabel>
-                  <div className="flex max-w-full items-baseline gap-2">
-                    {!EURO_AFTER && <EuroSign />}
-                    <Input
-                      id={amountId}
-                      name={field.name}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder={m.merchant_charge_form_amount_placeholder()}
-                      size={Math.max(field.state.value.length, 4)}
-                      className="field-sizing-content size-auto max-w-full min-w-0 rounded-none border-0 border-b-2 border-transparent bg-transparent p-0 text-6xl font-semibold tracking-tight tabular-nums shadow-none focus-visible:border-primary focus-visible:ring-0 md:text-6xl"
-                      value={field.state.value}
-                      onChange={(event) =>
-                        field.handleChange(event.target.value)
-                      }
-                      onBlur={field.handleBlur}
-                      aria-invalid={isInvalid}
-                      aria-describedby={
-                        isInvalid ? amountErrorId : amountHintId
-                      }
-                    />
-                    {EURO_AFTER && <EuroSign />}
-                  </div>
+                  <AmountInput
+                    id={amountId}
+                    name={field.name}
+                    placeholder={m.merchant_charge_form_amount_placeholder()}
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    aria-invalid={isInvalid}
+                    aria-describedby={isInvalid ? amountErrorId : amountHintId}
+                  />
                   {isInvalid ? (
                     <FieldError
                       id={amountErrorId}
@@ -161,7 +144,6 @@ export function ChargeForm({ onSubmit }: ChargeFormProps) {
                     autoComplete="off"
                     maxLength={MAX_CONCEPT_LENGTH}
                     placeholder={m.merchant_charge_form_concept_placeholder()}
-                    className="h-12 rounded-xl"
                     value={field.state.value}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
@@ -227,9 +209,12 @@ export function ChargeForm({ onSubmit }: ChargeFormProps) {
             }}
           </form.Subscribe>
           {failed && (
-            <p role="alert" className="text-sm text-destructive">
-              {m.merchant_charge_create_failed()}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>
+                {m.merchant_charge_create_failed()}
+              </AlertDescription>
+            </Alert>
           )}
         </CardContent>
       </Card>

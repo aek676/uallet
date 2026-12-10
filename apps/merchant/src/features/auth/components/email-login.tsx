@@ -56,7 +56,6 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
                 type="email"
                 autoComplete="email"
                 inputMode="email"
-                className="h-12 rounded-xl"
                 placeholder={m.merchant_login_email_placeholder()}
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}

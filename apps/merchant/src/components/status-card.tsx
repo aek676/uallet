@@ -9,15 +9,10 @@ import {
   EmptyHeader,
   EmptyMedia,
 } from "@repo/ui/components/empty";
-
-const TONES = {
-  success: "bg-success-muted text-success",
-  destructive: "bg-destructive-muted text-destructive",
-  muted: "bg-muted text-muted-foreground",
-} as const;
+import { IconCircle } from "@repo/ui/components/icon-circle";
 
 type StatusCardProps = {
-  tone: keyof typeof TONES;
+  tone: "success" | "destructive" | "muted";
   icon: LucideIcon;
   /** A small icon on the big one's corner: a lock, a magnifier. */
   badge?: LucideIcon;
@@ -53,16 +48,17 @@ export function StatusCard({
             role={alert ? "alert" : undefined}
             className="max-w-none gap-3"
           >
-            <EmptyMedia
-              variant="icon"
-              aria-hidden
-              className={`relative mb-1 size-16 rounded-full [&_svg:not([class*='size-'])]:size-8 ${TONES[tone]}`}
-            >
-              <Icon />
+            <EmptyMedia className="relative mb-1">
+              <IconCircle tone={tone} size="lg">
+                <Icon />
+              </IconCircle>
               {Badge && (
-                <span className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full border bg-card text-muted-foreground">
+                <IconCircle
+                  tone="muted"
+                  className="absolute -right-1 -bottom-1 size-7 border bg-card"
+                >
                   <Badge className="size-3.5" />
-                </span>
+                </IconCircle>
               )}
             </EmptyMedia>
             <h1 className="text-2xl font-semibold tracking-tight text-balance">

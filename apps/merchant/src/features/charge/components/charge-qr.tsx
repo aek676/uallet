@@ -2,6 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { Amount } from "@repo/ui/components/amount";
 import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
 import { CopyButton } from "@repo/ui/components/copy-button";
@@ -35,9 +36,9 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
         <h1 className="text-sm font-medium text-muted-foreground">
           {m.merchant_charge_amount_to_pay()}
         </h1>
-        <p className="text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
+        <Amount size="2xl" className="my-1">
           {formatEuros(amount, PAYMENT_TOKEN.decimals)}
-        </p>
+        </Amount>
         {message && <p className="text-lg wrap-break-word">{message}</p>}
       </section>
       <Card className="w-full max-w-sm justify-self-center lg:col-start-2 lg:row-span-3 lg:row-start-1">
@@ -80,9 +81,9 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
       </div>
       {/* Not while checking: it would discard a charge that's being paid. */}
       <Button
-        variant="outline"
+        variant="destructive-outline"
         size="xl"
-        className="w-full max-w-sm justify-self-center border-destructive/40 text-destructive hover:bg-destructive-muted hover:text-destructive"
+        className="w-full max-w-sm justify-self-center"
         disabled={cancelling || status === "checking"}
         onClick={() => {
           void (async () => {

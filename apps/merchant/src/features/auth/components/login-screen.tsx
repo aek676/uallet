@@ -1,7 +1,7 @@
 import { BadgePercentIcon, SmartphoneIcon, ZapIcon } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@repo/ui/components/card";
-import { Separator } from "@repo/ui/components/separator";
+import { FieldSeparator } from "@repo/ui/components/field";
 
 import { LanguagePicker } from "#/components/language-picker";
 import { EmailLogin } from "#/features/auth/components/email-login";
@@ -22,16 +22,6 @@ const FEATURES = [
     text: m.merchant_login_feature_no_fees,
   },
 ] as const;
-
-function OrSeparator() {
-  return (
-    <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
-      <Separator className="flex-1" />
-      {m.or()}
-      <Separator className="flex-1" />
-    </div>
-  );
-}
 
 export function LoginScreen() {
   const { login, pending } = useLogin();
@@ -79,7 +69,7 @@ export function LoginScreen() {
                 disabled={disabled}
                 pending={pending === "email"}
               />
-              <OrSeparator />
+              <FieldSeparator>{m.or()}</FieldSeparator>
               <GoogleLogin
                 onClick={() => login({ method: "google" })}
                 disabled={disabled}

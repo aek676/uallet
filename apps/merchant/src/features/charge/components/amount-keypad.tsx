@@ -14,7 +14,8 @@ function Key(props: ComponentProps<typeof Button>) {
     <Button
       type="button"
       variant="outline"
-      className="h-16 rounded-xl text-2xl font-medium tabular-nums"
+      size="xl"
+      className="h-16 text-2xl font-medium tabular-nums"
       {...props}
     />
   );

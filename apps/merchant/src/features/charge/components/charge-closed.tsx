@@ -2,6 +2,7 @@ import { BanIcon, TimerOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
+import { Amount } from "@repo/ui/components/amount";
 
 import { DeadEndCard } from "#/components/dead-end-card";
 import type { Charge } from "#/features/charge/utils/charge";
@@ -33,9 +34,9 @@ export function ChargeClosed({ reason, charge, action }: ChargeClosedProps) {
       action={action}
     >
       <div className="flex flex-col items-center gap-1 text-center">
-        <p className="text-5xl font-semibold tracking-tight text-muted-foreground tabular-nums">
+        <Amount size="lg" tone="muted">
           {formatEuros(amount, PAYMENT_TOKEN.decimals)}
-        </p>
+        </Amount>
         {message && <p className="font-medium wrap-break-word">{message}</p>}
       </div>
     </DeadEndCard>

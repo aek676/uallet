@@ -2,13 +2,15 @@ import { CheckIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
-import { Button } from "@repo/ui/components/button";
+import { Amount } from "@repo/ui/components/amount";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
   Empty,
   EmptyContent,
   EmptyHeader,
   EmptyMedia,
 } from "@repo/ui/components/empty";
+import { IconCircle } from "@repo/ui/components/icon-circle";
 
 import type { Charge } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
@@ -28,18 +30,17 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
   return (
     <Empty className="m-auto flex-none gap-8 p-0">
       <EmptyHeader className="max-w-md gap-3">
-        <EmptyMedia
-          aria-hidden
-          className="mb-4 size-20 rounded-full bg-success text-primary-foreground ring-10 ring-success-muted [&_svg]:size-10"
-        >
-          <CheckIcon strokeWidth={3} />
+        <EmptyMedia className="mb-4">
+          <IconCircle tone="success-solid" size="xl">
+            <CheckIcon strokeWidth={3} />
+          </IconCircle>
         </EmptyMedia>
         <h1 className="text-4xl font-bold tracking-tight text-success">
           {m.merchant_charge_paid_title()}
         </h1>
-        <p className="text-6xl font-semibold tracking-tight tabular-nums">
+        <Amount size="xl" className="my-1">
           {formatEuros(amount, PAYMENT_TOKEN.decimals)}
-        </p>
+        </Amount>
         {message && <p className="text-lg wrap-break-word">{message}</p>}
         <p className="text-sm text-muted-foreground">
           {m.merchant_charge_paid_received_at({
@@ -56,10 +57,10 @@ export function ChargePaid({ charge, payment, onDone }: ChargePaidProps) {
           href={getExplorerTransactionUrl(payment.signature)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          className={buttonVariants({ variant: "link" })}
         >
           {m.view_in_explorer()}
-          <ExternalLinkIcon className="size-3.5" aria-hidden />
+          <ExternalLinkIcon aria-hidden />
         </a>
         <p className="text-xs text-muted-foreground">
           {m.merchant_charge_paid_detected({

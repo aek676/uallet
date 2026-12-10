@@ -1,6 +1,19 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useMatchRoute } from "@tanstack/react-router";
 import { QrCodeIcon, SettingsIcon, StoreIcon } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { BottomNav, BottomNavItem } from "@repo/ui/components/bottom-nav";
+import { IconCircle } from "@repo/ui/components/icon-circle";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@repo/ui/components/sidebar";
 
 import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
@@ -15,63 +28,72 @@ const SECTIONS: readonly {
   { to: "/settings", icon: <SettingsIcon />, label: m.merchant_settings },
 ];
 
-/** The sections in a sidebar, with the merchant at the bottom: tablets and up. */
+/**
+ * The sections in a sidebar, with the merchant at the bottom: tablets and
+ * up. Inside a `SidebarProvider`, under the header.
+ */
 export function SideNav() {
   const merchant = useMerchant();
+  const matchRoute = useMatchRoute();
 
   return (
-    <aside className="sticky top-16 hidden h-[calc(100svh-4rem)] w-64 shrink-0 flex-col justify-between border-r bg-card p-4 md:flex">
-      <nav aria-label={m.merchant_nav_label()} className="flex flex-col gap-1">
-        {SECTIONS.map(({ to, icon, label }) => (
-          <Link
-            key={to}
-            to={to}
-            activeOptions={{ exact: true }}
-            className="flex h-12 items-center gap-3 rounded-xl px-4 font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:bg-secondary data-[status=active]:text-primary [&_svg]:size-5"
-          >
-            {icon}
-            {label()}
-          </Link>
-        ))}
-      </nav>
-      <div className="flex items-center gap-3 rounded-xl bg-muted p-3">
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"
-        >
-          <StoreIcon className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{merchant.name}</p>
-          <p className="text-xs text-muted-foreground">
-            {m.merchant_verified()}
-          </p>
+    <Sidebar
+      collapsible="none"
+      className="sticky top-16 hidden h-[calc(100svh-4rem)] border-r md:flex"
+    >
+      <SidebarContent>
+        <SidebarGroup className="p-4">
+          <SidebarGroupContent>
+            <nav aria-label={m.merchant_nav_label()}>
+              <SidebarMenu className="gap-1">
+                {SECTIONS.map(({ to, icon, label }) => (
+                  <SidebarMenuItem key={to}>
+                    <SidebarMenuButton
+                      size="lg"
+                      isActive={Boolean(matchRoute({ to }))}
+                      render={<Link to={to} activeOptions={{ exact: true }} />}
+                      className="gap-3 rounded-xl px-4 text-base [&_svg]:size-5"
+                    >
+                      {icon}
+                      <span>{label()}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter className="p-4">
+        <div className="flex items-center gap-3 rounded-xl bg-muted p-3">
+          <IconCircle size="sm">
+            <StoreIcon />
+          </IconCircle>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{merchant.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {m.merchant_verified()}
+            </p>
+          </div>
         </div>
-      </div>
-    </aside>
+      </SidebarFooter>
+    </Sidebar>
   );
 }
 
 /** The sections at the bottom of the screen: phones. */
-export function BottomNav() {
+export function PhoneNav() {
   return (
-    <nav
-      aria-label={m.merchant_nav_label()}
-      className="fixed inset-x-0 bottom-0 z-10 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-    >
-      <div className="mx-auto grid h-18 max-w-md grid-cols-2 items-center gap-2 px-4">
-        {SECTIONS.map(({ to, icon, label }) => (
-          <Link
-            key={to}
-            to={to}
-            activeOptions={{ exact: true }}
-            className="flex flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:bg-secondary data-[status=active]:text-primary [&_svg]:size-6"
-          >
-            {icon}
-            {label()}
-          </Link>
-        ))}
-      </div>
-    </nav>
+    <BottomNav aria-label={m.merchant_nav_label()} className="md:hidden">
+      {SECTIONS.map(({ to, icon, label }) => (
+        <BottomNavItem
+          key={to}
+          render={<Link to={to} activeOptions={{ exact: true }} />}
+        >
+          {icon}
+          {label()}
+        </BottomNavItem>
+      ))}
+    </BottomNav>
   );
 }

@@ -1,5 +1,7 @@
-import { RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
 
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
+import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
@@ -17,13 +19,13 @@ type PaymentStatusProps = {
 export function PaymentStatus({ status, onRetry }: PaymentStatusProps) {
   if (status === "error") {
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center gap-3 text-center text-sm"
-      >
-        <p className="max-w-sm text-destructive">
-          {m.merchant_charge_qr_listen_error()}
-        </p>
+      <div className="flex w-full max-w-sm flex-col items-center gap-3">
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertDescription>
+            {m.merchant_charge_qr_listen_error()}
+          </AlertDescription>
+        </Alert>
         <Button variant="outline" onClick={onRetry}>
           <RefreshCwIcon />
           {m.retry()}
@@ -32,10 +34,11 @@ export function PaymentStatus({ status, onRetry }: PaymentStatusProps) {
     );
   }
 
+  // An `output`: the status is announced as it changes.
   return (
-    <output className="inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-1.5 text-sm font-medium text-secondary-foreground">
+    <Badge variant="secondary" size="lg" render={<output />}>
       {status === "checking" ? (
-        <Spinner aria-hidden className="size-4" />
+        <Spinner aria-hidden />
       ) : (
         <span
           aria-hidden
@@ -45,6 +48,6 @@ export function PaymentStatus({ status, onRetry }: PaymentStatusProps) {
       {status === "checking"
         ? m.merchant_charge_qr_checking()
         : m.merchant_charge_qr_waiting()}
-    </output>
+    </Badge>
   );
 }
