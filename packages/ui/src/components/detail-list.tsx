@@ -32,7 +32,7 @@ function DetailRow({
       {...props}
     >
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-medium wrap-break-word">
+      <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-medium wrap-anywhere">
         {children}
       </dd>
     </div>
