@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateTime, formatDuration, formatEuros } from "./format";
+import {
+  formatDateTime,
+  formatDuration,
+  formatEuros,
+  formatTime,
+} from "./format";
 
 const EN = "en-US";
 const ES = "es-ES";
@@ -59,5 +64,14 @@ describe("formatDateTime", () => {
       "11/10/26, 9:05:07 AM",
     );
     expect(formatDateTime(timestamp, ES)).toBe("10/11/26, 9:05:07");
+  });
+});
+
+describe("formatTime", () => {
+  it("formats a timestamp's local time of day, without seconds", () => {
+    const timestamp = new Date(2026, 10, 10, 9, 5, 7).getTime();
+
+    expect(normalize(formatTime(timestamp, EN))).toBe("09:05 AM");
+    expect(formatTime(timestamp, ES)).toBe("09:05");
   });
 });

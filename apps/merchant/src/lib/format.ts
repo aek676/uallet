@@ -2,6 +2,7 @@ import {
   formatDateTime as formatDateTimeIn,
   formatDuration as formatDurationIn,
   formatEuros as formatEurosIn,
+  formatTime as formatTimeIn,
 } from "@repo/payments/format";
 
 import { intlLocale } from "#/lib/i18n";
@@ -18,6 +19,11 @@ export function formatDateTime(timestamp: number): string {
   return formatDateTimeIn(timestamp, intlLocale());
 }
 
+/** `"10:42"`: the time of day, in the locale's clock. */
+export function formatTime(timestamp: number): string {
+  return formatTimeIn(timestamp, intlLocale());
+}
+
 // Built once: changing the language reloads the page.
 const percent = new Intl.NumberFormat(intlLocale(), {
   style: "percent",
@@ -26,17 +32,6 @@ const percent = new Intl.NumberFormat(intlLocale(), {
 
 export function formatPercent(value: number): string {
   return percent.format(value);
-}
-
-// Built once, like `percent`.
-const time = new Intl.DateTimeFormat(intlLocale(), {
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-/** `10:42`: when something happened today. */
-export function formatTime(timestamp: number): string {
-  return time.format(timestamp);
 }
 
 const euroParts = new Intl.NumberFormat(intlLocale(), {

@@ -50,8 +50,6 @@ async function checkSentPayment(
       },
       heightBound,
     });
-    // Final outcomes are remembered: the history shows them, and the next
-    // load needn't ask again.
     if (outcome === "landed") recordLanded(sent);
     else if (outcome !== "unknown") recordNotPaid(sent, outcome);
     return outcome;

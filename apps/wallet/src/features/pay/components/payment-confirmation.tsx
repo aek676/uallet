@@ -14,11 +14,8 @@ import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { shortenAddress } from "#/utils/shorten-address";
 
-/** The student's payment token balance, as `/pay` reads it. */
 export type PayerBalance = {
-  /** While it's known. */
   amount: bigint | undefined;
-  /** Reading it failed or timed out. */
   failed: boolean;
   refreshing: boolean;
   refresh: () => void;
