@@ -8,7 +8,6 @@ import { useLogout } from "#/features/auth/hooks/use-logout";
 import { m } from "#/paraglide/messages.js";
 
 type LogoutButtonProps = {
-  /** Outlined in red, for a settings row; quiet under a card's main action. */
   destructive?: boolean;
   className?: string;
 };

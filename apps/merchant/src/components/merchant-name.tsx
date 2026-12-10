@@ -4,7 +4,6 @@ import { cn } from "@repo/ui/lib/utils";
 import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
-/** The logged-in merchant's attested name, with the verified badge. */
 export function MerchantName({ className }: { className?: string }) {
   const merchant = useMerchant();
 

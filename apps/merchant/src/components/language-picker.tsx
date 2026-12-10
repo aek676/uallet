@@ -6,7 +6,6 @@ import { m } from "#/paraglide/messages.js";
 import { getLocale, setLocale } from "#/paraglide/runtime.js";
 
 type LanguagePickerProps = {
-  /** `menu` for a header, `toggle` (every language in sight) elsewhere. */
   variant: "menu" | "toggle";
   className?: string;
 };

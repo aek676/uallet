@@ -18,11 +18,6 @@ type AmountInputProps = Omit<
   value: string;
 };
 
-/**
- * The charge's amount typed as the screen's big figure (`Amount`'s type),
- * with the € where the language writes it. It grows with what's typed
- * (`field-sizing`, with `size` for browsers without it).
- */
 export function AmountInput({ value, ...props }: AmountInputProps) {
   return (
     <InputGroup className="size-auto max-w-full items-baseline gap-1 border-transparent bg-transparent px-1">

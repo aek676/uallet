@@ -9,6 +9,7 @@ import { ChargeLayout } from "#/components/charge-layout";
 import { DeadEndCard } from "#/components/dead-end-card";
 import { LoadErrorCard } from "#/components/load-error-card";
 import { LoadingScreen } from "#/components/loading-screen";
+import { RouteErrorScreen } from "#/components/route-error-screen";
 import {
   notCancellableStatusOf,
   useCancelCharge,
@@ -27,12 +28,21 @@ export const Route = createFileRoute("/_authenticated/charges/$reference")({
     stringify: ({ reference }) => ({ reference }),
   },
   component: ChargeScreen,
+  errorComponent: ChargeError,
 });
 
 function ChargeScreen() {
   return (
     <ChargeLayout>
       <ChargeContent />
+    </ChargeLayout>
+  );
+}
+
+function ChargeError() {
+  return (
+    <ChargeLayout>
+      <RouteErrorScreen />
     </ChargeLayout>
   );
 }

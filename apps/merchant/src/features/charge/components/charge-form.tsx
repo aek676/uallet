@@ -31,14 +31,9 @@ const chargeFormSchema = z.object({
 });
 
 type ChargeFormProps = {
-  /** Creates the charge; `false` shows the form's error and stays here. */
   onSubmit: (input: { amount: bigint; concept?: string }) => Promise<boolean>;
 };
 
-/**
- * The amount, typed on the keypad or a keyboard, and an optional concept.
- * Side by side on large screens; on phones the keypad goes below.
- */
 export function ChargeForm({ onSubmit }: ChargeFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);

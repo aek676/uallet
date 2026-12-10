@@ -9,14 +9,10 @@ import { LanguagePicker } from "#/components/language-picker";
 import { MerchantName } from "#/components/merchant-name";
 import { m } from "#/paraglide/messages.js";
 
-/**
- * The brand, the merchant and the language: tablets and up. Phones show the
- * merchant beside each screen's title instead.
- */
 export function AppHeader() {
   return (
     <TopBar
-      className="sticky top-0 z-10 hidden md:grid"
+      className="sticky top-0 z-10 hidden h-(--header-height) md:grid"
       start={<BrandLink />}
       center={<MerchantName />}
       end={

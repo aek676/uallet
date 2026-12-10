@@ -3,6 +3,8 @@ import { lazy, Suspense } from "react";
 
 import { CenteredLayout } from "#/components/centered-layout";
 import { DeadEndCard } from "#/components/dead-end-card";
+import { RouteErrorPage } from "#/components/route-error-screen";
+import { useFocusOnNavigation } from "#/hooks/use-focus-on-navigation";
 import { m } from "#/paraglide/messages.js";
 
 const Devtools = import.meta.env.DEV
@@ -21,20 +23,27 @@ const Devtools = import.meta.env.DEV
 
 export const Route = createRootRoute({
   component: RootLayout,
+  errorComponent: RootError,
   notFoundComponent: NotFound,
 });
 
-/**
- * A column the height of the screen: each layout grows into it and a lone
- * card or spinner centers itself in it (`m-auto`).
- */
 function RootLayout() {
+  useFocusOnNavigation();
+
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col [&_main_h1:focus]:outline-none [&_main:focus]:outline-none">
       <Outlet />
       <Suspense>
         <Devtools />
       </Suspense>
+    </div>
+  );
+}
+
+function RootError() {
+  return (
+    <div className="flex min-h-svh flex-col">
+      <RouteErrorPage />
     </div>
   );
 }

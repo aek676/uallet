@@ -5,10 +5,6 @@ import { TopBar } from "@repo/ui/components/top-bar";
 import { BrandLink } from "#/components/brand-link";
 import { LanguagePicker } from "#/components/language-picker";
 
-/**
- * The screens outside the app (not a merchant, an error, an unknown page):
- * the brand, the language and a card in the middle.
- */
 export function CenteredLayout({ children }: { children: ReactNode }) {
   return (
     <>

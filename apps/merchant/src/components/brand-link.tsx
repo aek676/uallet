@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 
 import { m } from "#/paraglide/messages.js";
 
-/** "Uallet for merchants": leads to a new charge. */
 export function BrandLink() {
   return (
     <Link

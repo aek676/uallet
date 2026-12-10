@@ -18,7 +18,6 @@ import {
 import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
-/** The app's sections: only screens that exist. */
 const SECTIONS: readonly {
   to: "/" | "/settings";
   icon: ReactNode;
@@ -28,10 +27,6 @@ const SECTIONS: readonly {
   { to: "/settings", icon: <SettingsIcon />, label: m.merchant_settings },
 ];
 
-/**
- * The sections in a sidebar, with the merchant at the bottom: tablets and
- * up. Inside a `SidebarProvider`, under the header.
- */
 export function SideNav() {
   const merchant = useMerchant();
   const matchRoute = useMatchRoute();
@@ -39,7 +34,7 @@ export function SideNav() {
   return (
     <Sidebar
       collapsible="none"
-      className="sticky top-16 hidden h-[calc(100svh-4rem)] border-r md:flex"
+      className="sticky top-(--header-height) hidden h-[calc(100svh-var(--header-height))] border-r md:flex"
     >
       <SidebarContent>
         <SidebarGroup className="p-4">
@@ -81,7 +76,6 @@ export function SideNav() {
   );
 }
 
-/** The sections at the bottom of the screen: phones. */
 export function PhoneNav() {
   return (
     <BottomNav aria-label={m.merchant_nav_label()} className="md:hidden">

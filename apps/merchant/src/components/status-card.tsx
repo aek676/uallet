@@ -14,22 +14,14 @@ import { IconCircle } from "@repo/ui/components/icon-circle";
 type StatusCardProps = {
   tone: "success" | "destructive" | "muted";
   icon: LucideIcon;
-  /** A small icon on the big one's corner: a lock, a magnifier. */
   badge?: LucideIcon;
   title: string;
-  /** Under the title: what happened and what to do. */
   description?: ReactNode;
-  /** Between the description and the actions. */
   children?: ReactNode;
   actions?: ReactNode;
-  /** The title and description are a problem to announce. */
   alert?: boolean;
 };
 
-/**
- * A card in the middle of the screen for a state with little to do: not a
- * merchant, an error, a charge that's closed or doesn't exist.
- */
 export function StatusCard({
   tone,
   icon: Icon,
