@@ -1,9 +1,4 @@
-import {
-  type Address,
-  type Blockhash,
-  isBlockhash,
-  type Signature,
-} from "@solana/kit";
+import type { Address, Signature } from "@solana/kit";
 import { z } from "zod";
 
 import { createSampleStore } from "@repo/payments/sample-store";
@@ -17,21 +12,22 @@ export interface SentPayment {
   /** `false`: we don't know how it ended, and it may have landed. */
   confirmed: boolean;
   /**
-   * The blockhash the transaction was signed with: once it expires, a
-   * transaction that hasn't landed never will. Missing in records from
-   * before it was kept.
+   * For an unconfirmed attempt: a block height, in decimal (JSON has no
+   * bigint), the wallet read at `confirmed` after the attempt. Its blockhash
+   * can't be newer, so it bounds when the attempt can no longer land
+   * (`resolveSentPayment`). Missing until the wallet first checks the
+   * attempt again.
    */
-  blockhash?: Blockhash;
+  heightBound?: string;
 }
 
 const sentPaymentSchema = z.object({
   reference: addressSchema,
   signature: signatureSchema,
   confirmed: z.boolean(),
-  blockhash: z
-    .custom<Blockhash>(
-      (value) => typeof value === "string" && isBlockhash(value),
-    )
+  heightBound: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
     .optional(),
 });
 
@@ -49,17 +45,16 @@ export function recordSentPayment(
   request: Pick<TransferRequest, "reference">,
   signature: Signature,
   confirmed: boolean,
-  signedBlockhash?: Blockhash,
 ) {
   const [reference] = request.reference;
   if (reference !== undefined) {
-    sentPayments.add({
-      reference,
-      signature,
-      confirmed,
-      ...(signedBlockhash === undefined ? {} : { blockhash: signedBlockhash }),
-    });
+    sentPayments.add({ reference, signature, confirmed });
   }
+}
+
+/** Records `heightBound` for `sent`: the latest record for its charge. */
+export function recordHeightBound(sent: SentPayment, heightBound: bigint) {
+  sentPayments.add({ ...sent, heightBound: heightBound.toString() });
 }
 
 export function findSentPayment(

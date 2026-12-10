@@ -1,10 +1,11 @@
-import { blockhash, signature } from "@solana/kit";
+import { signature } from "@solana/kit";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createReference } from "@repo/payments/reference";
 
 import {
   findSentPayment,
+  recordHeightBound,
   recordSentPayment,
   type SentPayment,
   sentPayments,
@@ -16,8 +17,6 @@ const SIGNATURE_A = signature(
 const SIGNATURE_B = signature(
   "BVyRxLQLRMQuW3rishL3MLF97KVXCkX2ebwZhEunC5o5ZTUHXJamkonoSpdk79Rt7uLkF14VCT3TgUm7ynCaG9g",
 );
-
-const BLOCKHASH = blockhash("EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N");
 
 describe("findSentPayment", () => {
   const reference = createReference();
@@ -56,36 +55,26 @@ describe("findSentPayment", () => {
   });
 });
 
-describe("recordSentPayment", () => {
+describe("recordHeightBound", () => {
   afterEach(() => {
     sentPayments.clear();
   });
 
-  it("keeps the signed blockhash", () => {
+  it("records the attempt again with the bound, in decimal", () => {
     const reference = createReference();
-    recordSentPayment(
-      { reference: [reference] },
-      SIGNATURE_A,
-      false,
-      BLOCKHASH,
-    );
+    recordSentPayment({ reference: [reference] }, SIGNATURE_A, false);
+    const [sent] = sentPayments.getSnapshot();
+    if (sent === undefined) throw new Error("not recorded");
 
-    expect(sentPayments.getSnapshot()).toEqual([
-      {
-        reference,
-        signature: SIGNATURE_A,
-        confirmed: false,
-        blockhash: BLOCKHASH,
-      },
-    ]);
-  });
+    recordHeightBound(sent, 2n ** 63n);
 
-  it("records a payment without it", () => {
-    const reference = createReference();
-    recordSentPayment({ reference: [reference] }, SIGNATURE_A, true);
-
-    expect(sentPayments.getSnapshot()).toEqual([
-      { reference, signature: SIGNATURE_A, confirmed: true },
-    ]);
+    expect(
+      findSentPayment(sentPayments.getSnapshot(), { reference: [reference] }),
+    ).toEqual({
+      reference,
+      signature: SIGNATURE_A,
+      confirmed: false,
+      heightBound: "9223372036854775808",
+    });
   });
 });

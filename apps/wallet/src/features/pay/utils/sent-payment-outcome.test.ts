@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { resolveSentPayment } from "#/features/pay/utils/sent-payment-outcome";
 
 const SLOT = 1_000n;
-const EXPIRED = { slot: SLOT, value: false };
+const BOUND = 5_000n;
+/** The first finalized height past which an attempt bounded by `BOUND` can't land. */
+const PAST = BOUND + 301n;
+const finalized = (blockHeight = PAST) => ({ slot: SLOT, blockHeight });
 const notFound = (slot = SLOT) => ({ slot, value: null });
 
 describe("resolveSentPayment", () => {
@@ -13,7 +16,8 @@ describe("resolveSentPayment", () => {
       expect(
         resolveSentPayment({
           status: { slot: SLOT, value: { err: null, confirmationStatus } },
-          blockhashValid: EXPIRED,
+          finalized: finalized(),
+          heightBound: BOUND,
         }),
       ).toBe("landed");
     },
@@ -29,7 +33,8 @@ describe("resolveSentPayment", () => {
             confirmationStatus: "confirmed",
           },
         },
-        blockhashValid: { slot: SLOT, value: true },
+        finalized: finalized(BOUND),
+        heightBound: null,
       }),
     ).toBe("failed");
   });
@@ -40,36 +45,46 @@ describe("resolveSentPayment", () => {
       expect(
         resolveSentPayment({
           status: { slot: SLOT, value: { err: null, confirmationStatus } },
-          blockhashValid: EXPIRED,
+          finalized: finalized(),
+          heightBound: BOUND,
         }),
       ).toBe("unknown");
     },
   );
 
   it.each([
-    ["at the same slot", SLOT],
+    ["at finalized's slot", SLOT],
     ["at a later slot", SLOT + 5n],
-  ])(
-    "says expired when it's not found %s as its blockhash expired",
-    (_, slot) => {
-      expect(
-        resolveSentPayment({ status: notFound(slot), blockhashValid: EXPIRED }),
-      ).toBe("expired");
-    },
-  );
+  ])("says expired when it's not found %s past its bound", (_, slot) => {
+    expect(
+      resolveSentPayment({
+        status: notFound(slot),
+        finalized: finalized(),
+        heightBound: BOUND,
+      }),
+    ).toBe("expired");
+  });
 
   it.each([
-    ["its blockhash is still valid", notFound(), { slot: SLOT, value: true }],
     [
-      "the status is older than the blockhash check",
-      notFound(SLOT - 1n),
-      EXPIRED,
+      "finalized hasn't passed its bound",
+      notFound(),
+      finalized(PAST - 1n),
+      BOUND,
     ],
-    ["its blockhash wasn't recorded", notFound(), null],
+    [
+      "the status is older than finalized",
+      notFound(SLOT - 1n),
+      finalized(),
+      BOUND,
+    ],
+    ["there's no bound yet", notFound(), finalized(), null],
   ])(
     "stays unknown when it's not found and %s",
-    (_, status, blockhashValid) => {
-      expect(resolveSentPayment({ status, blockhashValid })).toBe("unknown");
+    (_, status, finalizedAt, heightBound) => {
+      expect(
+        resolveSentPayment({ status, finalized: finalizedAt, heightBound }),
+      ).toBe("unknown");
     },
   );
 });

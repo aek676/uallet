@@ -16,25 +16,35 @@ export type SignatureStatus = {
   confirmationStatus: "processed" | "confirmed" | "finalized" | null;
 } | null;
 
-/** An RPC answer with the slot it describes. */
-type AtSlot<T> = { slot: Slot; value: T };
+/** A blockhash is valid for this many blocks after its own. */
+const MAX_BLOCKHASH_AGE = 150n;
+/**
+ * How far ahead of the wallet's RPC the API's may be when it read the
+ * blockhash: generous, it only delays unlocking.
+ */
+const RPC_SKEW_MARGIN = 150n;
 
 /**
- * `blockhashValid` is `isBlockhashValid` at `finalized` for the attempt's
- * signed blockhash (never the API's `lastValidBlockHeight`, which its fee
- * payer's signature doesn't cover). Once it's false there, no block to come
- * can include the attempt: it landed at or before that slot or never will.
- * So `status` only proves it never landed if it describes that slot or a
- * later one (RPCs behind a load balancer answer from different nodes).
- * `blockhashValid` is `null` for attempts recorded before the blockhash was
- * kept.
+ * `heightBound` is a block height the wallet read at `confirmed` after the
+ * attempt: the attempt's blockhash is no newer (give or take
+ * `RPC_SKEW_MARGIN`), so past `heightBound + MAX_BLOCKHASH_AGE +
+ * RPC_SKEW_MARGIN` at `finalized` no block to come can include it. Nothing
+ * from the API is trusted for this: its `lastValidBlockHeight` isn't covered
+ * by the fee payer's signature, and `isBlockhashValid` can't tell a blockhash
+ * too new for `finalized` from an expired one.
+ *
+ * A missing status only proves it never landed if it describes `finalized`'s
+ * slot or a later one (RPCs behind a load balancer answer from different
+ * nodes): read `finalized` first.
  */
 export function resolveSentPayment({
   status,
-  blockhashValid,
+  finalized,
+  heightBound,
 }: {
-  status: AtSlot<SignatureStatus>;
-  blockhashValid: AtSlot<boolean> | null;
+  status: { slot: Slot; value: SignatureStatus };
+  finalized: { slot: Slot; blockHeight: bigint };
+  heightBound: bigint | null;
 }): SentPaymentOutcome {
   if (status.value !== null) {
     const { confirmationStatus, err } = status.value;
@@ -46,9 +56,9 @@ export function resolveSentPayment({
       return "unknown";
     return err === null ? "landed" : "failed";
   }
-  return blockhashValid !== null &&
-    !blockhashValid.value &&
-    status.slot >= blockhashValid.slot
+  return heightBound !== null &&
+    status.slot >= finalized.slot &&
+    finalized.blockHeight > heightBound + MAX_BLOCKHASH_AGE + RPC_SKEW_MARGIN
     ? "expired"
     : "unknown";
 }

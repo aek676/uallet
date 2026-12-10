@@ -511,7 +511,6 @@ describe("sendPayment", () => {
       cause,
       signature:
         sentTransaction && getSignatureFromTransaction(sentTransaction),
-      blockhash: LIFETIME.blockhash,
     });
   });
 

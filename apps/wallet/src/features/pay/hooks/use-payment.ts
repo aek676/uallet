@@ -4,10 +4,7 @@ import { useAction, useClient } from "@solana/react";
 import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { recordSentPayment } from "#/features/pay/stores/sent-payments";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
-import {
-  classifyPaymentFailure,
-  PaymentSendError,
-} from "#/features/pay/utils/payment-failure";
+import { classifyPaymentFailure } from "#/features/pay/utils/payment-failure";
 import {
   type PaymentMarks,
   toPaymentTiming,
@@ -75,14 +72,7 @@ export function usePayment() {
       } catch (sendError) {
         const failure = classifyPaymentFailure(sendError);
         if (failure.kind === "unknown") {
-          recordSentPayment(
-            charge.request,
-            failure.signature,
-            false,
-            sendError instanceof PaymentSendError
-              ? sendError.blockhash
-              : undefined,
-          );
+          recordSentPayment(charge.request, failure.signature, false);
           void reportPaidCharge({
             api,
             reference: charge.link.reference,

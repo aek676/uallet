@@ -2,7 +2,10 @@ import type { Address } from "@solana/kit";
 import { useClient } from "@solana/react";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 
-import type { SentPayment } from "#/features/pay/stores/sent-payments";
+import {
+  recordHeightBound,
+  type SentPayment,
+} from "#/features/pay/stores/sent-payments";
 import {
   resolveSentPayment,
   type SentPaymentOutcome,
@@ -17,12 +20,18 @@ async function checkSentPayment(
 ): Promise<SentPaymentOutcome> {
   try {
     // First, so the status below can be checked to describe a later slot.
-    const blockhashValid =
-      sent.blockhash === undefined
-        ? null
-        : await rpc
-            .isBlockhashValid(sent.blockhash, { commitment: "finalized" })
-            .send({ abortSignal });
+    const finalized = await rpc
+      .getEpochInfo({ commitment: "finalized" })
+      .send({ abortSignal });
+    const heightBound =
+      sent.heightBound === undefined ? null : BigInt(sent.heightBound);
+    if (heightBound === null) {
+      // Read now, after the attempt: from the next check on, it can expire.
+      const { blockHeight } = await rpc
+        .getEpochInfo({ commitment: "confirmed" })
+        .send({ abortSignal });
+      recordHeightBound(sent, blockHeight);
+    }
     const {
       context,
       value: [status],
@@ -33,10 +42,11 @@ async function checkSentPayment(
       .send({ abortSignal });
     return resolveSentPayment({
       status: { slot: context.slot, value: status ?? null },
-      blockhashValid:
-        blockhashValid === null
-          ? null
-          : { slot: blockhashValid.context.slot, value: blockhashValid.value },
+      finalized: {
+        slot: finalized.absoluteSlot,
+        blockHeight: finalized.blockHeight,
+      },
+      heightBound,
     });
   } catch {
     return "unknown";
@@ -45,9 +55,10 @@ async function checkSentPayment(
 
 /**
  * How an attempt this device recorded as unknown ended, as a query; skipped
- * when `sent` is `null` or confirmed. Whether its signed blockhash is still
- * valid is read before its status (see `resolveSentPayment`). A failed check
- * is `unknown`: it never lets the student pay twice. Asked once per load and not kept (`gcTime: 0`).
+ * when `sent` is `null` or confirmed. `finalized` is read before the status
+ * (see `resolveSentPayment`). The first check of an attempt records its
+ * height bound, so it can only expire from a later one. A failed check is
+ * `unknown`: it never lets the student pay twice. Asked once per load and not kept (`gcTime: 0`).
  */
 export function getSentPaymentOutcomeQueryOptions(
   sent: SentPayment | null,

@@ -136,10 +136,7 @@ export async function sendPayment({
   try {
     await sendAndConfirm(signed, deadline.signal);
   } catch (cause) {
-    throw new PaymentSendError(signature, {
-      cause,
-      blockhash: signed.lifetimeConstraint.blockhash,
-    });
+    throw new PaymentSendError(signature, { cause });
   } finally {
     clearTimeout(timer);
   }
