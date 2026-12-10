@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { type KeypadKey, pressKey } from "#/features/charge/utils/keypad";
+import {
+  fitsDecimals,
+  type KeypadKey,
+  pressKey,
+} from "#/features/charge/utils/keypad";
 
 function type(keys: readonly KeypadKey[], separator = ".", from = ""): string {
   return keys.reduce((amount, key) => pressKey(amount, key, separator), from);
@@ -41,5 +45,18 @@ describe("pressKey", () => {
 
   it("drops spaces typed around the amount", () => {
     expect(type(["2"], ",", " 1,5 ")).toBe("1,52");
+  });
+});
+
+describe("fitsDecimals", () => {
+  it.each(["", "12", "12,", "12.5", "12,50", " 1,50 ", ",5"])(
+    "accepts %j",
+    (amount) => {
+      expect(fitsDecimals(amount)).toBe(true);
+    },
+  );
+
+  it.each(["1.234", "1,505", ",123"])("refuses %j", (amount) => {
+    expect(fitsDecimals(amount)).toBe(false);
   });
 });

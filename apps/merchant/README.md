@@ -26,7 +26,7 @@ The shop app: log in, type the amount, show the Solana Pay QR the student scans 
 
 ## Charges
 
-- Amount: up to 2 decimals, at most €100 (`MAX_CHARGE_EUROS`); concept optional, at most 60 characters. The rules are `@repo/payments/charge`, shared with the API; the form only parses what's typed and adds the texts. The concept goes in the charge's `message`, not on-chain.
+- Amount: up to 2 decimals (keypad and field refuse a third), at most €100 (`MAX_CHARGE_EUROS`); concept optional, at most 60 characters. The rules are `@repo/payments/charge`, shared with the API; the form only parses what's typed and adds the texts. The concept goes in the charge's `message`, not on-chain.
 - Every charge gets a new `reference` (made by the API) to find the payment on-chain.
 - The QR is `solana:` + the URL-encoded `<endpoint>/<reference>` that `POST /charges` returns (`encodeChargeLink`): the reference only. That makes it much smaller: 89 characters, QR version 6 (41×41), against 319 characters, version 14 (73×73) with the charge in the query.
 - The QR is always black on white: many phone cameras can't read an inverted one. "Copy payment link" copies the `solana:` link, in case a camera fails.

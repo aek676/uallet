@@ -1,18 +1,10 @@
-type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as const;
 
-/** A key of the amount keypad: a digit, the decimal separator or delete. */
-export type KeypadKey = `${Digit}` | "separator" | "delete";
+export type KeypadKey = `${(typeof DIGITS)[number]}` | "separator" | "delete";
 
 const MAX_DECIMALS = 2;
-// €999,999 is far above any charge: the form still says why it's too large.
 const MAX_WHOLE_DIGITS = 6;
 
-/**
- * The amount after pressing a key, as the shop assistant would type it: one
- * `separator` (the language's, `,` or `.`), at most 2 decimals and no
- * leading zeros. Either separator, and spaces around the amount, may
- * already be in `amount`: it can also be typed with a keyboard.
- */
 export function pressKey(
   rawAmount: string,
   key: KeypadKey,
@@ -30,4 +22,9 @@ export function pressKey(
   }
   if (whole === "0") return key;
   return whole.length < MAX_WHOLE_DIGITS ? amount + key : amount;
+}
+
+export function fitsDecimals(amount: string): boolean {
+  const [, decimals = ""] = amount.trim().split(/[.,]/);
+  return decimals.length <= MAX_DECIMALS;
 }

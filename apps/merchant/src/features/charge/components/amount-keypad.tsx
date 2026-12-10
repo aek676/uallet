@@ -3,11 +3,9 @@ import { type ComponentProps, useState } from "react";
 
 import { Button } from "@repo/ui/components/button";
 
-import type { KeypadKey } from "#/features/charge/utils/keypad";
+import { DIGITS, type KeypadKey } from "#/features/charge/utils/keypad";
 import { DECIMAL_SEPARATOR } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
-
-const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 function Key(props: ComponentProps<typeof Button>) {
   return (
@@ -22,15 +20,11 @@ function Key(props: ComponentProps<typeof Button>) {
 }
 
 type AmountKeypadProps = {
-  /** Applies the key and returns the amount it leaves. */
   onKey: (key: KeypadKey) => string;
   disabled?: boolean;
 };
 
-/** Types the amount on a touch screen, like a card terminal. */
 export function AmountKeypad({ onKey, disabled = false }: AmountKeypadProps) {
-  // The focus stays on the key: this says what the amount became. Only for
-  // the keypad: typing in the field is already read out.
   const [announced, setAnnounced] = useState("");
   const press = (key: KeypadKey) => setAnnounced(onKey(key));
 
@@ -40,8 +34,8 @@ export function AmountKeypad({ onKey, disabled = false }: AmountKeypadProps) {
       <p aria-live="polite" className="sr-only">
         {announced}
       </p>
-      {DIGITS.map((digit) => (
-        <Key key={digit} onClick={() => press(digit)}>
+      {DIGITS.filter((digit) => digit !== 0).map((digit) => (
+        <Key key={digit} onClick={() => press(`${digit}`)}>
           {digit}
         </Key>
       ))}

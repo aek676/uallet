@@ -21,7 +21,7 @@ import { AmountInput } from "#/features/charge/components/amount-input";
 import { AmountKeypad } from "#/features/charge/components/amount-keypad";
 import { conceptSchema } from "#/features/charge/utils/concept";
 import { euroAmountSchema } from "#/features/charge/utils/euro-amount";
-import { pressKey } from "#/features/charge/utils/keypad";
+import { fitsDecimals, pressKey } from "#/features/charge/utils/keypad";
 import { DECIMAL_SEPARATOR, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
@@ -92,7 +92,11 @@ export function ChargeForm({ onSubmit }: ChargeFormProps) {
                     name={field.name}
                     placeholder={m.merchant_charge_form_amount_placeholder()}
                     value={field.state.value}
-                    onChange={(event) => field.handleChange(event.target.value)}
+                    onChange={(event) => {
+                      if (fitsDecimals(event.target.value)) {
+                        field.handleChange(event.target.value);
+                      }
+                    }}
                     onBlur={field.handleBlur}
                     aria-invalid={isInvalid}
                     aria-describedby={isInvalid ? amountErrorId : amountHintId}
