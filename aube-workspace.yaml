@@ -100,8 +100,10 @@ packageExtensions:
       eslint:
         optional: true
 
-# Reviewed install scripts, not needed for browser bundles (via @web3auth/no-modal).
+# Reviewed install scripts that aren't needed.
 allowBuilds:
+  cpu-features: false
+  ssh2: false
   # `preinstall` runs `npx only-allow pnpm`; via eslint-plugin-sql, which
   # ships it built.
   multiline-ts: false
