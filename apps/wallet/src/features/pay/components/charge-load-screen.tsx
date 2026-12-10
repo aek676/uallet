@@ -34,7 +34,7 @@ export function ChargeLoadScreen({
       title={m.wallet_charge_load_error_title()}
       description={<p>{chargeProblemMessage(failure)}</p>}
       leading={<CloseButton onClick={onCancel} />}
-      alert
+      announce="alert"
       actions={
         <>
           <Button size="xl" onClick={onRetry}>

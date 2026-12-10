@@ -44,6 +44,11 @@ export interface SampleStore<T> {
   clear: () => void;
 }
 
+/** Same JSON: a re-read that changed nothing keeps the snapshot. */
+function sameSamples<T>(a: readonly T[], b: readonly T[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 function browserStorage(): SampleStorage | null {
   try {
     return globalThis.localStorage ?? null;
@@ -135,6 +140,11 @@ export function createSampleStore<T>({
     getSnapshot,
     subscribe(listener) {
       if (listeners.size === 0) {
+        // Nobody listened for other tabs' writes since the last one left.
+        const stored = readStored();
+        if (stored !== null && !sameSamples(stored, getSnapshot())) {
+          samples = stored;
+        }
         globalThis.addEventListener?.("storage", onStorage);
       }
       listeners.add(listener);

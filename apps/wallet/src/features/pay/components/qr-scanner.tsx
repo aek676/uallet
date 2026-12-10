@@ -70,13 +70,15 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const problem = error ? ERROR_MESSAGES[error]() : rejection;
 
   return (
-    <main className="fixed inset-0 flex flex-col overflow-hidden bg-foreground text-primary-foreground">
+    // Scrolls on a short screen: the sheet below is the way out when the
+    // camera can't start, and must stay reachable.
+    <main className="fixed inset-0 flex flex-col overflow-x-hidden overflow-y-auto bg-foreground text-primary-foreground">
       {!error && (
         <video
           ref={videoRef}
           muted
           playsInline
-          className="absolute inset-0 size-full object-cover"
+          className="fixed inset-0 size-full object-cover"
         />
       )}
       <header className="relative z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center bg-linear-to-b from-foreground/60 to-transparent px-4 pt-5 pb-3">
@@ -93,10 +95,10 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
           {m.wallet_pay_scan_qr()}
         </h1>
       </header>
-      <section className="relative z-10 flex flex-1 flex-col items-center justify-center gap-7 px-6 pb-8">
+      <section className="relative z-10 flex flex-1 flex-col items-center justify-center gap-7 overflow-hidden px-6 pb-8">
         <div
           aria-hidden
-          className="relative size-64 rounded-xl ring-[100vmax] ring-foreground/60"
+          className="relative size-[min(16rem,45svh)] shrink-0 rounded-xl ring-[100vmax] ring-foreground/60"
         >
           {CORNERS.map((corner) => (
             <div

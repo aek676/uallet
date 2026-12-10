@@ -13,7 +13,7 @@ import { getExplorerTransactionUrl } from "@repo/payments/explorer";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { DetailRow } from "@repo/ui/components/detail-list";
 
-import { CloseButton } from "#/components/flow-screen";
+import { CloseButton, HomeLink } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
 import { UnconfirmedBadge } from "#/components/unconfirmed-badge";
 import { ChargeDetails } from "#/features/pay/components/charge-details";
@@ -84,13 +84,13 @@ export function PaymentFailureScreen({
         description={<p>{m.wallet_failure_unknown_description()}</p>}
         leading={close}
         topBarTitle={m.wallet_failure_unknown_top_bar()}
-        alert
+        announce="alert"
         actions={
           <>
-            <Button size="xl" onClick={onClose}>
+            <HomeLink>
               <WalletIcon />
               {m.wallet_check_balance()}
-            </Button>
+            </HomeLink>
             <a
               href={getExplorerTransactionUrl(failure.signature)}
               target="_blank"
@@ -131,7 +131,7 @@ export function PaymentFailureScreen({
         </>
       }
       leading={close}
-      alert
+      announce="alert"
       actions={
         <>
           {retry && (
@@ -139,14 +139,12 @@ export function PaymentFailureScreen({
               {m.retry()}
             </Button>
           )}
-          <Button
+          <HomeLink
             variant={retry ? "ghost" : "default"}
-            size="xl"
             className={retry ? "text-primary" : undefined}
-            onClick={onClose}
           >
             {m.wallet_go_home()}
-          </Button>
+          </HomeLink>
         </>
       }
     >

@@ -20,7 +20,7 @@ export function LoadErrorScreen({
       icon={<CloudOffIcon />}
       title={title}
       description={<p>{description}</p>}
-      alert
+      announce="alert"
       actions={
         <Button size="xl" onClick={() => window.location.reload()}>
           {m.retry()}

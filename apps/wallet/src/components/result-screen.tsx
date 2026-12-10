@@ -23,8 +23,12 @@ type ResultScreenProps = {
   actions?: ReactNode;
   /** Below the description: the details (a `DetailList`) or anything else. */
   children?: ReactNode;
-  /** An alert: a problem the student should hear about. */
-  alert?: boolean;
+  /**
+   * Read out as it appears, for a screen that replaces another without
+   * moving the focus: `alert` interrupts (a problem), `status` waits (good
+   * news).
+   */
+  announce?: "alert" | "status";
 };
 
 /**
@@ -41,17 +45,14 @@ export function ResultScreen({
   topBarTitle,
   actions,
   children,
-  alert = false,
+  announce,
 }: ResultScreenProps) {
   // The top bar's title, when there is one, is the screen's heading.
   const Heading = topBarTitle ? "h2" : "h1";
 
   return (
     <FlowScreen leading={leading} title={topBarTitle} actions={actions}>
-      <Empty
-        role={alert ? "alert" : undefined}
-        className="flex-none gap-4 p-0 pt-6"
-      >
+      <Empty role={announce} className="flex-none gap-4 p-0 pt-6">
         <EmptyHeader className="max-w-none gap-3">
           <IconCircle tone={tone} size="xl" className="mb-1">
             {icon}

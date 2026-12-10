@@ -4,11 +4,10 @@ import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
 import { Amount } from "@repo/ui/components/amount";
-import { Button } from "@repo/ui/components/button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
 import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
-import { CloseButton } from "#/components/flow-screen";
+import { CloseButton, HomeLink } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { formatDuration, formatEuros } from "#/lib/format";
@@ -37,7 +36,7 @@ export function PaymentSuccess({
       icon={<CheckIcon />}
       title={m.wallet_success_title()}
       // It replaces the confirmation screen without moving the focus.
-      alert
+      announce="status"
       titleClassName="text-success"
       leading={<CloseButton onClick={onDone} />}
       description={
@@ -63,11 +62,7 @@ export function PaymentSuccess({
           )}
         </>
       }
-      actions={
-        <Button size="xl" onClick={onDone}>
-          {m.wallet_success_done()}
-        </Button>
-      }
+      actions={<HomeLink>{m.wallet_success_done()}</HomeLink>}
     >
       <DetailList>
         {message && (

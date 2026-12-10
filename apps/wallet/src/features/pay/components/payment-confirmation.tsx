@@ -119,17 +119,20 @@ export function PaymentConfirmation({
             <DetailRow label={m.wallet_confirm_balance_now()}>
               <span className="tabular-nums">{format(balance.amount)}</span>
             </DetailRow>
-            <DetailRow label={m.wallet_confirm_balance_after()}>
-              {balance.amount >= amount ? (
-                <span className="font-semibold tabular-nums">
-                  {format(balance.amount - amount)}
-                </span>
-              ) : (
-                <span className="text-destructive">
-                  {m.wallet_confirm_balance_short()}
-                </span>
-              )}
-            </DetailRow>
+            {/* While paying, the balance may already be debited. */}
+            {!paying && (
+              <DetailRow label={m.wallet_confirm_balance_after()}>
+                {balance.amount >= amount ? (
+                  <span className="font-semibold tabular-nums">
+                    {format(balance.amount - amount)}
+                  </span>
+                ) : (
+                  <span className="text-destructive">
+                    {m.wallet_confirm_balance_short()}
+                  </span>
+                )}
+              </DetailRow>
+            )}
           </>
         )}
         <DetailRow label={m.wallet_confirm_address()}>

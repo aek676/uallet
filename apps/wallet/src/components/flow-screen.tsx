@@ -1,6 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@repo/ui/components/button";
 import { TopBar } from "@repo/ui/components/top-bar";
@@ -66,6 +66,23 @@ export function CloseButton({ onClick, disabled }: CloseButtonProps) {
     >
       <XIcon className="size-6" />
     </Button>
+  );
+}
+
+/**
+ * The way home from a screen outside the tabs: a link, so it opens in a new
+ * tab too, that replaces this screen (back doesn't return here).
+ */
+export function HomeLink(
+  props: Omit<ComponentProps<typeof Button>, "render" | "nativeButton">,
+) {
+  return (
+    <Button
+      size="xl"
+      nativeButton={false}
+      render={<Link to="/" replace />}
+      {...props}
+    />
   );
 }
 

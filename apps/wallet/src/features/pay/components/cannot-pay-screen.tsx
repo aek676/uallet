@@ -4,7 +4,7 @@ import { InfoIcon, ShieldAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
 
-import { CloseButton } from "#/components/flow-screen";
+import { CloseButton, HomeLink } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
 import { m } from "#/paraglide/messages.js";
 
@@ -26,7 +26,7 @@ export function CannotPayScreen({
       title={m.wallet_cannot_pay_title()}
       description={<p>{description}</p>}
       leading={<CloseButton onClick={onClose} />}
-      alert
+      announce="alert"
       actions={
         <>
           <Button
@@ -36,9 +36,7 @@ export function CannotPayScreen({
           >
             {m.wallet_scan_again()}
           </Button>
-          <Button variant="ghost" size="xl" onClick={onClose}>
-            {m.wallet_go_home()}
-          </Button>
+          <HomeLink variant="ghost">{m.wallet_go_home()}</HomeLink>
         </>
       }
     >

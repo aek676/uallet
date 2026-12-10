@@ -247,4 +247,29 @@ describe("createSampleStore", () => {
     unsubscribe();
     expect(window.handlers.size).toBe(0);
   });
+
+  it("reads again what another tab wrote while nobody listened", () => {
+    stubWindowEvents();
+    const storage = memoryStorage("[1]");
+    const samples = store(storage);
+    samples.subscribe(() => {})();
+    const before = samples.getSnapshot();
+
+    storage.data.set(KEY, "[1,2]");
+    samples.subscribe(() => {});
+
+    expect(samples.getSnapshot()).toEqual([1, 2]);
+    expect(before).toEqual([1]);
+  });
+
+  it("keeps the snapshot when nothing changed while nobody listened", () => {
+    stubWindowEvents();
+    const samples = store(memoryStorage("[1]"));
+    samples.subscribe(() => {})();
+    const before = samples.getSnapshot();
+
+    samples.subscribe(() => {});
+
+    expect(samples.getSnapshot()).toBe(before);
+  });
 });
