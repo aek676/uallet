@@ -8,15 +8,15 @@ import { ChargeClosed } from "#/features/charge/components/charge-closed";
 import { ChargePaid } from "#/features/charge/components/charge-paid";
 import { ChargeQr } from "#/features/charge/components/charge-qr";
 import { useChargePayment } from "#/features/charge/hooks/use-charge-payment";
-import type { Charge } from "#/features/charge/utils/charge";
+import type { Charge, RecordedPayment } from "#/features/charge/utils/charge";
 import { m } from "#/paraglide/messages.js";
 
 type ChargePaymentProps = {
   charge: Charge;
   /** The API already recorded the payment, even if this screen expired. */
   knownPaid: boolean;
-  /** When the API recorded it, in ms since the epoch, if it had. */
-  paidAt?: number;
+  /** The payment the API recorded, if it had. */
+  recorded?: RecordedPayment;
   onClose: () => void;
   onCancel: () => Promise<void>;
 };
@@ -28,7 +28,7 @@ type ChargePaymentProps = {
 export function ChargePayment({
   charge,
   knownPaid,
-  paidAt,
+  recorded,
   onClose,
   onCancel,
 }: ChargePaymentProps) {
@@ -54,7 +54,7 @@ export function ChargePayment({
       <ChargePaid
         charge={charge}
         payment={state.payment}
-        paidAt={paidAt}
+        recorded={recorded}
         onDone={onClose}
       />
     );

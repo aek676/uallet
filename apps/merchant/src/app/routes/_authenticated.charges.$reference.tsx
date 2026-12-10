@@ -106,9 +106,13 @@ function ChargeContent() {
           key={charge.link}
           charge={charge}
           knownPaid={state.record.status === "paid"}
-          {...(state.record.paidAt !== undefined && {
-            paidAt: Date.parse(state.record.paidAt),
-          })}
+          {...(state.record.paidSignature !== undefined &&
+            state.record.paidAt !== undefined && {
+              recorded: {
+                signature: state.record.paidSignature,
+                paidAt: Date.parse(state.record.paidAt),
+              },
+            })}
           onClose={goHome}
           onCancel={cancelCharge}
         />

@@ -30,7 +30,7 @@ The shop app: log in, type the amount, show the Solana Pay QR the student scans 
 - Every charge gets a new `reference` (made by the API) to find the payment on-chain.
 - The QR is `solana:` + the URL-encoded `<endpoint>/<reference>` that `POST /charges` returns (`encodeChargeLink`): the reference only. That makes it much smaller: 89 characters, QR version 6 (41×41), against 319 characters, version 14 (73×73) with the charge in the query.
 - The QR is always black on white: many phone cameras can't read an inverted one. "Copy payment link" copies the `solana:` link, in case a camera fails.
-- "Received at" is when the API recorded the payment, if it had when the charge opened (the watcher only finds it again, maybe on another device), otherwise when the watcher detected it; with the date if it wasn't today.
+- "Received at" is when the API recorded the payment, if it had when the charge opened and it's the same transaction (the watcher only finds it again, maybe on another device), otherwise when the watcher detected it; with the date if it wasn't today.
 
 ## Payment detection
 

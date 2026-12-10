@@ -12,7 +12,7 @@ import {
 } from "@repo/ui/components/empty";
 import { IconCircle } from "@repo/ui/components/icon-circle";
 
-import type { Charge } from "#/features/charge/utils/charge";
+import type { Charge, RecordedPayment } from "#/features/charge/utils/charge";
 import type { DetectedPayment } from "#/features/charge/utils/wait-for-payment";
 import {
   formatDateTime,
@@ -27,10 +27,10 @@ type ChargePaidProps = {
   charge: Charge;
   payment: DetectedPayment;
   /**
-   * When the API recorded the payment, if it had before this screen opened:
-   * the watcher only finds it again, maybe on another device or much later.
+   * The payment the API recorded, if it had before this screen opened: the
+   * watcher only finds it again, maybe on another device or much later.
    */
-  paidAt?: number;
+  recorded?: RecordedPayment;
   onDone: () => void;
 };
 
@@ -45,10 +45,13 @@ function receivedAt(timestamp: number): string {
 export function ChargePaid({
   charge,
   payment,
-  paidAt,
+  recorded,
   onDone,
 }: ChargePaidProps) {
   const { amount, message } = charge.request;
+  // Its time only if it's this payment: two transfers can name the charge.
+  const paidAt =
+    recorded?.signature === payment.signature ? recorded.paidAt : undefined;
 
   return (
     <Empty className="m-auto flex-none gap-8 p-0">
