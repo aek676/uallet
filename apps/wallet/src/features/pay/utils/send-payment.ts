@@ -12,11 +12,9 @@ import type { ApiClient } from "@repo/api-client/client";
 import type { TransferRequest } from "@repo/payments/solana-pay";
 import type { PaymentTransaction } from "@repo/payments/transfer";
 
-import type {
-  NotPayableProblem,
-  PaymentLink,
-} from "#/features/pay/utils/payable-charge";
+import type { PaymentLink } from "#/features/pay/utils/payable-charge";
 import {
+  type PaymentRefusal,
   PaymentRequestError,
   PaymentSendError,
 } from "#/features/pay/utils/payment-failure";
@@ -31,14 +29,33 @@ const CHARGE_NOT_PAYABLE = z.object({
   status: z.enum(["paid", "cancelled", "expired"]),
 });
 
-function problemOf(error: {
+const MERCHANT_NOT_REGISTERED = z.object({
+  error: z.literal("merchant_not_registered"),
+});
+
+function refusalOf(error: {
   status: number;
   value: unknown;
-}): NotPayableProblem | undefined {
-  if (error.status === 404) return "not-found";
-  if (error.status !== 409) return undefined;
-  const parsed = CHARGE_NOT_PAYABLE.safeParse(error.value);
-  return parsed.success ? parsed.data.status : undefined;
+}): PaymentRefusal | undefined {
+  switch (error.status) {
+    case 404:
+      return { kind: "not-payable", problem: "not-found" };
+    case 409: {
+      if (MERCHANT_NOT_REGISTERED.safeParse(error.value).success) {
+        return { kind: "not-payable", problem: "merchant-not-registered" };
+      }
+      const parsed = CHARGE_NOT_PAYABLE.safeParse(error.value);
+      return parsed.success
+        ? { kind: "not-payable", problem: parsed.data.status }
+        : undefined;
+    }
+    case 429:
+      return { kind: "rate-limited" };
+    case 503:
+      return { kind: "busy" };
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -56,10 +73,10 @@ export async function requestPaymentTransaction(
     .pay({ reference: link.reference })
     .post({ account });
   if (error) {
-    const problem = problemOf(error);
+    const refusal = refusalOf(error);
     throw new PaymentRequestError(error.status, {
       cause: error.value,
-      ...(problem === undefined ? {} : { problem }),
+      ...(refusal === undefined ? {} : { refusal }),
     });
   }
   return data;

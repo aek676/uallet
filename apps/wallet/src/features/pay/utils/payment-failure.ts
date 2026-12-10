@@ -13,36 +13,44 @@ import { m } from "#/paraglide/messages.js";
 
 /**
  * - `no-funds`, `failed`: the money didn't move, trying again is safe.
- * - `no-sol`: no longer produced (the university's fee payer pays the fees);
- *   it goes with the UI's SOL texts.
- * - `not-payable`: the charge itself can't be paid (paid, cancelled, expired
- *   or gone): trying again won't help.
+ * - `busy`, `rate-limited`: the API refused to sponsor it for now (its
+ *   RPC or fee payer is unavailable, or too many payments): nothing was
+ *   signed, trying again later is safe.
+ * - `not-payable`: the charge itself can't be paid (paid, cancelled, expired,
+ *   gone, or its merchant left the registry after it loaded): trying again
+ *   won't help.
  * - `unknown`: the transaction was signed and may have been sent, but we don't
  *   know how it ended. Trying again could pay twice.
  */
 export type PaymentFailure =
   | { kind: "no-funds" }
-  | { kind: "no-sol" }
   | { kind: "failed" }
+  | { kind: "busy" }
+  | { kind: "rate-limited" }
   | { kind: "not-payable"; problem: NotPayableProblem }
   | { kind: "unknown"; signature: Signature };
+
+/** Why the API refused to build the payment, when its answer says it. */
+export type PaymentRefusal = Extract<
+  PaymentFailure,
+  { kind: "not-payable" | "busy" | "rate-limited" }
+>;
 
 /** The API didn't give us the transaction: nothing was signed. */
 export class PaymentRequestError extends Error {
   readonly status: number;
-  /** Why the charge can't be paid, when the API's status says it. */
-  readonly problem: NotPayableProblem | undefined;
+  readonly refusal: PaymentRefusal | undefined;
 
   constructor(
     status: number,
-    options: { cause?: unknown; problem?: NotPayableProblem } = {},
+    options: { cause?: unknown; refusal?: PaymentRefusal } = {},
   ) {
     super(`The API couldn't build the payment (${status})`, {
       cause: options.cause,
     });
     this.name = "PaymentRequestError";
     this.status = status;
-    this.problem = options.problem;
+    this.refusal = options.refusal;
   }
 }
 
@@ -92,8 +100,8 @@ function isRejectedByNetwork(error: unknown): boolean {
  * didn't move.
  */
 export function classifyPaymentFailure(error: unknown): PaymentFailure {
-  if (error instanceof PaymentRequestError && error.problem !== undefined) {
-    return { kind: "not-payable", problem: error.problem };
+  if (error instanceof PaymentRequestError && error.refusal !== undefined) {
+    return error.refusal;
   }
   if (!(error instanceof PaymentSendError)) return { kind: "failed" };
 
@@ -133,8 +141,9 @@ const FAILURE_MESSAGES: Record<
   () => string
 > = {
   "no-funds": m.wallet_payment_failure_no_funds,
-  "no-sol": m.wallet_payment_failure_no_sol,
   failed: m.wallet_payment_failure_failed,
+  busy: m.wallet_payment_failure_busy,
+  "rate-limited": m.wallet_payment_failure_rate_limited,
   unknown: m.wallet_payment_failure_unknown,
 };
 

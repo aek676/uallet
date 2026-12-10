@@ -13,15 +13,8 @@ import {
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { usePaymentTokenBalance } from "#/features/balance/hooks/use-payment-token-balance";
-import { useSolBalance } from "#/features/balance/hooks/use-sol-balance";
-import { formatEuros, formatSol } from "#/lib/format";
+import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
-
-/**
- * Below this, warn that network fees may fail. A payment costs ~5,000
- * lamports plus the priority fee, so 0.001 SOL is still dozens of payments.
- */
-const LOW_SOL_LAMPORTS = 1_000_000n;
 
 function LoadError({
   message,
@@ -39,39 +32,6 @@ function LoadError({
         <RefreshCwIcon className={retrying ? "animate-spin" : undefined} />
         {m.retry()}
       </Button>
-    </div>
-  );
-}
-
-function SolBalance({ owner }: { owner: Address }) {
-  const { lamports, error, refreshing, refresh } = useSolBalance(owner);
-
-  if (error) {
-    return (
-      <LoadError
-        message={m.wallet_sol_balance_load_failed()}
-        retrying={refreshing}
-        onRetry={refresh}
-      />
-    );
-  }
-
-  if (lamports === undefined) {
-    return <Skeleton className="h-4 w-32" />;
-  }
-
-  return (
-    <div className="flex flex-col gap-1 text-sm">
-      <span className="text-muted-foreground">
-        {m.wallet_sol_balance_for_fees({ amount: formatSol(lamports) })}
-      </span>
-      {lamports < LOW_SOL_LAMPORTS && (
-        <span className="text-destructive">
-          {lamports === 0n
-            ? m.wallet_sol_balance_empty()
-            : m.wallet_sol_balance_low()}
-        </span>
-      )}
     </div>
   );
 }
@@ -114,7 +74,6 @@ export function BalanceCard({ owner }: { owner: Address }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <TokenBalance owner={owner} />
-        <SolBalance owner={owner} />
       </CardContent>
     </Card>
   );

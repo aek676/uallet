@@ -22,7 +22,7 @@ Test funds: copy your address from the app and request EURC at [faucet.circle.co
 - **No priority fee:** devnet isn't congested (confirmation takes ~0.8 s without it). To decide on mainnet.
 - The student needs no SOL: the university's fee payer pays the fee, and the merchant's token account already exists.
 
-If a payment fails the screen says whether the money moved: not enough EURC, or "not paid", were never sent (safe to retry); "We don't know whether the payment went through" disables paying again until the balance or Explorer is checked.
+If a payment fails the screen says whether the money moved: not enough EURC, "not paid" (also an expired blockhash, which the preflight rejects), or the API refusing to sponsor it for now (503: "try again in a moment"; 429: "wait and try again") were never sent (safe to retry). A charge that can't be paid (paid, cancelled, expired, or its merchant left the registry: 409 `merchant_not_registered`) disables paying. "We don't know whether the payment went through" disables paying again until the balance or Explorer is checked.
 
 ### Scanner
 

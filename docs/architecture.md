@@ -88,7 +88,7 @@ sequenceDiagram
 
 - The merchant's page URL names only the charge's `reference`: the API serves the charge and the recipient comes from the logged-in merchant, so editing it can't redirect the payment.
 - The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer separate from the student, the `authority` of its only instruction, `TransferChecked`, with the reference as a read-only account). The wallet rebuilds it with that fee payer and the API's blockhash and signs only if the bytes match and the fee payer's signature is valid, keeping the API's blockhash (changing it would void the fee payer's signature).
-- Before signing, the API checks the transaction's shape (`findSponsoringProblem`) and spends a global budget; either failing is a 503 or 429 and nothing is signed. Fee errors are the university's problem, so the wallet shows them as `failed`.
+- Before signing, the API checks the transaction's shape (`findSponsoringProblem`) and spends a global budget; either failing is a 503 or 429 and nothing is signed. The wallet says to try again in a moment for both, and that the charge can't be paid for a 409. Fee errors are the university's problem, so the wallet shows them as `failed`.
 - The merchant detects the payment with `logsSubscribe` plus a one-second poll (it covers dropped notifications and payments that landed before subscribing), fetches it at `finalized` and runs `validatePayment`: it succeeded, includes the reference and the recipient's token accounts received exactly the amount. Anything else is ignored and the charge keeps waiting.
 - Either app reports the signature. The API doesn't trust it: it re-reads the transaction at `finalized` and validates it against the stored charge before one conditional `UPDATE` marks it paid. The first valid signature wins; the wallet reports at `confirmed`, so its report usually arrives first.
 
@@ -246,8 +246,7 @@ Details and numbers: the _Known issues_ sections of the
   account don't change. What changes beyond it is the payment flow: sponsoring
   (the API must still be able to rebuild the transaction) and its shape (v1
   may become possible). `validatePayment` already copes with smart-wallet shapes.
-- **Users never seeing SOL.** The university already pays the fees; the wallet
-  UI still shows the SOL balance and the "not enough SOL" failure (#50). The
-  fee payer's key moves to a KMS (#54).
+- **Fee payer key.** The university already pays the fees; the fee payer's key
+  moves to a KMS (#54).
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
   If Web3Auth is still in use by then, its mainnet network too.

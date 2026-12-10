@@ -565,9 +565,25 @@ describe("requestPaymentTransaction", () => {
   });
 
   it.each([
-    [409, { error: "charge_not_payable", status: "expired" }, "expired"],
-    [404, { error: "charge_not_found" }, "not-found"],
-  ] as const)("reads the reason of a %i", async (status, body, problem) => {
+    [
+      409,
+      { error: "charge_not_payable", status: "expired" },
+      { kind: "not-payable", problem: "expired" },
+    ],
+    [
+      409,
+      { error: "merchant_not_registered" },
+      { kind: "not-payable", problem: "merchant-not-registered" },
+    ],
+    [
+      404,
+      { error: "charge_not_found" },
+      { kind: "not-payable", problem: "not-found" },
+    ],
+    [429, { error: "rate_limited" }, { kind: "rate-limited" }],
+    [503, { error: "rpc_unavailable" }, { kind: "busy" }],
+    [503, { error: "sponsor_unavailable" }, { kind: "busy" }],
+  ] as const)("reads the reason of a %i %o", async (status, body, refusal) => {
     const api = apiWith(() => json(body, status));
 
     const error = await requestPaymentTransaction(
@@ -577,17 +593,11 @@ describe("requestPaymentTransaction", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(PaymentRequestError);
-    expect(error).toMatchObject({ status, problem });
+    expect(error).toMatchObject({ status, refusal });
   });
 
-  it.each([
-    [403, { error: "account_mismatch" }],
-    [409, { error: "merchant_not_registered" }],
-    [429, { error: "rate_limited" }],
-    [503, { error: "rpc_unavailable" }],
-    [503, { error: "sponsor_unavailable" }],
-  ] as const)("sets no problem on a %i", async (status, body) => {
-    const api = apiWith(() => json(body, status));
+  it("sets no reason on a 403", async () => {
+    const api = apiWith(() => json({ error: "account_mismatch" }, 403));
 
     const error = await requestPaymentTransaction(
       api,
@@ -596,7 +606,7 @@ describe("requestPaymentTransaction", () => {
     ).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(PaymentRequestError);
-    expect(error).toMatchObject({ status, problem: undefined });
+    expect(error).toMatchObject({ status: 403, refusal: undefined });
   });
 
   it("opens a new session and retries once on a 401", async () => {

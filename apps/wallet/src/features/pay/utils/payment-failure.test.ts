@@ -130,7 +130,7 @@ describe("classifyPaymentFailure", () => {
   });
 
   it.each([
-    ["the API refused", new PaymentRequestError(503)],
+    ["the API refused", new PaymentRequestError(500)],
     [
       "the API's transaction wasn't the payment",
       new UnexpectedPaymentTransactionError("not this payment"),
@@ -141,12 +141,20 @@ describe("classifyPaymentFailure", () => {
     expect(classifyPaymentFailure(error)).toEqual({ kind: "failed" });
   });
 
-  it("says not payable when the API says why", () => {
+  it.each([
+    { kind: "not-payable", problem: "expired" },
+    { kind: "busy" },
+    { kind: "rate-limited" },
+  ] as const)("gives the API's reason when it says why: %o", (refusal) => {
     expect(
-      classifyPaymentFailure(
-        new PaymentRequestError(409, { problem: "expired" }),
-      ),
-    ).toEqual({ kind: "not-payable", problem: "expired" });
+      classifyPaymentFailure(new PaymentRequestError(409, { refusal })),
+    ).toEqual(refusal);
+  });
+
+  it("says failed when the blockhash expired before sending", () => {
+    expect(
+      classifyPaymentFailure(sent(preflightFailure("BlockhashNotFound"))),
+    ).toEqual({ kind: "failed" });
   });
 });
 
