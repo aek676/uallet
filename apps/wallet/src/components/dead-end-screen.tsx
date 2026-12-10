@@ -11,10 +11,6 @@ type DeadEndScreenProps = {
   description: string;
 };
 
-/**
- * A screen with nothing to do (unknown page, a link that can't be paid): it
- * only leads home. `replace`, so back doesn't return here.
- */
 export function DeadEndScreen({ title, description }: DeadEndScreenProps) {
   return (
     <ResultScreen

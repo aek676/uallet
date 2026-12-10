@@ -34,8 +34,9 @@ export function PaymentLinkDialog({
   variant = "ghost",
   onOpenChange,
 }: PaymentLinkDialogProps) {
-  const linkId = useId();
-  const linkErrorId = useId();
+  const id = useId();
+  const linkId = `${id}-link`;
+  const linkErrorId = `${id}-link-error`;
 
   const schema = z.object({ link: createPaymentLinkSchema() });
 

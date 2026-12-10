@@ -6,10 +6,6 @@ import { cn } from "@repo/ui/lib/utils";
 import { useConnectedAccount } from "#/hooks/use-connected-account";
 import { initials } from "#/utils/initials";
 
-/**
- * The student's initials in a circle: there are no profile pictures. Size it
- * with `className` (`size-9` by default).
- */
 export function UserAvatar({ className }: { className?: string }) {
   const { user } = useConnectedAccount();
   const letters = initials(user.name ?? user.email ?? "");

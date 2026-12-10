@@ -27,9 +27,10 @@ type EmailLoginProps = {
 };
 
 export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
-  const emailId = useId();
-  const emailHintId = useId();
-  const emailErrorId = useId();
+  const id = useId();
+  const emailId = `${id}-email`;
+  const emailHintId = `${id}-email-hint`;
+  const emailErrorId = `${id}-email-error`;
 
   const form = useForm({
     defaultValues: {

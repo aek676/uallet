@@ -37,12 +37,13 @@ type ChargeFormProps = {
 export function ChargeForm({ onSubmit }: ChargeFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const amountId = useId();
-  const amountHintId = useId();
-  const amountErrorId = useId();
-  const conceptId = useId();
-  const conceptHintId = useId();
-  const conceptErrorId = useId();
+  const id = useId();
+  const amountId = `${id}-amount`;
+  const amountHintId = `${id}-amount-hint`;
+  const amountErrorId = `${id}-amount-error`;
+  const conceptId = `${id}-concept`;
+  const conceptHintId = `${id}-concept-hint`;
+  const conceptErrorId = `${id}-concept-error`;
 
   const form = useForm({
     defaultValues: {
