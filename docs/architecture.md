@@ -12,8 +12,8 @@ wallet signs: the merchant's QR is a Solana Pay transaction request to it. Its
 Postgres database stores requests, not money: merchants create charges
 (`POST /charges`), and the payer gets each one as a short link,
 `<API_PUBLIC_URL>/pay/<reference>`. Both apps report a payment they found, and
-the API re-verifies it on-chain before marking the charge paid. It sponsors
-the wallet's transaction fees: it signs every payment as fee payer.
+the API re-verifies it on-chain before marking the charge paid. It sponsors the
+wallet's transaction fees: it signs every payment as fee payer.
 
 ```mermaid
 flowchart LR
@@ -34,8 +34,8 @@ flowchart LR
   M -. "QR: solana: charge link" .-> W
 ```
 
-The QR code is the only channel between the apps: the merchant shows a Solana Pay
-link, the wallet reads it. Neither app calls the other.
+The QR code is the only channel between the apps: the merchant shows a Solana
+Pay link, the wallet reads it. Neither app calls the other.
 
 The workspaces and their dependencies are in the root [README](../README.md);
 Turborepo draws the graph from the manifests:
@@ -86,17 +86,35 @@ sequenceDiagram
   M->>M: show Paid
 ```
 
-- The merchant's page URL names only the charge's `reference`: the API serves the charge and the recipient comes from the logged-in merchant, so editing it can't redirect the payment.
-- The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer separate from the student, the `authority` of its only instruction, `TransferChecked`, with the reference as a read-only account). The wallet rebuilds it with that fee payer and the API's blockhash and signs only if the bytes match and the fee payer's signature is valid, keeping the API's blockhash (changing it would void the fee payer's signature).
-- Before signing, the API checks the transaction's shape (`findSponsoringProblem`) and spends a global budget; either failing is a 503 or 429 and nothing is signed. The wallet says to try again in a moment for both, and that the charge can't be paid for a 409. Fee errors are the university's problem, so the wallet shows them as `failed`.
-- The merchant detects the payment with `logsSubscribe` plus a one-second poll (it covers dropped notifications and payments that landed before subscribing), fetches it at `finalized` and runs `validatePayment`: it succeeded, includes the reference and the recipient's token accounts received exactly the amount. Anything else is ignored and the charge keeps waiting.
-- Either app reports the signature. The API doesn't trust it: it re-reads the transaction at `finalized` and validates it against the stored charge before one conditional `UPDATE` marks it paid. The first valid signature wins; the wallet reports at `confirmed`, so its report usually arrives first.
+- The merchant's page URL names only the charge's `reference`: the API serves
+  the charge and the recipient comes from the logged-in merchant, so editing it
+  can't redirect the payment.
+- The API builds the transaction with `buildPaymentTransaction` (v0, a fee payer
+  separate from the student, the `authority` of its only instruction,
+  `TransferChecked`, with the reference as a read-only account). The wallet
+  rebuilds it with that fee payer and the API's blockhash and signs only if the
+  bytes match and the fee payer's signature is valid, keeping the API's
+  blockhash (changing it would void the fee payer's signature).
+- Before signing, the API checks the transaction's shape
+  (`findSponsoringProblem`) and spends a global budget; either failing is a 503
+  or 429 and nothing is signed. The wallet says to try again in a moment for
+  both, and that the charge can't be paid for a 409. Fee errors are the
+  university's problem, so the wallet shows them as `failed`.
+- The merchant detects the payment with `logsSubscribe` plus a one-second poll
+  (it covers dropped notifications and payments that landed before subscribing),
+  fetches it at `finalized` and runs `validatePayment`: it succeeded, includes
+  the reference and the recipient's token accounts received exactly the amount.
+  Anything else is ignored and the charge keeps waiting.
+- Either app reports the signature. The API doesn't trust it: it re-reads the
+  transaction at `finalized` and validates it against the stored charge before
+  one conditional `UPDATE` marks it paid. The first valid signature wins; the
+  wallet reports at `confirmed`, so its report usually arrives first.
 
 ## API sessions
 
 The wallet proves who the user is with the MetaMask Embedded Wallets (Web3Auth)
-identity token, and trades it for a session of ours, because that token
-expires after 24 hours and the SDK doesn't refresh it:
+identity token, and trades it for a session of ours, because that token expires
+after 24 hours and the SDK doesn't refresh it:
 
 ```mermaid
 sequenceDiagram
@@ -142,31 +160,31 @@ sequenceDiagram
 - Two kinds of session, one key, different audience: a token of one kind never
   verifies as the other, so a student can't create charges and a merchant
   session can't get a payment built.
-- Merchant routes check the registry on every request through a 60-second
-  cache: a removed merchant loses access within a minute, with a 403 (not a
-  401, so the app doesn't open a new session). An RPC failure is a 503: no
-  session from stale data.
+- Merchant routes check the registry on every request through a 60-second cache:
+  a removed merchant loses access within a minute, with a 403 (not a 401, so the
+  app doesn't open a new session). An RPC failure is a 503: no session from
+  stale data.
 - The identity check is one injected function, the only piece the smart wallet
   replaces. Merchants will need registering again then: the registry attests
   addresses, and theirs change.
 
 ## Merchant registry
 
-Being a merchant means having an attestation from the university on the
-Solana Attestation Service (SAS): one per merchant, under the university's
-credential and the `merchant` schema, with the merchant's name. Its address is
-a PDA of the credential, the schema and the merchant's address, so anyone can
-find it from the address alone. `tools/registry` writes them, signed by the
-credential's authority; `@repo/payments/merchant-registry` reads them.
+Being a merchant means having an attestation from the university on the Solana
+Attestation Service (SAS): one per merchant, under the university's credential
+and the `merchant` schema, with the merchant's name. Its address is a PDA of the
+credential, the schema and the merchant's address, so anyone can find it from
+the address alone. `tools/registry` writes them, signed by the credential's
+authority; `@repo/payments/merchant-registry` reads them.
 
 It's on-chain, not in the API's database, because the entries are few, public,
 rarely changed and written by one authority: the wallet checks a merchant
 against the chain itself, so a compromised API can't invent a merchant or a
-name. Registering also creates the merchant's token account for
-`PAYMENT_TOKEN`, so the sponsored fee payer never creates accounts. The write
-transactions are built in `@repo/payments`, so a planned admin app (#55) can
-send the same ones as the CLI, signed by each admin's own wallet: the keys that
-sign registrations never live on a server.
+name. Registering also creates the merchant's token account for `PAYMENT_TOKEN`,
+so the sponsored fee payer never creates accounts. The write transactions are
+built in `@repo/payments`, so a planned admin app (#55) can send the same ones
+as the CLI, signed by each admin's own wallet: the keys that sign registrations
+never live on a server.
 
 Details: [`tools/registry`](../tools/registry/README.md).
 
@@ -200,32 +218,34 @@ Details: [`tools/registry`](../tools/registry/README.md).
   account. Web3Auth's own confirmation can't be turned on: it charges the whole
   fee to the student, who has no SOL, and blocks sponsored payments
   ([`@repo/embedded-wallet`](../packages/embedded-wallet/README.md#known-issues)).
-  The defence is keeping foreign code out of the page. The wallet shows the merchant's attested name, read when the charge
-  loads: a merchant removed afterwards is still shown, and can be paid, until
-  the screen reloads. The amount and concept come from the API; the byte check
-  ties the signed transaction to that charge.
-- **The API re-verifies every reported payment**, so marking paid doesn't
-  depend on the reporter. The merchant still validates in its browser to show
-  "Paid", but the API's refusal wins (409 `payment_pays_another_charge`: the
-  screen keeps waiting). Only a report the API doesn't answer in time still
-  shows "Paid" from the local validation.
+  The defence is keeping foreign code out of the page. The wallet shows the
+  merchant's attested name, read when the charge loads: a merchant removed
+  afterwards is still shown, and can be paid, until the screen reloads. The
+  amount and concept come from the API; the byte check ties the signed
+  transaction to that charge.
+- **The API re-verifies every reported payment**, so marking paid doesn't depend
+  on the reporter. The merchant still validates in its browser to show "Paid",
+  but the API's refusal wins (409 `payment_pays_another_charge`: the screen
+  keeps waiting). Only a report the API doesn't answer in time still shows
+  "Paid" from the local validation.
 - **"Already paid" is best effort on the wallet's screen.** Anyone can mention a
   reference in a transaction, and two devices can pay at once. The API's record
   is authoritative for builds (409 once a report verified the payment), but the
   wallet's pre-payment check doesn't wait for it.
 - **The public devnet RPC drops notifications and limits per IP.** A real
   deployment needs a dedicated RPC.
-- **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use v1.
-- **Only our wallet can pay a charge.** `GET` and `POST /pay/:reference` need our
-  session, so a generic Solana Pay wallet can't. The link must be HTTPS, except
-  to `localhost` in dev.
-- **Loading a charge and paying need the API.** If it or its RPC is down, nothing
-  is signed and trying again is safe.
+- **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use
+  v1.
+- **Only our wallet can pay a charge.** `GET` and `POST /pay/:reference` need
+  our session, so a generic Solana Pay wallet can't. The link must be HTTPS,
+  except to `localhost` in dev.
+- **Loading a charge and paying need the API.** If it or its RPC is down,
+  nothing is signed and trying again is safe.
 - **Rate limits** protect the routes that cost an RPC request, a signature or a
   row. They're keyed by the verified address (and, for builds, the charge's
   public reference), never by IP, and live in memory per process. Any wallet
-  session that knows a charge's reference can spend its shared build budget
-  and make its other payers wait: the price of capping the RPC work a link can
+  session that knows a charge's reference can spend its shared build budget and
+  make its other payers wait: the price of capping the RPC work a link can
   cause. Volumetric protection belongs to a reverse proxy. Numbers and
   reasoning: the [api README](../apps/api/README.md#rate-limits).
 
@@ -239,14 +259,15 @@ Details and numbers: the _Known issues_ sections of the
   need care in `@repo/payments`: with _default account state frozen_, a
   merchant's token account is born frozen and the transfer fails until the
   issuer thaws it, so registration must thaw it (ties into the merchant
-  registry). A _permanent delegate_ means holders trust the issuer not to move their balance.
+  registry). A _permanent delegate_ means holders trust the issuer not to move
+  their balance.
 - **Non-custodial smart wallet.** Replaces Web3Auth as another adapter of
   `@repo/embedded-wallet` (a folder in the package, an entry in each app's
   `src/lib/embedded-wallet.ts`): the login gate and the screens that read the
   account don't change. What changes beyond it is the payment flow: sponsoring
-  (the API must still be able to rebuild the transaction) and its shape (v1
-  may become possible). `validatePayment` already copes with smart-wallet shapes.
+  (the API must still be able to rebuild the transaction) and its shape (v1 may
+  become possible). `validatePayment` already copes with smart-wallet shapes.
 - **Fee payer key.** The university already pays the fees; the fee payer's key
   moves to a KMS (#54).
-- **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet).
-  If Web3Auth is still in use by then, its mainnet network too.
+- **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet). If
+  Web3Auth is still in use by then, its mainnet network too.
