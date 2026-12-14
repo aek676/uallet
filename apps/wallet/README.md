@@ -33,7 +33,6 @@ If a payment fails the screen says whether the money moved: not enough EURC, "no
 The camera needs `localhost` or HTTPS. Tunnel the dev server with [OpenTunnel](https://opentunnel.xyz):
 
 ```sh
-curl -fsSL https://opentunnel.xyz/install | sh   # once
 aube run dev --filter wallet
 opentunnel route add localhost:5173              # not a bare 5173: Vite may listen only on ::1
 ```

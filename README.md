@@ -17,7 +17,7 @@ Monorepo ([Turborepo](https://turborepo.dev) + [aube](https://aube.jdx.dev)) for
 
 ## Tooling
 
-aube installs everything and runs every script; don't use `bun install`, `bun add` or `bunx`. Node (the version in `devEngines`, which aube provides) runs the tooling, the dev servers and all tests. [Bun](https://bun.com) 1.4.x only runs `apps/api` and `tools/registry`: install it once (`curl -fsSL https://bun.com/install | bash`).
+aube installs everything and runs every script; don't use `bun install`, `bun add` or `bunx`. Node (the version in `devEngines`, which aube provides) runs the tooling, the dev servers and all tests. [Bun](https://bun.com) 1.4.x only runs `apps/api` and `tools/registry`. aube, Bun and [OpenTunnel](apps/wallet/README.md#on-a-phone) are pinned in [`mise.toml`](mise.toml): with [mise](https://mise.jdx.dev), run `mise trust && mise install` once (personal tools for this repo go in the git-ignored `mise.local.toml`); without it, install the same versions by hand.
 
 Type-checking is run by Oxlint (`--type-check`) as part of `lint`, not by `tsc`. Formatting is Oxfmt; env variables are [Varlock](https://varlock.dev) with development values in [Infisical](https://infisical.com).
 

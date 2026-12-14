@@ -56,8 +56,8 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
 
 Versions live in catalogs (`aube-workspace.yaml`); commit it with
 `package.json` and `aube-lock.yaml`. Bump `elysia` and `@elysiajs/eden`
-together. aube's version is pinned in `package.json#devEngines` and
-`.github/actions/setup/action.yml`.
+together. aube's version is pinned in `package.json#devEngines` (CI reads it from
+there) and in `mise.toml`, which holds only what aube can't install.
 
 ## PRs
 
