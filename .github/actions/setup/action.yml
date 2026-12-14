@@ -19,11 +19,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Read the aube version from package.json
+      id: aube
+      shell: bash
+      run: |
+        version="$(jq -er .devEngines.packageManager.version package.json)"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
     - name: Install aube, Node.js and dependencies
       uses: jdx/aube-action@c0d7e61d732be4362538a371e6d9a910d2cb5be8 # v1.1.2
       with:
-        # Keep in sync with `devEngines.packageManager` in package.json.
-        version: 2.10.1
+        version: ${{ steps.aube.outputs.version }}
         node-version: ${{ inputs.node-version }}
         run-install: true
         cache: true
