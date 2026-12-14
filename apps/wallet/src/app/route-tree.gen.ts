@@ -10,17 +10,20 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
-import { Route as AuthenticatedIndexRouteImport } from "./routes/_authenticated.index";
+import { Route as AuthenticatedTabsRouteImport } from "./routes/_authenticated._tabs";
 import { Route as AuthenticatedPayRouteImport } from "./routes/_authenticated.pay";
 import { Route as AuthenticatedScanRouteImport } from "./routes/_authenticated.scan";
+import { Route as AuthenticatedTabsIndexRouteImport } from "./routes/_authenticated._tabs.index";
+import { Route as AuthenticatedTabsHistoryRouteImport } from "./routes/_authenticated._tabs.history";
+import { Route as AuthenticatedTabsProfileRouteImport } from "./routes/_authenticated._tabs.profile";
+import { Route as AuthenticatedPaymentsSignatureRouteImport } from "./routes/_authenticated.payments.$signature";
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
   getParentRoute: () => rootRouteImport,
 } as any);
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: "/",
-  path: "/",
+const AuthenticatedTabsRoute = AuthenticatedTabsRouteImport.update({
+  id: "/_tabs",
   getParentRoute: () => AuthenticatedRoute,
 } as any);
 const AuthenticatedPayRoute = AuthenticatedPayRouteImport.update({
@@ -33,35 +36,73 @@ const AuthenticatedScanRoute = AuthenticatedScanRouteImport.update({
   path: "/scan",
   getParentRoute: () => AuthenticatedRoute,
 } as any);
+const AuthenticatedTabsIndexRoute = AuthenticatedTabsIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => AuthenticatedTabsRoute,
+} as any);
+const AuthenticatedTabsHistoryRoute =
+  AuthenticatedTabsHistoryRouteImport.update({
+    id: "/history",
+    path: "/history",
+    getParentRoute: () => AuthenticatedTabsRoute,
+  } as any);
+const AuthenticatedTabsProfileRoute =
+  AuthenticatedTabsProfileRouteImport.update({
+    id: "/profile",
+    path: "/profile",
+    getParentRoute: () => AuthenticatedTabsRoute,
+  } as any);
+const AuthenticatedPaymentsSignatureRoute =
+  AuthenticatedPaymentsSignatureRouteImport.update({
+    id: "/payments/$signature",
+    path: "/payments/$signature",
+    getParentRoute: () => AuthenticatedRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
-  "/": typeof AuthenticatedIndexRoute;
+  "/": typeof AuthenticatedTabsIndexRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
+  "/history": typeof AuthenticatedTabsHistoryRoute;
+  "/profile": typeof AuthenticatedTabsProfileRoute;
+  "/payments/$signature": typeof AuthenticatedPaymentsSignatureRoute;
 }
 export interface FileRoutesByTo {
+  "/": typeof AuthenticatedTabsIndexRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
-  "/": typeof AuthenticatedIndexRoute;
+  "/history": typeof AuthenticatedTabsHistoryRoute;
+  "/profile": typeof AuthenticatedTabsProfileRoute;
+  "/payments/$signature": typeof AuthenticatedPaymentsSignatureRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/_authenticated": typeof AuthenticatedRouteWithChildren;
+  "/_authenticated/_tabs": typeof AuthenticatedTabsRouteWithChildren;
   "/_authenticated/pay": typeof AuthenticatedPayRoute;
   "/_authenticated/scan": typeof AuthenticatedScanRoute;
-  "/_authenticated/": typeof AuthenticatedIndexRoute;
+  "/_authenticated/_tabs/history": typeof AuthenticatedTabsHistoryRoute;
+  "/_authenticated/_tabs/profile": typeof AuthenticatedTabsProfileRoute;
+  "/_authenticated/payments/$signature": typeof AuthenticatedPaymentsSignatureRoute;
+  "/_authenticated/_tabs/": typeof AuthenticatedTabsIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/pay" | "/scan";
+  fullPaths:
+    "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/pay" | "/scan" | "/";
+  to: "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
   id:
     | "__root__"
     | "/_authenticated"
+    | "/_authenticated/_tabs"
     | "/_authenticated/pay"
     | "/_authenticated/scan"
-    | "/_authenticated/";
+    | "/_authenticated/_tabs/history"
+    | "/_authenticated/_tabs/profile"
+    | "/_authenticated/payments/$signature"
+    | "/_authenticated/_tabs/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -77,11 +118,11 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/_authenticated/": {
-      id: "/_authenticated/";
-      path: "/";
+    "/_authenticated/_tabs": {
+      id: "/_authenticated/_tabs";
+      path: "";
       fullPath: "/";
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport;
+      preLoaderRoute: typeof AuthenticatedTabsRouteImport;
       parentRoute: typeof AuthenticatedRoute;
     };
     "/_authenticated/pay": {
@@ -98,19 +139,64 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedScanRouteImport;
       parentRoute: typeof AuthenticatedRoute;
     };
+    "/_authenticated/_tabs/": {
+      id: "/_authenticated/_tabs/";
+      path: "/";
+      fullPath: "/";
+      preLoaderRoute: typeof AuthenticatedTabsIndexRouteImport;
+      parentRoute: typeof AuthenticatedTabsRoute;
+    };
+    "/_authenticated/_tabs/history": {
+      id: "/_authenticated/_tabs/history";
+      path: "/history";
+      fullPath: "/history";
+      preLoaderRoute: typeof AuthenticatedTabsHistoryRouteImport;
+      parentRoute: typeof AuthenticatedTabsRoute;
+    };
+    "/_authenticated/_tabs/profile": {
+      id: "/_authenticated/_tabs/profile";
+      path: "/profile";
+      fullPath: "/profile";
+      preLoaderRoute: typeof AuthenticatedTabsProfileRouteImport;
+      parentRoute: typeof AuthenticatedTabsRoute;
+    };
+    "/_authenticated/payments/$signature": {
+      id: "/_authenticated/payments/$signature";
+      path: "/payments/$signature";
+      fullPath: "/payments/$signature";
+      preLoaderRoute: typeof AuthenticatedPaymentsSignatureRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
+    };
   }
 }
 
+interface AuthenticatedTabsRouteChildren {
+  AuthenticatedTabsHistoryRoute: typeof AuthenticatedTabsHistoryRoute;
+  AuthenticatedTabsProfileRoute: typeof AuthenticatedTabsProfileRoute;
+  AuthenticatedTabsIndexRoute: typeof AuthenticatedTabsIndexRoute;
+}
+
+const AuthenticatedTabsRouteChildren: AuthenticatedTabsRouteChildren = {
+  AuthenticatedTabsHistoryRoute: AuthenticatedTabsHistoryRoute,
+  AuthenticatedTabsProfileRoute: AuthenticatedTabsProfileRoute,
+  AuthenticatedTabsIndexRoute: AuthenticatedTabsIndexRoute,
+};
+
+const AuthenticatedTabsRouteWithChildren =
+  AuthenticatedTabsRoute._addFileChildren(AuthenticatedTabsRouteChildren);
+
 interface AuthenticatedRouteChildren {
+  AuthenticatedTabsRoute: typeof AuthenticatedTabsRouteWithChildren;
   AuthenticatedPayRoute: typeof AuthenticatedPayRoute;
   AuthenticatedScanRoute: typeof AuthenticatedScanRoute;
-  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute;
+  AuthenticatedPaymentsSignatureRoute: typeof AuthenticatedPaymentsSignatureRoute;
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedTabsRoute: AuthenticatedTabsRouteWithChildren,
   AuthenticatedPayRoute: AuthenticatedPayRoute,
   AuthenticatedScanRoute: AuthenticatedScanRoute,
-  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedPaymentsSignatureRoute: AuthenticatedPaymentsSignatureRoute,
 };
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -80,6 +80,61 @@ describe("createSampleStore", () => {
     expect(samples.getSnapshot()).toEqual([3, 4, 5]);
   });
 
+  it("replaces the samples with the same identity, as the newest", () => {
+    const samples = createSampleStore({
+      key: KEY,
+      limit: 3,
+      parse: parseNumber,
+      storage: memoryStorage(),
+      identity: (value) => value % 10,
+    });
+
+    for (const value of [1, 2, 11]) samples.add(value);
+
+    expect(samples.getSnapshot()).toEqual([2, 11]);
+  });
+
+  it("updates the stored sample, not the caller's copy", () => {
+    type Sample = { id: number; a?: string; b?: string };
+    const storage = memoryStorage();
+    const options = {
+      key: KEY,
+      limit: 3,
+      parse: (value: unknown): Sample | null =>
+        typeof value === "object" && value !== null && "id" in value
+          ? { ...value, id: Number(value.id) }
+          : null,
+      storage,
+      identity: (sample: Sample) => sample.id,
+    };
+    const tab = createSampleStore(options);
+    const otherTab = createSampleStore(options);
+    tab.add({ id: 1 });
+    const stale = tab.getSnapshot()[0];
+    if (stale === undefined) throw new Error("not added");
+
+    otherTab.update(stale, (latest) => ({ ...latest, a: "other tab" }));
+    tab.update(stale, (latest) => ({ ...latest, b: "this tab" }));
+
+    expect(tab.getSnapshot()).toEqual([
+      { id: 1, a: "other tab", b: "this tab" },
+    ]);
+  });
+
+  it("updates `sample` itself when none is stored", () => {
+    const samples = createSampleStore({
+      key: KEY,
+      limit: 3,
+      parse: parseNumber,
+      storage: memoryStorage(),
+      identity: (value) => value,
+    });
+
+    samples.update(1, (latest) => latest);
+
+    expect(samples.getSnapshot()).toEqual([1]);
+  });
+
   it("loads what a previous session stored", () => {
     expect(store(memoryStorage("[1,2]")).getSnapshot()).toEqual([1, 2]);
   });
@@ -191,5 +246,30 @@ describe("createSampleStore", () => {
     expect(samples.getSnapshot()).toEqual([1, 2]);
     unsubscribe();
     expect(window.handlers.size).toBe(0);
+  });
+
+  it("reads again what another tab wrote while nobody listened", () => {
+    stubWindowEvents();
+    const storage = memoryStorage("[1]");
+    const samples = store(storage);
+    samples.subscribe(() => {})();
+    const before = samples.getSnapshot();
+
+    storage.data.set(KEY, "[1,2]");
+    samples.subscribe(() => {});
+
+    expect(samples.getSnapshot()).toEqual([1, 2]);
+    expect(before).toEqual([1]);
+  });
+
+  it("keeps the snapshot when nothing changed while nobody listened", () => {
+    stubWindowEvents();
+    const samples = store(memoryStorage("[1]"));
+    samples.subscribe(() => {})();
+    const before = samples.getSnapshot();
+
+    samples.subscribe(() => {});
+
+    expect(samples.getSnapshot()).toBe(before);
   });
 });

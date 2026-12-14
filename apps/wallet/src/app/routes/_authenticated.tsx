@@ -5,7 +5,7 @@ import type { WalletSession } from "@repo/embedded-wallet/types";
 
 import { LoadErrorScreen } from "#/components/load-error-screen";
 import { LoadingScreen } from "#/components/loading-screen";
-import { LoginForm } from "#/features/auth/components/login-form";
+import { LoginScreen } from "#/features/auth/components/login-screen";
 import { ConnectedAccountProvider } from "#/hooks/use-connected-account";
 import { useWarmApiSession } from "#/hooks/use-warm-api-session";
 
@@ -25,7 +25,7 @@ function AuthenticatedLayout() {
 
   if (session.status === "error") return <LoadErrorScreen />;
   if (session.status === "loading") return <LoadingScreen />;
-  if (session.status === "logged-out") return <LoginForm />;
+  if (session.status === "logged-out") return <LoginScreen />;
   return <ConnectedLayout session={session} />;
 }
 
@@ -45,9 +45,7 @@ function ConnectedLayout({
       identity={identity}
       user={user}
     >
-      <div className="flex w-full max-w-sm flex-col gap-4">
-        <Outlet />
-      </div>
+      <Outlet />
     </ConnectedAccountProvider>
   );
 }

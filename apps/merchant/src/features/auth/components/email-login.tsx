@@ -1,11 +1,11 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { LoaderCircleIcon } from "lucide-react";
 import { useId } from "react";
 import { z } from "zod";
 
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Spinner } from "@repo/ui/components/spinner";
 
 import { emailSchema } from "#/features/auth/utils/email";
 import { m } from "#/paraglide/messages.js";
@@ -74,9 +74,9 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
           );
         }}
       </form.Field>
-      <Button type="submit" disabled={disabled}>
-        {pending && <LoaderCircleIcon className="animate-spin" />}
-        {m.continue()}
+      <Button type="submit" size="xl" disabled={disabled}>
+        {pending && <Spinner aria-hidden />}
+        {m.merchant_login_continue_email()}
       </Button>
     </form>
   );

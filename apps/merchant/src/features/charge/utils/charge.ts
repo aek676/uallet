@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import type { Address, Signature } from "@solana/kit";
 
 import type { Merchant } from "@repo/payments/merchant-registry";
 import type { TransferRequest } from "@repo/payments/solana-pay";
@@ -6,6 +6,13 @@ import type { TransferRequest } from "@repo/payments/solana-pay";
 import type { StoredCharge } from "#/features/charge/api/charge-schemas";
 
 /** A charge as the merchant app shows it: the API's record, to pay and watch. */
+/** A payment the API recorded for a charge. */
+export interface RecordedPayment {
+  signature: Signature;
+  /** In ms since the epoch. */
+  paidAt: number;
+}
+
 export interface Charge {
   reference: Address;
   request: TransferRequest;

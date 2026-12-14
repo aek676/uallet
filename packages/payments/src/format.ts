@@ -88,3 +88,13 @@ const dateTime = perLocale(
 export function formatDateTime(timestamp: number, locale: string): string {
   return dateTime(locale).format(timestamp);
 }
+
+const time = perLocale(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
+);
+
+/** The time of day in local time: `"09:05 AM"` in `en-US`, `"09:05"` in `es-ES`. */
+export function formatTime(timestamp: number, locale: string): string {
+  return time(locale).format(timestamp);
+}

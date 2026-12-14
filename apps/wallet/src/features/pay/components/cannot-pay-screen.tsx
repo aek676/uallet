@@ -1,0 +1,49 @@
+import { Link } from "@tanstack/react-router";
+import { InfoIcon, ShieldAlertIcon } from "lucide-react";
+
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
+import { Button } from "@repo/ui/components/button";
+
+import { CloseButton, HomeLink } from "#/components/flow-screen";
+import { ResultScreen } from "#/components/result-screen";
+import { m } from "#/paraglide/messages.js";
+
+type CannotPayScreenProps = {
+  /** Why: the link, the charge or its merchant. */
+  description: string;
+  onClose: () => void;
+};
+
+/** A code or link that can't be paid: nothing was, and nothing can be. */
+export function CannotPayScreen({
+  description,
+  onClose,
+}: CannotPayScreenProps) {
+  return (
+    <ResultScreen
+      tone="destructive"
+      icon={<ShieldAlertIcon />}
+      title={m.wallet_cannot_pay_title()}
+      description={<p>{description}</p>}
+      leading={<CloseButton onClick={onClose} />}
+      announce="alert"
+      actions={
+        <>
+          <Button
+            size="xl"
+            nativeButton={false}
+            render={<Link to="/scan" replace />}
+          >
+            {m.wallet_scan_again()}
+          </Button>
+          <HomeLink variant="ghost">{m.wallet_go_home()}</HomeLink>
+        </>
+      }
+    >
+      <Alert variant="info" role={undefined}>
+        <InfoIcon aria-hidden />
+        <AlertDescription>{m.wallet_cannot_pay_hint()}</AlertDescription>
+      </Alert>
+    </ResultScreen>
+  );
+}

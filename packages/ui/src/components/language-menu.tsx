@@ -1,4 +1,4 @@
-import { LanguagesIcon } from "lucide-react";
+import { GlobeIcon } from "lucide-react";
 
 import { Button } from "#components/button";
 import {
@@ -36,7 +36,7 @@ function LanguageMenu<T extends string>({
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="sm" aria-label={label} />}
       >
-        <LanguagesIcon />
+        <GlobeIcon />
         <span className="uppercase">{value}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">

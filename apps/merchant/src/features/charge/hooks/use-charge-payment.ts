@@ -53,9 +53,18 @@ export function useChargePayment(charge: Charge) {
         }
         const known = chargeTimings
           .getSnapshot()
-          .some((timing) => timing.signature === payment.signature);
-        if (!known) chargeTimings.add(toChargeTiming(payment));
-        return payment;
+          .findLast((timing) => timing.signature === payment.signature);
+        if (!known) {
+          chargeTimings.add(toChargeTiming(payment));
+          return payment;
+        }
+        // Found again after a reload: it was received when first detected.
+        return {
+          ...payment,
+          via: known.via,
+          noticedAt: known.noticedAt,
+          detectedAt: known.noticedAt + known.validateMs,
+        };
       }
     },
   );

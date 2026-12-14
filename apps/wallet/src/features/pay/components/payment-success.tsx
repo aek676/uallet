@@ -1,21 +1,19 @@
 import type { Signature } from "@solana/kit";
-import { CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
-import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+import { Amount } from "@repo/ui/components/amount";
+import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
+import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
+import { CloseButton, HomeLink } from "#/components/flow-screen";
+import { ResultScreen } from "#/components/result-screen";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { formatDuration, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { type PaymentTiming, totalMs } from "#/stores/payment-timings";
+import { shortenAddress } from "#/utils/shorten-address";
 
 type PaymentSuccessProps = {
   charge: PayableCharge;
@@ -30,41 +28,59 @@ export function PaymentSuccess({
   timing,
   onDone,
 }: PaymentSuccessProps) {
+  const { amount, message } = charge.request;
+
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader className="flex flex-col items-center gap-2 text-center">
-        <CircleCheckIcon className="size-12 text-primary" aria-hidden />
-        <CardTitle>{m.wallet_success_title()}</CardTitle>
-        {timing && (
-          <p className="text-sm text-muted-foreground">
-            {m.wallet_success_duration({
-              duration: formatDuration(totalMs(timing)),
-            })}
-          </p>
+    <ResultScreen
+      tone="success"
+      icon={<CheckIcon />}
+      title={m.wallet_success_title()}
+      // It replaces the confirmation screen without moving the focus.
+      announce="status"
+      titleClassName="text-success"
+      leading={<CloseButton onClick={onDone} />}
+      description={
+        <>
+          <Amount size="xl" render={<span />} className="my-1 text-foreground">
+            {formatEuros(amount, PAYMENT_TOKEN.decimals)}
+          </Amount>
+          <span className="flex items-center justify-center gap-1.5 text-base text-foreground">
+            <span className="min-w-0 wrap-anywhere">
+              {m.wallet_success_to({ merchant: charge.merchant.name })}
+            </span>
+            <VerifiedIcon
+              label={m.wallet_confirm_name_verified()}
+              className="size-4.5"
+            />
+          </span>
+          {timing && (
+            <span className="text-sm">
+              {m.wallet_success_duration({
+                duration: formatDuration(totalMs(timing)),
+              })}
+            </span>
+          )}
+        </>
+      }
+      actions={<HomeLink>{m.wallet_success_done()}</HomeLink>}
+    >
+      <DetailList>
+        {message && (
+          <DetailRow label={m.wallet_payment_concept()}>{message}</DetailRow>
         )}
-        <p className="text-5xl font-semibold tabular-nums">
-          {formatEuros(charge.request.amount, PAYMENT_TOKEN.decimals)}
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-col items-center gap-2 text-sm">
-        <p className="wrap-break-word text-muted-foreground">
-          {charge.merchant.name}
-        </p>
-        <a
-          href={getExplorerTransactionUrl(signature)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 underline underline-offset-4"
-        >
-          {m.view_in_explorer()}
-          <ExternalLinkIcon className="size-3.5" aria-hidden />
-        </a>
-      </CardContent>
-      <CardFooter>
-        <Button className="w-full" onClick={onDone}>
-          {m.wallet_success_done()}
-        </Button>
-      </CardFooter>
-    </Card>
+        <DetailRow label={m.wallet_payment_transaction()}>
+          <a
+            href={getExplorerTransactionUrl(signature)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-mono text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {shortenAddress(signature, 6)}
+            <ExternalLinkIcon aria-hidden className="size-3.5" />
+            <span className="sr-only">{m.view_in_explorer()}</span>
+          </a>
+        </DetailRow>
+      </DetailList>
+    </ResultScreen>
   );
 }

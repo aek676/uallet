@@ -3,18 +3,20 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@repo/ui/components/button";
 
-import { DeadEndCard } from "#/components/dead-end-card";
 import { ChargeChecking } from "#/features/charge/components/charge-checking";
+import { ChargeClosed } from "#/features/charge/components/charge-closed";
 import { ChargePaid } from "#/features/charge/components/charge-paid";
 import { ChargeQr } from "#/features/charge/components/charge-qr";
 import { useChargePayment } from "#/features/charge/hooks/use-charge-payment";
-import type { Charge } from "#/features/charge/utils/charge";
+import type { Charge, RecordedPayment } from "#/features/charge/utils/charge";
 import { m } from "#/paraglide/messages.js";
 
 type ChargePaymentProps = {
   charge: Charge;
   /** The API already recorded the payment, even if this screen expired. */
   knownPaid: boolean;
+  /** The payment the API recorded, if it had. */
+  recorded?: RecordedPayment;
   onClose: () => void;
   onCancel: () => Promise<void>;
 };
@@ -26,6 +28,7 @@ type ChargePaymentProps = {
 export function ChargePayment({
   charge,
   knownPaid,
+  recorded,
   onClose,
   onCancel,
 }: ChargePaymentProps) {
@@ -48,7 +51,12 @@ export function ChargePayment({
   // Paid first, whether the API said so or the watcher just found it.
   if (state.status === "paid") {
     return (
-      <ChargePaid charge={charge} payment={state.payment} onDone={onClose} />
+      <ChargePaid
+        charge={charge}
+        payment={state.payment}
+        recorded={recorded}
+        onDone={onClose}
+      />
     );
   }
 
@@ -73,17 +81,12 @@ export function ChargePayment({
   // stopped watcher stays restartable; a running one keeps listening.
   if (expired) {
     return (
-      <DeadEndCard
-        title={m.merchant_charge_expired_title()}
-        description={m.merchant_charge_expired_description()}
+      <ChargeClosed
+        reason="expired"
+        charge={charge}
         action={
           state.status === "error" ? (
-            <Button
-              variant="outline"
-              size="lg"
-              className="flex-1"
-              onClick={retry}
-            >
+            <Button variant="outline" size="xl" onClick={retry}>
               <RefreshCwIcon />
               {m.retry()}
             </Button>

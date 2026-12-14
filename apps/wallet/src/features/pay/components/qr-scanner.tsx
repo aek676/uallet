@@ -1,16 +1,12 @@
-import { LoaderCircleIcon } from "lucide-react";
+import { CameraOffIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Alert, AlertDescription } from "@repo/ui/components/alert";
 import { Button } from "@repo/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@repo/ui/components/card";
+import { Spinner } from "@repo/ui/components/spinner";
+import { cn } from "@repo/ui/lib/utils";
 
+import { PaymentLinkDialog } from "#/features/pay/components/payment-link-dialog";
 import {
   type QrScannerError,
   useQrScanner,
@@ -26,17 +22,33 @@ const ERROR_MESSAGES: Record<QrScannerError, () => string> = {
   failed: m.wallet_scan_error_failed,
 };
 
+const CORNERS = [
+  "-top-0.5 -left-0.5 rounded-tl-xl border-t-4 border-l-4",
+  "-top-0.5 -right-0.5 rounded-tr-xl border-t-4 border-r-4",
+  "-bottom-0.5 -left-0.5 rounded-bl-xl border-b-4 border-l-4",
+  "-right-0.5 -bottom-0.5 rounded-br-xl border-r-4 border-b-4",
+];
+
 type QrScannerProps = {
+  /** A code or a pasted link that is a charge. */
   onLink: (link: PaymentLink) => void;
   onCancel: () => void;
 };
 
+/**
+ * The camera, full screen, until it sees a charge's QR code. The sheet below
+ * takes a pasted link instead, which is also the way out when the camera
+ * can't start.
+ */
 export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [rejection, setRejection] = useState<string | null>(null);
+  const [typingLink, setTypingLink] = useState(false);
   const schema = createPaymentLinkSchema();
 
   const { error, scanning } = useQrScanner(videoRef, (values) => {
+    // A code seen behind the dialog would throw away the link being typed.
+    if (typingLink) return;
     const results = [...new Set(values)].map((value) =>
       schema.safeParse(value),
     );
@@ -55,43 +67,83 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
     }
   });
 
+  const problem = error ? ERROR_MESSAGES[error]() : rejection;
+
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{m.wallet_scan_title()}</CardTitle>
-        <CardDescription>{m.wallet_scan_description()}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {ERROR_MESSAGES[error]()}
-          </p>
-        ) : (
-          <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
-            <video
-              ref={videoRef}
-              muted
-              playsInline
-              className="size-full object-cover"
-            />
-            {!scanning && (
-              <output className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                <LoaderCircleIcon className="size-6 animate-spin" />
-              </output>
-            )}
-          </div>
-        )}
-        {rejection && !error && (
-          <p role="alert" className="text-sm text-destructive">
-            {rejection}
-          </p>
-        )}
-      </CardContent>
-      <CardFooter>
-        <Button variant="outline" className="w-full" onClick={onCancel}>
-          {error ? m.wallet_back() : m.cancel()}
+    // Scrolls on a short screen: the sheet below is the way out when the
+    // camera can't start, and must stay reachable.
+    <main className="fixed inset-0 flex flex-col overflow-x-hidden overflow-y-auto bg-foreground text-primary-foreground">
+      {!error && (
+        <video
+          ref={videoRef}
+          muted
+          playsInline
+          className="fixed inset-0 size-full object-cover"
+        />
+      )}
+      <header className="relative z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center bg-linear-to-b from-foreground/60 to-transparent px-4 pt-5 pb-3">
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label={m.wallet_close()}
+          className="size-11 rounded-full bg-foreground/30 text-primary-foreground backdrop-blur-md hover:bg-foreground/50 hover:text-primary-foreground"
+          onClick={onCancel}
+        >
+          <XIcon className="size-6" />
         </Button>
-      </CardFooter>
-    </Card>
+        <h1 className="text-center text-lg font-semibold tracking-tight">
+          {m.wallet_pay_scan_qr()}
+        </h1>
+      </header>
+      <section className="relative z-10 flex flex-1 flex-col items-center justify-center gap-7 overflow-hidden px-6 pb-8">
+        <div
+          aria-hidden
+          className="relative size-[min(16rem,45svh)] shrink-0 rounded-xl ring-[100vmax] ring-foreground/60"
+        >
+          {CORNERS.map((corner) => (
+            <div
+              key={corner}
+              className={cn(
+                "absolute size-8 border-primary-foreground",
+                corner,
+              )}
+            />
+          ))}
+          {error ? (
+            <div className="flex size-full items-center justify-center text-primary-foreground/70">
+              <CameraOffIcon className="size-10" />
+            </div>
+          ) : scanning ? (
+            <div className="animate-scan absolute inset-x-3 h-0.5 rounded-full bg-secondary motion-reduce:animate-none" />
+          ) : (
+            <div className="flex size-full items-center justify-center">
+              <Spinner className="size-7" />
+            </div>
+          )}
+        </div>
+        <p className="text-center text-sm font-medium drop-shadow-sm">
+          {m.wallet_scan_description()}
+        </p>
+      </section>
+      <section className="relative z-20 flex flex-col gap-3.5 rounded-t-2xl bg-card px-6 pt-6 pb-8 text-card-foreground shadow-lg">
+        <div
+          aria-hidden
+          className="mx-auto mb-1 h-1 w-10 rounded-full bg-input"
+        />
+        {problem && (
+          <Alert variant="destructive">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
+        )}
+        <PaymentLinkDialog
+          variant="outline"
+          onLink={onLink}
+          onOpenChange={setTypingLink}
+        />
+        <p className="text-center text-xs font-medium text-muted-foreground">
+          {m.wallet_scan_hint()}
+        </p>
+      </section>
+    </main>
   );
 }

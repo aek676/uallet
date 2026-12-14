@@ -1,13 +1,21 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { LoaderCircleIcon } from "lucide-react";
 import { useId } from "react";
 import { z } from "zod";
 
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Spinner } from "@repo/ui/components/spinner";
 
-import { universityEmailSchema } from "#/features/auth/utils/university-email";
+import {
+  UNIVERSITY_EMAIL_DOMAINS,
+  universityEmailSchema,
+} from "#/features/auth/utils/university-email";
 import { m } from "#/paraglide/messages.js";
 
 const emailLoginSchema = z.object({ email: universityEmailSchema });
@@ -19,8 +27,10 @@ type EmailLoginProps = {
 };
 
 export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
-  const emailId = useId();
-  const emailErrorId = useId();
+  const id = useId();
+  const emailId = `${id}-email`;
+  const emailHintId = `${id}-email-hint`;
+  const emailErrorId = `${id}-email-error`;
 
   const form = useForm({
     defaultValues: {
@@ -41,7 +51,7 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
         event.preventDefault();
         void form.handleSubmit();
       }}
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4"
     >
       <form.Field name="email">
         {(field) => {
@@ -49,7 +59,9 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
             field.state.meta.isTouched && !field.state.meta.isValid;
           return (
             <Field data-invalid={isInvalid}>
-              <FieldLabel htmlFor={emailId}>{m.login_email_label()}</FieldLabel>
+              <FieldLabel htmlFor={emailId}>
+                {m.wallet_login_email_label()}
+              </FieldLabel>
               <Input
                 id={emailId}
                 name={field.name}
@@ -62,21 +74,27 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
                 onBlur={field.handleBlur}
                 disabled={disabled}
                 aria-invalid={isInvalid}
-                aria-describedby={isInvalid ? emailErrorId : undefined}
+                aria-describedby={isInvalid ? emailErrorId : emailHintId}
               />
-              {isInvalid && (
+              {isInvalid ? (
                 <FieldError
                   id={emailErrorId}
                   errors={field.state.meta.errors}
                 />
+              ) : (
+                <FieldDescription id={emailHintId}>
+                  {m.wallet_login_email_hint({
+                    domain: UNIVERSITY_EMAIL_DOMAINS[0],
+                  })}
+                </FieldDescription>
               )}
             </Field>
           );
         }}
       </form.Field>
-      <Button type="submit" disabled={disabled}>
-        {pending && <LoaderCircleIcon className="animate-spin" />}
-        {m.continue()}
+      <Button type="submit" size="xl" disabled={disabled}>
+        {pending && <Spinner aria-hidden />}
+        {m.wallet_login_continue_email()}
       </Button>
     </form>
   );

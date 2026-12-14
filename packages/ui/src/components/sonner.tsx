@@ -5,7 +5,6 @@ import {
   OctagonXIcon,
   Loader2Icon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
@@ -17,13 +16,9 @@ const toasterStyle: React.CSSProperties & Record<`--${string}`, string> = {
 };
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme } = useTheme();
-  const toasterTheme: ToasterProps["theme"] =
-    theme === "light" || theme === "dark" ? theme : "system";
-
   return (
     <Sonner
-      theme={toasterTheme}
+      theme="light"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

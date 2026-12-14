@@ -13,6 +13,12 @@ export interface SampleStoreConfig<T> {
   parse: (value: unknown) => T | null;
   /** Defaults to `localStorage`. `null` keeps the samples in memory only. */
   storage?: SampleStorage | null;
+  /**
+   * What makes two samples the same one: adding a sample replaces those
+   * with its identity, so updates don't take the place of other samples.
+   * Without it, every sample is kept.
+   */
+  identity?: (sample: T) => unknown;
 }
 
 /**
@@ -26,8 +32,21 @@ export interface SampleStore<T> {
    */
   getSnapshot: () => readonly T[];
   subscribe: (listener: () => void) => () => void;
+  /** Appends `sample`, as the newest, replacing any with its `identity`. */
   add: (sample: T) => void;
+  /**
+   * Replaces the stored sample with `sample`'s `identity` with what `change`
+   * makes of it, as the newest; `sample` itself if none is stored. It reads
+   * storage first, so a field another tab wrote meanwhile isn't lost.
+   * Without `identity`, `change` gets `sample`.
+   */
+  update: (sample: T, change: (latest: T) => T) => void;
   clear: () => void;
+}
+
+/** Same JSON: a re-read that changed nothing keeps the snapshot. */
+function sameSamples<T>(a: readonly T[], b: readonly T[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function browserStorage(): SampleStorage | null {
@@ -51,6 +70,7 @@ export function createSampleStore<T>({
   limit,
   parse,
   storage,
+  identity,
 }: SampleStoreConfig<T>): SampleStore<T> {
   const listeners = new Set<() => void>();
   let samples: readonly T[] | undefined;
@@ -102,10 +122,29 @@ export function createSampleStore<T>({
     for (const listener of listeners) listener();
   }
 
+  function replace(sample: T, change: (latest: T) => T) {
+    // From storage, not this tab's copy: another tab may have added since.
+    const current = readStored() ?? getSnapshot();
+    if (!identity) {
+      write([...current, change(sample)].slice(-limit));
+      return;
+    }
+    const id = identity(sample);
+    const latest =
+      current.findLast((stored) => identity(stored) === id) ?? sample;
+    const others = current.filter((stored) => identity(stored) !== id);
+    write([...others, change(latest)].slice(-limit));
+  }
+
   return {
     getSnapshot,
     subscribe(listener) {
       if (listeners.size === 0) {
+        // Nobody listened for other tabs' writes since the last one left.
+        const stored = readStored();
+        if (stored !== null && !sameSamples(stored, getSnapshot())) {
+          samples = stored;
+        }
         globalThis.addEventListener?.("storage", onStorage);
       }
       listeners.add(listener);
@@ -117,8 +156,10 @@ export function createSampleStore<T>({
       };
     },
     add(sample) {
-      // From storage, not this tab's copy: another tab may have added since.
-      write([...(readStored() ?? getSnapshot()), sample].slice(-limit));
+      replace(sample, () => sample);
+    },
+    update(sample, change) {
+      replace(sample, change);
     },
     clear() {
       write([]);

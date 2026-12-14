@@ -136,18 +136,20 @@ export function classifyPaymentFailure(error: unknown): PaymentFailure {
     : { kind: "unknown", signature: error.signature };
 }
 
+/** A failure nothing was taken by: "unknown" has a screen of its own. */
+export type SettledFailure = Exclude<PaymentFailure, { kind: "unknown" }>;
+
 const FAILURE_MESSAGES: Record<
-  Exclude<PaymentFailure["kind"], "not-payable">,
+  Exclude<SettledFailure["kind"], "not-payable">,
   () => string
 > = {
   "no-funds": m.wallet_payment_failure_no_funds,
   failed: m.wallet_payment_failure_failed,
   busy: m.wallet_payment_failure_busy,
   "rate-limited": m.wallet_payment_failure_rate_limited,
-  unknown: m.wallet_payment_failure_unknown,
 };
 
-export function paymentFailureMessage(failure: PaymentFailure): string {
+export function paymentFailureMessage(failure: SettledFailure): string {
   return failure.kind === "not-payable"
     ? chargeProblemMessage(failure.problem)
     : FAILURE_MESSAGES[failure.kind]();
