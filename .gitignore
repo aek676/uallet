@@ -26,3 +26,6 @@ env.d.ts
 # Claude Code local state; the skills are links to .agents/skills
 .claude/*
 !.claude/skills/
+
+# Personal mise tools for this repo
+mise.local.toml

@@ -1,8 +1,8 @@
 # Uallet
 
 Uallet is a payment system for the University of Almería (UAL) campus. Members
-of the university pay campus merchants from a wallet on their phone, with a
-euro stablecoin on Solana.
+of the university pay campus merchants from a wallet on their phone, with a euro
+stablecoin on Solana.
 
 ## Why
 
@@ -13,15 +13,16 @@ coffee costs as little to process as a €50 purchase.
 
 ## Principle
 
-Users shouldn't need to know they are using a blockchain. They should see
-euros, a merchant's name and "Paid": no SOL, no addresses, no network fees. The
-university sponsors the network fee of every payment. Today's wallet still
-shows addresses: see [Today and planned](#today-and-planned).
+Users shouldn't need to know they are using a blockchain. They should see euros,
+a merchant's name and "Paid": no SOL, no addresses, no network fees. The
+university sponsors the network fee of every payment. Today's wallet still shows
+addresses: see [Today and planned](#today-and-planned).
 
 ## How it works
 
-1. **Top up** (planned). A member of the university pays euros into the campus bank
-   account and receives the same amount of the campus token in their wallet.
+1. **Top up** (planned). A member of the university pays euros into the campus
+   bank account and receives the same amount of the campus token in their
+   wallet.
 2. **Pay.** The merchant types the amount and shows a QR code. The payer scans
    it and confirms.
 3. **Get paid.** The merchant's screen shows "Paid" once the payment is final.
@@ -59,7 +60,8 @@ Which extensions the final token enables is still to be decided.
 | Cash out     | None                                                                                                                 | Merchants only                      |
 | Issuer       | Circle (EURC)                                                                                                        | To be defined (issuing, cash-out)   |
 
-Code layout and how the pieces fit together, and why: [architecture.md](architecture.md); each workspace's setup is in its README.
+Code layout and how the pieces fit together, and why:
+[architecture.md](architecture.md); each workspace's setup is in its README.
 
 ## Glossary
 

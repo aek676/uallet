@@ -1,10 +1,10 @@
 # AGENTS.md
 
 Turborepo + **aube** monorepo for a Solana (devnet) campus wallet. Before
-changing a workspace, read its README (and `docs/architecture.md` for
-payments); update it when you change what it describes. Lint errors explain
-the code conventions: fix them, don't disable rules (in `api`, only on the
-line, naming the rule and why).
+changing a workspace, read its README (and `docs/architecture.md` for payments);
+update it when you change what it describes. Lint errors explain the code
+conventions: fix them, don't disable rules (in `api`, only on the line, naming
+the rule and why).
 
 ## Commands
 
@@ -14,16 +14,19 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
 - Before finishing: `aube run format:fix && aube run lint && aube run test`
 - One package: `aube exec turbo run lint --filter=<pkg>`,
   `aube run test --filter <pkg> [file]`
-- Postgres tests: `aube run test:integration` (Docker). Tests that need a DB
-  go in `apps/api/test/`; `test` must never need one.
+- Postgres tests: `aube run test:integration` (Docker). Tests that need a DB go
+  in `apps/api/test/`; `test` must never need one.
 - No `tsc`: type errors come from `lint`. Fresh clone:
   `aube exec turbo run codegen`.
+- shadcn/ui components: run `aubx shadcn@latest add <component>` from
+  `packages/ui`, after `eval "$(aube activate zsh)"` (the shadcn CLI doesn't
+  support aube yet, #1).
 
 ## Never
 
 - Read or edit `.env.local`: read `.env.schema` or run `aube exec varlock load`.
-  New variable: `.env.schema` + placeholder in `.env.test`; ask the user for
-  the real value (Infisical). `VITE_*` ends up in the browser. Read variables
+  New variable: `.env.schema` + placeholder in `.env.test`; ask the user for the
+  real value (Infisical). `VITE_*` ends up in the browser. Read variables
   through `#/config/env`, whose `varlock/env` import must stay named `ENV`.
 - Run anything outside a test runner expecting `.env.test` values: without
   `APP_ENV=test` it is `development` and needs Infisical (root README).
@@ -40,13 +43,13 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
   Token program. Amounts are `bigint` base units.
 - The DB stores requests, not money. "Paid" is final and wins over
   `cancelled`/`expired`; cancel only pending charges.
-- Payments are built only in `buildPaymentTransaction`; the wallet rebuilds
-  and compares bytes, so `api` and `wallet` change together. Wallet
-  transactions: legacy or v0 (Web3Auth can't sign v1).
+- Payments are built only in `buildPaymentTransaction`; the wallet rebuilds and
+  compares bytes, so `api` and `wallet` change together. Wallet transactions:
+  legacy or v0 (Web3Auth can't sign v1).
 - Merchants: read only via `readMerchantAttestation`, write only with
   `tools/registry`; never from env.
-- A route that costs an RPC call, signature or row declares `rateLimit` keyed
-  by the verified `address`, plus 429 in `response` (exception:
+- A route that costs an RPC call, signature or row declares `rateLimit` keyed by
+  the verified `address`, plus 429 in `response` (exception:
   `POST /pay/:reference`, see the `apps/api` README).
 - `@repo/payments`: no UI, no network.
 - User text goes through Paraglide: key in **both** `en.json` and `es.json`,
@@ -54,10 +57,10 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
 
 ## Dependencies
 
-Versions live in catalogs (`aube-workspace.yaml`); commit it with
-`package.json` and `aube-lock.yaml`. Bump `elysia` and `@elysiajs/eden`
-together. aube's version is pinned in `package.json#devEngines` and
-`.github/actions/setup/action.yml`.
+Versions live in catalogs (`aube-workspace.yaml`); commit it with `package.json`
+and `aube-lock.yaml`. Bump `elysia` and `@elysiajs/eden` together. aube's
+version is pinned in `package.json#devEngines` (CI reads it from there) and in
+`mise.toml`, which holds only what aube can't install.
 
 ## PRs
 

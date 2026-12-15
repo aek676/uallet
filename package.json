@@ -25,7 +25,7 @@
   "devEngines": {
     "packageManager": {
       "name": "aube",
-      "version": "2.10.1"
+      "version": "2.12.0"
     },
     "runtime": {
       "name": "node",

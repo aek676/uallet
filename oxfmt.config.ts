@@ -2,7 +2,9 @@ import { defineConfig } from "oxfmt";
 
 export default defineConfig({
   printWidth: 80,
+  overrides: [{ files: ["*.md"], options: { proseWrap: "always" } }],
   ignorePatterns: [
+    ".agents/skills/**",
     "aube-lock.yaml",
     "apps/*/env.d.ts",
     "apps/*/src/app/route-tree.gen.ts",
