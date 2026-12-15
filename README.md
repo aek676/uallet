@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.png" alt="Uallet" width="120"></p>
+
 # Uallet
 
 Monorepo ([Turborepo](https://turborepo.dev) + [aube](https://aube.jdx.dev)) for
