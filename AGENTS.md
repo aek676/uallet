@@ -18,6 +18,9 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
   in `apps/api/test/`; `test` must never need one.
 - No `tsc`: type errors come from `lint`. Fresh clone:
   `aube exec turbo run codegen`.
+- shadcn/ui components: run `aubx shadcn@latest add <component>` from
+  `packages/ui`, after `eval "$(aube activate zsh)"` (the shadcn CLI doesn't
+  support aube yet, #1).
 
 ## Never
 

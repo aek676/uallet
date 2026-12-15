@@ -76,14 +76,3 @@ override a value locally, set it in that app's `.env.local`.
 `varlock reveal NAME` shows a secret without leaving it in the scrollback. The
 pre-commit hook runs `varlock scan --staged`, which blocks a commit containing
 the client secret.
-
-### Adding shadcn/ui components
-
-Run the CLI **from `packages/ui`**, with aube activated (the shadcn CLI doesn't
-support aube yet, [#1](https://github.com/aek676/uallet/issues/1)):
-
-```sh
-eval "$(aube activate zsh)"   # once per shell
-cd packages/ui
-aubx shadcn@latest add <component>
-```
