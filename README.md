@@ -74,7 +74,9 @@ aube exec varlock load            # validate and show the values (secrets masked
 
 Varlock prompts for the secret and stores it encrypted for this device.
 Infisical values are cached for an hour (`varlock load --clear-cache`). To
-override a value locally, set it in that app's `.env.local`.
+override a value locally, set it in that app's `.env.local`. A new git worktree
+(`git worktree add`, lazygit, Claude Code) gets a symlink to each of these
+`.env.local` files (Lefthook's `post-checkout` hook), so it needs no setup.
 `varlock reveal NAME` shows a secret without leaving it in the scrollback. The
 pre-commit hook runs `varlock scan --staged`, which blocks a commit containing
 the client secret.
