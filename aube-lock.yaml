@@ -13526,9 +13526,13 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  safe-buffer@5.1.2: {}
+  safe-buffer@5.1.2:
+    dependencies:
+      buffer: 6.0.3
 
-  safe-buffer@5.2.1: {}
+  safe-buffer@5.2.1:
+    dependencies:
+      buffer: 6.0.3
 
   safe-regex-test@1.1.0:
     dependencies:
