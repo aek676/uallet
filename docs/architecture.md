@@ -110,6 +110,27 @@ sequenceDiagram
   one conditional `UPDATE` marks it paid. The first valid signature wins; the
   wallet reports at `confirmed`, so its report usually arrives first.
 
+### Payments from a Swig wallet
+
+Built and checked in `@repo/payments`, but no app or route uses them yet (#52).
+The passkey signs a Swig instruction that carries the transfer, so the fee payer
+is the transaction's only Solana signer and the order is the opposite of
+today's: the wallet builds and signs first, and the API checks, signs and sends
+(#107).
+
+- **The API never signs the bytes it receives.** It takes from them the
+  passkey's answer and the blockhash, builds the payment of the stored charge
+  and compares (`checkSwigPayment`). Another amount, recipient, mint, reference,
+  wallet, role, limit or instruction gives other bytes.
+- **A signature pays once.** It carries the wallet's next counter, which Swig
+  accepts once, and the slot it was signed at, valid for 2,000 more (about 13
+  minutes). It doesn't cover the blockhash, so the API can send the same payment
+  again with a newer one.
+- **The browser's client data travels whole.** Swig can also rebuild it from
+  four known fields, which is what its SDK does, but then a browser that adds
+  another field can't pay.
+- `validatePayment` takes these payments without changes.
+
 ## API sessions
 
 The wallet proves who the user is with the MetaMask Embedded Wallets (Web3Auth)
@@ -234,8 +255,8 @@ Details: [`tools/registry`](../tools/registry/README.md).
   wallet's pre-payment check doesn't wait for it.
 - **The public devnet RPC drops notifications and limits per IP.** A real
   deployment needs a dedicated RPC.
-- **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use
-  v1.
+- **Web3Auth only signs `legacy` and v0 transactions**, so its payments can't
+  use v1. Swig's do: the API's fee payer signs them, not Web3Auth.
 - **Only our wallet can pay a charge.** `GET` and `POST /pay/:reference` need
   our session, so a generic Solana Pay wallet can't. The link must be HTTPS,
   except to `localhost` in dev.
