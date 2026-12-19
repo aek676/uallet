@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   passkeyPaymentFixtures,
   paymentSwigFixture,
+  swigDevnetPaymentFixtures,
 } from "@repo/payments/testing/payment-fixtures";
 import { createSoftwarePasskey } from "@repo/payments/testing/software-passkey";
 
@@ -139,7 +140,7 @@ describe("checkSwigPayment", () => {
     ).toMatchObject({ ok: true });
   });
 
-  it("accepts Bitwarden's signature in a payment that landed on devnet", async () => {
+  it("accepts Bitwarden's signature in a payment sent with Swig's other payload", async () => {
     const fixture = paymentSwigFixture;
     const real = {
       request: {
@@ -167,6 +168,38 @@ describe("checkSwigPayment", () => {
       }),
     ).toMatchObject({ ok: true });
   });
+
+  it.each(swigDevnetPaymentFixtures)(
+    "builds and accepts the payment that $passkey signed and landed on devnet",
+    async ({ message, assertion, ...fixture }) => {
+      const real = {
+        request: {
+          recipient: fixture.recipient,
+          amount: fixture.amount,
+          splToken: fixture.token.mint,
+          reference: fixture.reference,
+        },
+        wallet: fixture.wallet,
+        token: fixture.token,
+        feePayer: fixture.feePayer,
+      };
+      const transaction = await buildSwigPaymentTransaction({
+        ...real,
+        slot: fixture.signedSlot,
+        lifetime: { blockhash: fixture.blockhash, lastValidBlockHeight: 0n },
+        sign: () => Promise.resolve(assertion),
+      });
+
+      expect(transaction.messageBytes).toEqual(message);
+      expect(
+        await checkSwigPayment(getTransactionEncoder().encode(transaction), {
+          ...real,
+          currentSlot: fixture.landedSlot,
+          lifetime: apiLifetime,
+        }),
+      ).toMatchObject({ ok: true });
+    },
+  );
 
   it.each(passkeyPaymentFixtures)(
     "builds and accepts the payment signed by $passkey",
