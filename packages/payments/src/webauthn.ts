@@ -107,6 +107,22 @@ export function decodeWebAuthnPayload(
 
 const SHA256_SIZE = 32;
 
+// Authenticator data starts with the domain's SHA-256, then a byte of flags.
+const FLAGS_OFFSET = SHA256_SIZE;
+const USER_PRESENT = 0x01;
+const USER_VERIFIED = 0x04;
+
+/**
+ * Whether the passkey asked for the fingerprint, face or PIN, not only for a
+ * touch. It's optional in WebAuthn, and Swig doesn't look at it.
+ */
+export function isUserVerified({
+  authenticatorData,
+}: Pick<PasskeyAssertion, "authenticatorData">): boolean {
+  const flags = authenticatorData[FLAGS_OFFSET] ?? 0;
+  return (flags & USER_PRESENT) !== 0 && (flags & USER_VERIFIED) !== 0;
+}
+
 /** The bytes a passkey signs: its authenticator data, then the client data's SHA-256. */
 export async function getSignedMessage({
   authenticatorData,

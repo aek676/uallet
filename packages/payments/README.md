@@ -40,13 +40,18 @@ For the passkey wallet that replaces Web3Auth (#52). Why it works this way:
   inside. `sign` gets a 32-byte challenge and returns the passkey's answer;
   `readPasskeyAssertion` reads a browser's.
 - `checkSwigPayment`: what the API does before signing as fee payer. It takes
-  the passkey's answer and the blockhash from the received bytes, builds the
-  stored charge's payment with them, compares, and returns its own transaction
-  or a `SwigPaymentProblem`. The caller reads the passkey, its counter and the
-  current slot from the chain, and must simulate before sending: a wallet
-  without balance or allowance passes.
-- `payment` in its result builds the same payment again with another blockhash,
-  without the passkey, until the signature expires.
+  the passkey's answer from the received bytes, builds the stored charge's
+  payment with it, compares, and returns its own transaction, with the
+  `lifetime` it's given, or a `SwigPaymentProblem`. The caller reads the
+  passkey, its counter, the current slot and the blockhash from the chain, and
+  must simulate before sending: a wallet without balance or allowance passes. It
+  must also call `findTransferRequestProblem` with the wallet's address, not its
+  `config`: a payment to oneself passes too.
+- `rebuildSwigPayment`: builds the `payment` in that result again with another
+  blockhash, without the passkey, until the signature expires.
+- Two problems that aren't final: `not-yet-valid` can still be charged later,
+  and `wrong-counter` may mean that this same payment already landed, so look
+  for it by its reference.
 - Test helper: `testing/software-passkey`, which answers like a browser.
 - Real passkeys in `testing/payment-fixtures`: Bitwarden, in a payment that
   landed on devnet with Swig's other WebAuthn payload, and an iPhone's iCloud
