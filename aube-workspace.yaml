@@ -112,6 +112,22 @@ packageExtensions:
   "@metamask/connect-multichain":
     dependencies:
       debug: ^4.3.4
+  # Their types import these without declaring them. The type checker can't reach
+  # them either, so the types silently become `any` and lint fails, only locally
+  # (aube turns the global virtual store off in CI).
+  # Bump together with `@solana/kit`.
+  "@solana/instructions@8.6.0":
+    dependencies:
+      "@solana/addresses": 8.6.0
+  "@tanstack/react-form":
+    peerDependencies:
+      "@types/react": "*"
+  "@tanstack/react-router":
+    peerDependencies:
+      "@types/react": "*"
+  "@tanstack/react-router-devtools":
+    peerDependencies:
+      "@types/react": "*"
 
 # Reviewed install scripts that aren't needed.
 allowBuilds:
