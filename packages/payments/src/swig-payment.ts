@@ -77,7 +77,10 @@ export async function getSwigWalletAddress(config: Address): Promise<Address> {
   return wallet;
 }
 
-/** Signs a 32-byte WebAuthn challenge with the wallet's passkey. */
+/**
+ * Signs a 32-byte WebAuthn challenge with the wallet's passkey. It must ask for
+ * `userVerification: "required"`: `checkSwigPayment` refuses anything less.
+ */
 export type SignWithPasskey = (
   challenge: Uint8Array,
 ) => Promise<PasskeyAssertion>;

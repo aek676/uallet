@@ -30,6 +30,7 @@ import {
 } from "./swig-payment";
 import {
   checkSwigPayment,
+  rebuildSwigPayment,
   type SwigPaymentExpectation,
 } from "./swig-payment-check";
 import { buildPaymentTransaction } from "./transfer";
@@ -39,6 +40,11 @@ const passkey = createSoftwarePasskey();
 const lifetime = {
   blockhash: blockhash("EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"),
   lastValidBlockHeight: 1_000n,
+};
+/** The API's own, newer than the wallet's. */
+const apiLifetime = {
+  blockhash: blockhash("4NxcwpwRsrXLFX6knGRmw6dP8N8zGZPmqkhVyB3WvRQ3"),
+  lastValidBlockHeight: 2_000n,
 };
 const SIGNED_SLOT = 1_000n;
 
@@ -68,6 +74,7 @@ const expected: SwigPaymentExpectation = {
   feePayer,
   token: EURC,
   currentSlot: SIGNED_SLOT + 10n,
+  lifetime: apiLifetime,
 };
 
 async function wire(changes: Partial<SwigPaymentTransactionInput> = {}) {
@@ -103,34 +110,21 @@ const extraInstruction: Instruction = {
 };
 
 describe("checkSwigPayment", () => {
-  it("accepts the payment of the charge and returns the one it built", async () => {
-    const transaction = await buildSwigPaymentTransaction(payment);
-    const result = await checkSwigPayment(
-      getTransactionEncoder().encode(transaction),
-      expected,
-    );
-
-    if (!result.ok) throw new Error(result.problem);
-    expect(result.transaction.messageBytes).toEqual(transaction.messageBytes);
-    expect(result.transaction.signatures).toEqual({ [feePayer]: null });
-    expect(result.payment.slot).toBe(SIGNED_SLOT);
-  });
-
-  it("gives what's needed to send it again with another blockhash", async () => {
+  it("accepts the payment of the charge and returns it with our blockhash", async () => {
     const result = await checkSwigPayment(await wire(), expected);
+
     if (!result.ok) throw new Error(result.problem);
-    const { slot, assertion } = result.payment;
-
-    const again = await wire({
-      slot,
-      sign: () => Promise.resolve(assertion),
-      lifetime: {
-        blockhash: blockhash("4NxcwpwRsrXLFX6knGRmw6dP8N8zGZPmqkhVyB3WvRQ3"),
-        lastValidBlockHeight: 2_000n,
-      },
-    });
-
-    expect(await checkSwigPayment(again, expected)).toMatchObject({ ok: true });
+    const { slot, counter, assertion } = result.payment;
+    expect({ slot, counter }).toEqual({ slot: SIGNED_SLOT, counter: 5 });
+    expect(result.transaction).toEqual(
+      await buildSwigPaymentTransaction({
+        ...payment,
+        sign: () => Promise.resolve(assertion),
+        lifetime: apiLifetime,
+      }),
+    );
+    expect(result.transaction.lifetimeConstraint).toEqual(apiLifetime);
+    expect(result.transaction.signatures).toEqual({ [feePayer]: null });
   });
 
   it("accepts a browser that adds fields to the client data", async () => {
@@ -169,6 +163,7 @@ describe("checkSwigPayment", () => {
       await checkSwigPayment(bytes, {
         ...real,
         currentSlot: fixture.landedSlot,
+        lifetime: apiLifetime,
       }),
     ).toMatchObject({ ok: true });
   });
@@ -188,6 +183,7 @@ describe("checkSwigPayment", () => {
         await checkSwigPayment(getTransactionEncoder().encode(transaction), {
           ...fixture,
           currentSlot: signedSlot,
+          lifetime: apiLifetime,
         }),
       ).toMatchObject({ ok: true });
     },
@@ -283,7 +279,7 @@ describe("checkSwigPayment", () => {
   it.each([
     ["accepts the last valid slot", 2_000n, null],
     ["refuses it one slot later", 2_001n, "expired"],
-    ["refuses a slot that hasn't come", -1n, "expired"],
+    ["tells apart a slot that hasn't come", -1n, "not-yet-valid"],
   ])("%s", async (_, age, problem) => {
     const result = await checkSwigPayment(await wire(), {
       ...expected,
@@ -336,6 +332,22 @@ describe("checkSwigPayment", () => {
     ).toEqual({ ok: false, problem: "invalid-signature" });
   });
 
+  it.each([
+    ["nothing", 0x00],
+    ["only presence", 0x01],
+    ["only verification", 0x04],
+  ])("refuses a passkey that confirms %s", async (_, flags) => {
+    const other = createSoftwarePasskey({}, { flags });
+    const wallet = { ...payment.wallet, passkey: other.publicKey };
+
+    expect(
+      await checkSwigPayment(await wire({ wallet, sign: other.sign }), {
+        ...expected,
+        wallet,
+      }),
+    ).toEqual({ ok: false, problem: "user-not-verified" });
+  });
+
   it("refuses a blank signature and client data that isn't JSON", async () => {
     const blank = await wire({
       sign: async (challenge) => ({
@@ -382,5 +394,56 @@ describe("checkSwigPayment", () => {
         problem: "unreadable",
       });
     }
+  });
+});
+
+async function acceptedPayment() {
+  const result = await checkSwigPayment(await wire(), expected);
+  if (!result.ok) throw new Error(result.problem);
+  return result.payment;
+}
+
+describe("rebuildSwigPayment", () => {
+  const newer = {
+    blockhash: blockhash("CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8"),
+    lastValidBlockHeight: 3_000n,
+  };
+  const { request, token } = payment;
+
+  it("gives the same payment with another blockhash, even if the wallet's counter moved", async () => {
+    const signed = await acceptedPayment();
+    const wallet = { ...payment.wallet, counter: signed.counter };
+    const again = await rebuildSwigPayment(signed, {
+      request,
+      token,
+      feePayer,
+      wallet,
+      lifetime: newer,
+    });
+
+    expect(again.lifetimeConstraint).toEqual(newer);
+    expect(
+      await checkSwigPayment(getTransactionEncoder().encode(again), expected),
+    ).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["charge", { request: { ...request, amount: 1n } }, {}],
+    ["counter", {}, { counter: 6 }],
+    ["slot", {}, { slot: SIGNED_SLOT + 1n }],
+  ])("throws with another %s", async (_, input, signed) => {
+    await expect(
+      rebuildSwigPayment(
+        { ...(await acceptedPayment()), ...signed },
+        {
+          request,
+          token,
+          feePayer,
+          wallet: payment.wallet,
+          lifetime: newer,
+          ...input,
+        },
+      ),
+    ).rejects.toThrow("The passkey didn't sign this payment");
   });
 });
