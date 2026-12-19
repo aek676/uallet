@@ -53,10 +53,10 @@ For the passkey wallet that replaces Web3Auth (#52). Why it works this way:
   and `wrong-counter` may mean that this same payment already landed, so look
   for it by its reference.
 - Test helper: `testing/software-passkey`, which answers like a browser.
-- Real passkeys in `testing/payment-fixtures`: Bitwarden, in payments that
-  landed on devnet with our WebAuthn payload and with Swig's other one, and an
-  iPhone's iCloud Keychain and Bitwarden with ours, on a local fork of devnet.
-  Not tried: Android (#107).
+- Real passkeys in `testing/payment-fixtures`: Bitwarden on a computer and
+  Chrome on Android, in payments that landed on devnet with our WebAuthn
+  payload; Bitwarden with Swig's other one, also on devnet; and an iPhone's
+  iCloud Keychain and Bitwarden with ours, on a local fork of devnet.
 
 Good to know:
 
