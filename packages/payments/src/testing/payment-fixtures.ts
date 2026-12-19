@@ -3,6 +3,7 @@ import {
   address,
   blockhash,
   getBase64Encoder,
+  type ReadonlyUint8Array,
   type Signature,
   signature,
   stringifiedBigInt,
@@ -27,11 +28,28 @@ import paymentOneEurcJson from "../fixtures/payment-1-eurc.json";
 import paymentCreatesAccountJson from "../fixtures/payment-creates-account.json";
 import paymentSwigJson from "../fixtures/payment-swig.json";
 import paymentJson from "../fixtures/payment.json";
+import swigDevnetPaymentsJson from "../fixtures/swig-devnet-payments.json";
 
 /** Real devnet payments from the wallet app to the merchant app. */
 const MERCHANT = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
 
-type FixtureJson = typeof paymentJson;
+type BalanceJson = (typeof paymentJson)["meta"]["preTokenBalances"][number];
+
+type FixtureJson = Omit<typeof paymentJson, "meta"> & {
+  meta: Omit<
+    (typeof paymentJson)["meta"],
+    "preTokenBalances" | "postTokenBalances"
+  > &
+    Record<
+      "preTokenBalances" | "postTokenBalances",
+      (Omit<BalanceJson, "uiTokenAmount"> & {
+        // The RPC gives `null` for an empty account.
+        uiTokenAmount: Omit<BalanceJson["uiTokenAmount"], "uiAmount"> & {
+          uiAmount: number | null;
+        };
+      })[]
+    >;
+};
 
 /** A real payment, as the API checks a reported transaction. */
 export interface PaymentFixture {
@@ -206,3 +224,42 @@ export const passkeyPaymentFixtures = passkeyPaymentsJson.map((json) => ({
   }),
   message: fromBase64(json.message),
 }));
+
+/**
+ * 1.20 of a Token-2022 test token each, on devnet, built by
+ * `buildSwigPaymentTransaction` and signed by a real passkey. `message` is what
+ * landed, as the RPC serves it.
+ */
+export const swigDevnetPaymentFixtures = swigDevnetPaymentsJson.map(
+  (
+    json,
+  ): SwigPaymentFixture & { passkey: string; message: ReadonlyUint8Array } => ({
+    passkey: json.passkey,
+    transaction: { ...load(json), blockTime: BigInt(json.blockTime) },
+    signature: signature(json.signature),
+    reference: referencesOf(json),
+    amount: 1_200_000n,
+    recipient: address(json.recipient),
+    token: {
+      mint: address(json.mint),
+      decimals: 6,
+      symbol: "TEST",
+      programAddress: TOKEN_2022_PROGRAM_ADDRESS,
+    },
+    feePayer: address(json.feePayer),
+    blockhash: blockhash(json.blockhash),
+    wallet: {
+      config: address(json.wallet.config),
+      passkey: fromBase64(json.wallet.passkey),
+      counter: json.wallet.counter,
+    },
+    signedSlot: BigInt(json.signedSlot),
+    landedSlot: BigInt(json.slot),
+    assertion: {
+      authenticatorData: fromBase64(json.assertion.authenticatorData),
+      clientDataJson: fromBase64(json.assertion.clientDataJson),
+      signature: fromBase64(json.assertion.signature),
+    },
+    message: fromBase64(json.message),
+  }),
+);
