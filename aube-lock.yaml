@@ -6538,8 +6538,8 @@ packages:
     resolution: {integrity: sha512-7wjKAvVXYOJsbmUgkWbnhPD4bFpkqrUR0++XOjpGFmqDqsqV1CI93VTraeExLxpjxEqrWgFoSRZu1ihjLWfkAA==}
     engines: {node: '>=10.0.0'}
 
-  socket.io-parser@4.2.7:
-    resolution: {integrity: sha512-IH/iSeO9T6gz1KkFleGDWkG9N3dl4jXVYUtMhIqH10Md0ttMer8nUNWiP1DKuNrybD2xBrixLJdCC9J6ECoYkg==}
+  socket.io-parser@4.2.8:
+    resolution: {integrity: sha512-MaEK2iu9n/P98lbHyfUbP5nOHpHjH263/awehFrMBuWGFtyc9p+UkdNDZ0/lk+YAJQQC10832Kn3KG2DXyGvwg==}
     engines: {node: '>=10.0.0'}
 
   socks@2.8.11:
@@ -7831,6 +7831,7 @@ snapshots:
       bowser: 2.15.1
       buffer: 6.0.3
       cross-fetch: 4.1.0
+      debug: 4.4.3
       eciesjs: 0.4.17
       eventemitter3: 5.0.4
       pako: 2.2.0
@@ -10380,7 +10381,7 @@ snapshots:
       '@toruslabs/fetch-node-details': 16.1.1(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       '@toruslabs/http-helpers': 9.0.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       '@toruslabs/metadata-helpers': 8.2.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
-      '@toruslabs/session-manager': 5.6.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
+      '@toruslabs/session-manager': 5.6.0(@sentry/core@10.78.2)
       '@toruslabs/torus.js': 17.2.3(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       bowser: 2.15.1
       deepmerge: 4.3.1
@@ -10489,15 +10490,15 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@toruslabs/session-manager@5.6.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)':
+  '@toruslabs/session-manager@5.6.0(@sentry/core@10.78.2)':
     dependencies:
+      '@babel/runtime': 7.29.20
       '@toruslabs/eccrypto': 7.0.0
       '@toruslabs/http-helpers': 9.0.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       '@toruslabs/metadata-helpers': 8.2.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
     optionalDependencies:
       '@rollup/rollup-linux-x64-gnu': 4.71.1
     transitivePeerDependencies:
-      - '@babel/runtime'
       - '@sentry/core'
 
   '@toruslabs/torus.js@17.2.3(@babel/runtime@7.29.20)(@sentry/core@10.78.2)':
@@ -11169,7 +11170,7 @@ snapshots:
       '@toruslabs/ffjavascript': 6.0.0(@babel/runtime@7.29.20)
       '@toruslabs/metadata-helpers': 8.2.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       '@toruslabs/secure-pub-sub': 4.3.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
-      '@toruslabs/session-manager': 5.6.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
+      '@toruslabs/session-manager': 5.6.0(@sentry/core@10.78.2)
       color: 5.0.3
       deep-freeze-strict: 1.1.1
       events: 3.3.0
@@ -11206,7 +11207,7 @@ snapshots:
       '@toruslabs/loglevel-sentry': 9.0.0(@babel/runtime@7.29.20)
       '@toruslabs/metadata-helpers': 8.2.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
       '@toruslabs/secure-pub-sub': 4.3.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
-      '@toruslabs/session-manager': 5.6.0(@babel/runtime@7.29.20)(@sentry/core@10.78.2)
+      '@toruslabs/session-manager': 5.6.0(@sentry/core@10.78.2)
       '@wallet-standard/app': 1.1.1
       '@wallet-standard/base': 1.1.1
       '@wallet-standard/features': 1.1.1
@@ -13421,13 +13422,13 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
       engine.io-client: 6.6.9
-      socket.io-parser: 4.2.7
+      socket.io-parser: 4.2.8
     transitivePeerDependencies:
       - bufferutil
       - supports-color
       - utf-8-validate
 
-  socket.io-parser@4.2.7:
+  socket.io-parser@4.2.8:
     dependencies:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
