@@ -45,6 +45,9 @@ catalogs:
     "@solana-program/token": 0.18.0
     "@solana/attestation": 2.1.0
     "@solana/wallet-account-signer": 8.6.0
+    # Still on Kit 2: `@repo/payments` converts its instructions to Kit 8.
+    "@swig-wallet/lib": 3.0.0
+    "@noble/curves": 2.5.1
     "@wallet-standard/ui-registry": 1.1.1
   wallet:
     "@web3auth/no-modal": 11.4.3
