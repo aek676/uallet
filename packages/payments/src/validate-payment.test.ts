@@ -10,6 +10,7 @@ import {
   paymentFixture,
   paymentOneEurcFixture,
   paymentSwigFixture,
+  swigDevnetPaymentFixtures,
 } from "./testing/payment-fixtures";
 import { type PaymentTransaction, validatePayment } from "./validate-payment";
 
@@ -58,18 +59,18 @@ describe("validatePayment", () => {
     );
   });
 
-  it("accepts a payment from a Swig wallet, with the transfer inside its instruction", () => {
-    const { transaction, reference, recipient, amount, token } =
-      paymentSwigFixture;
-
-    expect(
-      validatePayment(
-        transaction,
-        { recipient, amount, splToken: token.mint, reference },
-        token,
-      ),
-    ).toEqual({ valid: true });
-  });
+  it.each([paymentSwigFixture, ...swigDevnetPaymentFixtures])(
+    "accepts a payment from a Swig wallet, with the transfer inside its instruction ($signature)",
+    ({ transaction, reference, recipient, amount, token }) => {
+      expect(
+        validatePayment(
+          transaction,
+          { recipient, amount, splToken: token.mint, reference },
+          token,
+        ),
+      ).toEqual({ valid: true });
+    },
+  );
 
   it("rejects a transaction without metadata", () => {
     const tx = { ...copy(payment), meta: null };
