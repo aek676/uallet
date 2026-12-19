@@ -17,10 +17,12 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>) {
 /**
  * A passkey without a device, which answers as a browser does: authenticator
  * data, client data and a DER signature. `clientData` adds or replaces fields
- * of the JSON. `paymentSwigFixture` has a real one's answer.
+ * of the JSON, and `flags` replaces the authenticator data's: by default
+ * present, verified and synced. `paymentSwigFixture` has a real one's answer.
  */
 export function createSoftwarePasskey(
   clientData: Record<string, unknown> = {},
+  { flags = 0x1d } = {},
 ): SoftwarePasskey {
   const secretKey = p256.utils.randomSecretKey();
   return {
@@ -29,8 +31,8 @@ export function createSoftwarePasskey(
       const encoder = new TextEncoder();
       const authenticatorData = new Uint8Array([
         ...(await sha256(encoder.encode("localhost"))),
-        // Flags (present, verified, synced), then a signature counter of 0.
-        0x1d,
+        flags,
+        // A signature counter of 0.
         0,
         0,
         0,

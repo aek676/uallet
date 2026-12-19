@@ -119,13 +119,21 @@ today's: the wallet builds and signs first, and the API checks, signs and sends
 (#107).
 
 - **The API never signs the bytes it receives.** It takes from them the
-  passkey's answer and the blockhash, builds the payment of the stored charge
-  and compares (`checkSwigPayment`). Another amount, recipient, mint, reference,
-  wallet, role, limit or instruction gives other bytes.
+  passkey's answer, builds the payment of the stored charge and compares
+  (`checkSwigPayment`). Another amount, recipient, mint, reference, wallet,
+  role, limit or instruction gives other bytes. What it signs has its own
+  blockhash: the wallet's is from before the passkey prompt and lasts only 150
+  blocks.
 - **A signature pays once.** It carries the wallet's next counter, which Swig
-  accepts once, and the slot it was signed at, valid for 2,000 more (about 13
-  minutes). It doesn't cover the blockhash, so the API can send the same payment
-  again with a newer one.
+  accepts once, and the slot it was signed at, valid for 2,000 more. It doesn't
+  cover the blockhash, so the API can send the same payment again with a newer
+  one (`rebuildSwigPayment`).
+- **Count slots, not minutes.** 2,000 slots were about 8 minutes on devnet in
+  December 2026 (240 ms each), and get shorter as Solana cuts its slot time. A
+  payment has expired only when the chain's slot says so.
+- **The passkey must verify the person**, with fingerprint, face or PIN. Swig
+  doesn't check it, so the API does. It doesn't stop someone who changes the app
+  and sends the transaction without our API.
 - **The browser's client data travels whole.** Swig can also rebuild it from
   four known fields, which is what its SDK does, but then a browser that adds
   another field can't pay.
