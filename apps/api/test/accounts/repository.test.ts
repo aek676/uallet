@@ -1,0 +1,109 @@
+import { sql } from "kysely";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { newAccountNumber } from "#/lib/account-number";
+import type { Db } from "#/lib/db/index";
+import { createAccountsRepository } from "#/routes/accounts/repository";
+import { accountsRepositoryContract } from "#/routes/accounts/testing/repository-contract";
+import { createMigratedTestDatabase } from "#test/database";
+
+describe("the Postgres accounts repository", () => {
+  accountsRepositoryContract(async () => {
+    const db = await createMigratedTestDatabase();
+    return { repository: createAccountsRepository(db) };
+  });
+
+  it("reads back the day an account was created as text, not a Date", async () => {
+    const db = await createMigratedTestDatabase();
+    const repository = createAccountsRepository(db);
+    const email = new Uint8Array(32).fill(1);
+    await repository.findOrCreateAccount({
+      number: newAccountNumber(),
+      wallet_number: 1,
+      email_hmac: email,
+      email_encrypted: new Uint8Array(40),
+      created_on: "2026-12-20",
+    });
+
+    await expect(repository.findAccountByEmail(email)).resolves.toMatchObject({
+      created_on: "2026-12-20",
+    });
+  });
+});
+
+// What only the database checks: a row the code would never write.
+describe("the accounts and email_codes tables", () => {
+  let db: Db;
+
+  beforeEach(async () => {
+    db = await createMigratedTestDatabase();
+  });
+
+  function insert(table: string, values: Record<string, unknown>) {
+    return sql`
+      INSERT INTO
+        ${sql.table(table)} (${sql.join(Object.keys(values).map((column) => sql.id(column)))})
+      VALUES
+        (${sql.join(Object.values(values))})
+    `.execute(db);
+  }
+
+  const account = (row: Record<string, unknown> = {}) =>
+    insert("accounts", {
+      number: newAccountNumber(),
+      wallet_number: 1,
+      email_hmac: new Uint8Array(32).fill(1),
+      email_encrypted: new Uint8Array(30),
+      created_on: "2026-12-20",
+      ...row,
+    });
+
+  const code = (row: Record<string, unknown> = {}) =>
+    insert("email_codes", {
+      email_hmac: new Uint8Array(32).fill(1),
+      code_hash: new Uint8Array(32).fill(2),
+      attempts: 0,
+      expires_at: new Date("2026-12-20T12:10:00Z"),
+      ...row,
+    });
+
+  it("takes valid rows", async () => {
+    await expect(account()).resolves.toBeDefined();
+    await expect(code()).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["wallet number 0", { wallet_number: 0 }],
+    ["an email HMAC that isn't 32 bytes", { email_hmac: new Uint8Array(31) }],
+    [
+      "an encrypted email too short to be one",
+      { email_encrypted: new Uint8Array(29) },
+    ],
+  ])("refuses an account with %s", async (_, row) => {
+    await expect(account(row)).rejects.toThrow(/violates check constraint/);
+  });
+
+  it("refuses two accounts with the same email", async () => {
+    await account();
+
+    await expect(account()).rejects.toThrow(/violates unique constraint/);
+  });
+
+  it("refuses an account number that isn't a UUID", async () => {
+    await expect(account({ number: "1" })).rejects.toThrow(/uuid/);
+  });
+
+  it.each([
+    ["an email HMAC that isn't 32 bytes", { email_hmac: new Uint8Array(33) }],
+    ["a code hash that isn't 32 bytes", { code_hash: new Uint8Array(6) }],
+    ["negative attempts", { attempts: -1 }],
+  ])("refuses a code with %s", async (_, row) => {
+    await expect(code(row)).rejects.toThrow(/violates check constraint/);
+  });
+
+  it("keeps one code per email", async () => {
+    await code();
+
+    await expect(code()).rejects.toThrow(/violates unique constraint/);
+  });
+});
