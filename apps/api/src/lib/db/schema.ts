@@ -2,7 +2,40 @@ import type { Address, Signature } from "@solana/kit";
 import type { ColumnType } from "kysely";
 
 export interface Database {
+  accounts: AccountsTable;
   charges: ChargesTable;
+  email_codes: EmailCodesTable;
+}
+
+/**
+ * `20261220223741-create-accounts-and-email-codes.sql`. Nothing in it says
+ * whose an account is or which wallet is theirs without the keys outside the
+ * database.
+ */
+export interface AccountsTable {
+  /** Random (`crypto.randomUUID()`), never a sequence. */
+  number: ColumnType<string, string, never>;
+  /** With `number`, works out the wallet's address: starts at 1. */
+  wallet_number: number;
+  /** HMAC-SHA256 of the normalized email, 32 bytes: unique. */
+  email_hmac: ColumnType<Uint8Array, Uint8Array, never>;
+  /** The email, AES-256-GCM. */
+  email_encrypted: Uint8Array;
+  /**
+   * The day it was created, as `YYYY-MM-DD` (`date` is read as text): never
+   * the time.
+   */
+  created_on: ColumnType<string, string, never>;
+}
+
+/** One pending code per email, replaced by the next one asked for. */
+export interface EmailCodesTable {
+  email_hmac: ColumnType<Uint8Array, Uint8Array, never>;
+  /** Keyed HMAC of the code, 32 bytes. */
+  code_hash: Uint8Array;
+  /** Checks spent on this code, the right one included. */
+  attempts: number;
+  expires_at: Date;
 }
 
 /**
