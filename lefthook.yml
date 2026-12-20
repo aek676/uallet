@@ -15,8 +15,6 @@ pre-commit:
 
 post-checkout:
   jobs:
-    - name: debug-args
-      run: echo "ARGS 1={1} 2={2} 3={3} PWD=$PWD" >> /tmp/claude-1000/s/931460649011/scratchpad/hook.log
     - name: link-env-local
       run: |
         case "{1}" in *[!0]*) exit 0 ;; esac
