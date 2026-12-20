@@ -36,17 +36,19 @@ Run `mise trust && mise install` once: [mise](https://mise.jdx.dev) installs
 everything the repo needs ([`mise.toml`](mise.toml)). Use aube as the package
 manager: it installs the dependencies and runs every script.
 
-- **Postgres:** the API's database is a local container (Docker, or Podman with
-  its socket): [`compose.yaml`](compose.yaml) includes each workspace's own
-  file, and `aube run dev` starts it with the API
+- **Postgres and Mailpit:** the API's database and the inbox that catches its
+  emails are local containers (Docker, or Podman with its socket):
+  [`compose.yaml`](compose.yaml) includes each workspace's own file, and
+  `aube run dev` starts them with the API
   ([details](apps/api/README.md#database)).
 - **Tests:** `aube run test` needs no database but needs Chromium for the
   merchant's component tests
   (`aube --filter merchant exec playwright install chromium`).
-  `aube run test:integration` runs the tests that need Postgres, each run on its
-  own Testcontainers container (Docker). `aube run test:ui --filter <workspace>`
-  opens [Vitest's UI](https://vitest.dev/guide/ui) in watch mode (`BROWSER=none`
-  just prints the URL).
+  `aube run test:integration` runs the tests that need Postgres or Mailpit, each
+  run on its own Testcontainers containers (Docker).
+  `aube run test:ui --filter <workspace>` opens
+  [Vitest's UI](https://vitest.dev/guide/ui) in watch mode (`BROWSER=none` just
+  prints the URL).
 
 ## Environment variables
 
