@@ -3,7 +3,12 @@ import { Elysia } from "elysia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
-import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import {
+  createEmailCodeBudget,
+  createEmailCodeCheckBudget,
+  createRateLimiters,
+  rateLimit,
+} from "#/plugins/rate-limit";
 
 const ADDRESS = address("xUo5vVMjVwiEGZurUHqbX27PXFjiSaKqKQ5rj8d52Ct");
 const OTHER_ADDRESS = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
@@ -43,7 +48,8 @@ function makeApp(limiters = createRateLimiters()) {
       verified: true,
       rateLimit: ["buildsPerCharge"],
     })
-    .post("/no-reference", handler, { rateLimit: ["buildsPerCharge"] });
+    .post("/no-reference", handler, { rateLimit: ["buildsPerCharge"] })
+    .post("/email", handler, { rateLimit: ["emailCodeResend"] });
   const post = (path: string, headers?: Record<string, string>) =>
     app.handle(
       new Request(`http://localhost${path}`, {
@@ -135,5 +141,54 @@ describe("rateLimit", () => {
     const { handler, post } = makeApp();
     expect((await post("/no-reference")).status).toBe(500);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("refuses a per-email limit, which only the service can key", async () => {
+    const { handler, post } = makeApp();
+    expect((await post("/email")).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("createEmailCodeBudget", () => {
+  it("allows one code a minute per email", () => {
+    const spend = createEmailCodeBudget(createRateLimiters());
+
+    expect(spend("a")).toEqual({ ok: true });
+    expect(spend("a")).toEqual({ ok: false, retryAfter: 60 });
+    expect(spend("b")).toEqual({ ok: true });
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(spend("a")).toEqual({ ok: true });
+  });
+
+  it("allows at most 5 codes an hour per email", () => {
+    const spend = createEmailCodeBudget(createRateLimiters());
+
+    for (let code = 0; code < 5; code++) {
+      expect(spend("a")).toEqual({ ok: true });
+      vi.setSystemTime(Date.now() + 60_000);
+    }
+    expect(spend("a")).toEqual({ ok: false, retryAfter: 420 });
+  });
+
+  it("has a limit for everybody", () => {
+    const spend = createEmailCodeBudget(
+      createRateLimiters({ emailCodesSent: { burst: 1, refillMs: 1_000 } }),
+    );
+
+    expect(spend("a")).toEqual({ ok: true });
+    expect(spend("b")).toEqual({ ok: false, retryAfter: 1 });
+  });
+});
+
+describe("createEmailCodeCheckBudget", () => {
+  it("is one budget for everybody", () => {
+    const spend = createEmailCodeCheckBudget(
+      createRateLimiters({ emailCodeChecks: { burst: 2, refillMs: 1_000 } }),
+    );
+
+    expect(spend()).toEqual({ ok: true });
+    expect(spend()).toEqual({ ok: true });
+    expect(spend()).toEqual({ ok: false, retryAfter: 1 });
   });
 });

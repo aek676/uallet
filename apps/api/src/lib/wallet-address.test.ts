@@ -5,10 +5,16 @@ import {
   getSwigWalletAddress,
 } from "@repo/payments/swig-payment";
 
+import { type AccountNumber, isAccountNumber } from "#/lib/account-number";
 import { createWalletAddresses } from "#/lib/wallet-address";
 
+function accountNumber(value: string): AccountNumber {
+  if (!isAccountNumber(value)) throw new TypeError(value);
+  return value;
+}
+
 const SECRET = new Uint8Array(32).fill(5);
-const ACCOUNT = "0b9c5e2a-3f4d-4c1b-9a8e-7d6f5e4c3b2a";
+const ACCOUNT = accountNumber("0b9c5e2a-3f4d-4c1b-9a8e-7d6f5e4c3b2a");
 const walletOf = createWalletAddresses(SECRET);
 
 describe("createWalletAddresses", () => {
@@ -34,7 +40,10 @@ describe("createWalletAddresses", () => {
 
   it.each([
     ["wallet number", () => walletOf(ACCOUNT, 2)],
-    ["account", () => walletOf("0b9c5e2a-3f4d-4c1b-9a8e-7d6f5e4c3b2b", 1)],
+    [
+      "account",
+      () => walletOf(accountNumber("0b9c5e2a-3f4d-4c1b-9a8e-7d6f5e4c3b2b"), 1),
+    ],
     [
       "secret",
       () => createWalletAddresses(new Uint8Array(32).fill(6))(ACCOUNT, 1),
@@ -46,14 +55,6 @@ describe("createWalletAddresses", () => {
     ]);
 
     expect(otherWallet.address).not.toBe(wallet.address);
-  });
-
-  it.each([
-    ["an uppercase UUID", ACCOUNT.toUpperCase()],
-    ["a UUID without dashes", ACCOUNT.replaceAll("-", "")],
-    ["anything else", "1"],
-  ])("refuses %s as the account number", async (_, number) => {
-    await expect(walletOf(number, 1)).rejects.toThrow(TypeError);
   });
 
   it.each([0, -1, 1.5, 2 ** 32])(
