@@ -68,6 +68,24 @@ export interface SwigWallet {
   counter: number;
 }
 
+/**
+ * The account that holds the roles of the wallet created with `id`, 32 bytes
+ * chosen when it's created. Whoever knows the id can work the wallet out
+ * without reading the chain: the API keeps ids secret for that reason.
+ */
+export async function getSwigConfigAddress(
+  id: ReadonlyUint8Array,
+): Promise<Address> {
+  if (id.length !== 32) {
+    throw new RangeError(`A Swig id is 32 bytes, got ${id.length}`);
+  }
+  const [config] = await getProgramDerivedAddress({
+    programAddress: SWIG_PROGRAM_ADDRESS,
+    seeds: ["swig", id],
+  });
+  return config;
+}
+
 /** The wallet's address: the owner of its token accounts. */
 export async function getSwigWalletAddress(config: Address): Promise<Address> {
   const [wallet] = await getProgramDerivedAddress({

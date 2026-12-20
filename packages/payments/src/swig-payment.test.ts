@@ -5,7 +5,7 @@ import {
   blockhash,
   getCompiledTransactionMessageDecoder,
 } from "@solana/kit";
-import { findSwigSystemAddressPdaRaw } from "@swig-wallet/lib";
+import { findSwigPdaRaw, findSwigSystemAddressPdaRaw } from "@swig-wallet/lib";
 import { describe, expect, it } from "vitest";
 
 import { createSoftwarePasskey } from "@repo/payments/testing/software-passkey";
@@ -16,6 +16,7 @@ import type { TransferRequest } from "./solana-pay";
 import {
   buildSwigPaymentInstructions,
   buildSwigPaymentTransaction,
+  getSwigConfigAddress,
   getSwigWalletAddress,
   SECP256R1_PROGRAM_ADDRESS,
   SWIG_PAYMENT_LIMITS,
@@ -49,6 +50,22 @@ function inputFor(token: Token, request: Partial<TransferRequest> = {}) {
     sign: passkey.sign,
   };
 }
+
+describe("getSwigConfigAddress", () => {
+  const id = Uint8Array.from({ length: 32 }, (_, i) => i);
+
+  it("is the one Swig's SDK derives", async () => {
+    const [expected] = await findSwigPdaRaw(id);
+
+    expect(await getSwigConfigAddress(id)).toBe(expected.toBase58());
+  });
+
+  it.each([31, 33])("refuses an id of %i bytes", async (length) => {
+    await expect(getSwigConfigAddress(new Uint8Array(length))).rejects.toThrow(
+      RangeError,
+    );
+  });
+});
 
 describe("getSwigWalletAddress", () => {
   it("is the one Swig's SDK derives", async () => {
