@@ -21,6 +21,12 @@ const config = {
   feePayerKeypair: parseKeypair(ENV.FEE_PAYER_KEYPAIR),
   solanaRpcUrl: ENV.SOLANA_RPC_URL,
   databaseUrl: ENV.DATABASE_URL,
+  emailKeys: {
+    encryptionKey: base64url.decode(ENV.EMAIL_ENCRYPTION_KEY),
+    lookupKey: base64url.decode(ENV.EMAIL_LOOKUP_KEY),
+  },
+  studentWalletSecret: base64url.decode(ENV.STUDENT_WALLET_SECRET),
+  smtp: { url: ENV.SMTP_URL, from: ENV.EMAIL_FROM },
   paymentRequestUrl: `${ENV.API_PUBLIC_URL}/pay`,
 } as const;
 
