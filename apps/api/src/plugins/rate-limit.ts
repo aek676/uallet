@@ -27,6 +27,10 @@ export function createRateLimiters(
     buildsPerCharge: limiter("buildsPerCharge"),
     charges: limiter("charges"),
     sponsoredPayments: limiter("sponsoredPayments"),
+    emailCodeResend: limiter("emailCodeResend"),
+    emailCodesPerEmail: limiter("emailCodesPerEmail"),
+    emailCodesSent: limiter("emailCodesSent"),
+    emailCodeChecks: limiter("emailCodeChecks"),
   };
 }
 
@@ -109,6 +113,53 @@ export function createSponsorBudget({
   };
 }
 
+export type Budget = () => { ok: true } | { ok: false; retryAfter: number };
+
+export type EmailBudget = (
+  emailKey: string,
+) => { ok: true } | { ok: false; retryAfter: number };
+
+function spend(
+  limiters: readonly (readonly [RateLimiter, string])[],
+): { ok: true } | { ok: false; retryAfter: number } {
+  for (const [limiter, key] of limiters) {
+    const decision = limiter.take(key);
+    if (!decision.ok) {
+      return {
+        ok: false,
+        retryAfter: retryAfterSeconds(decision.retryAfterMs),
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * The budget of codes sent, for the service to spend once the email is a
+ * valid one: per email (`emailKey`, never the email itself, which stays out of
+ * memory) and for everybody. An exception to keying by a verified address:
+ * there's none before the code.
+ */
+export function createEmailCodeBudget({
+  emailCodeResend,
+  emailCodesPerEmail,
+  emailCodesSent,
+}: RateLimiters): EmailBudget {
+  return (emailKey) =>
+    spend([
+      [emailCodeResend, emailKey],
+      [emailCodesPerEmail, emailKey],
+      [emailCodesSent, "all"],
+    ]);
+}
+
+/** The global budget of code checks: each one reads and writes a row. */
+export function createEmailCodeCheckBudget({
+  emailCodeChecks,
+}: RateLimiters): Budget {
+  return () => spend([[emailCodeChecks, "all"]]);
+}
+
 export function rateLimit(limiters: RateLimiters) {
   return new Elysia().use(requestLogging).macro({
     rateLimit: (names: readonly RateLimitName[]) => ({
@@ -123,6 +174,10 @@ export function rateLimit(limiters: RateLimiters) {
               );
             }
             key = address;
+          } else if (RATE_LIMITS[name].per === "email") {
+            throw new Error(
+              `The ${name} rate limit is keyed by email: spend it in the service, with createEmailCodeBudget`,
+            );
           } else if (RATE_LIMITS[name].per === "charge") {
             const reference = chargeReference(context);
             if (reference === undefined) continue;

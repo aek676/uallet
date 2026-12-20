@@ -7,6 +7,8 @@ import {
   getSwigWalletAddress,
 } from "@repo/payments/swig-payment";
 
+import type { AccountNumber } from "#/lib/account-number";
+
 export type AccountWallet = {
   /** The Swig id the wallet is created with: 32 bytes. */
   id: Uint8Array;
@@ -23,11 +25,9 @@ export type AccountWallet = {
  * or the secret: every address would change.
  */
 export type WalletAddresses = (
-  accountNumber: string,
+  accountNumber: AccountNumber,
   walletNumber: number,
 ) => Promise<AccountWallet>;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function createWalletAddresses(secret: Uint8Array): WalletAddresses {
   if (secret.byteLength !== 32) {
@@ -37,11 +37,6 @@ export function createWalletAddresses(secret: Uint8Array): WalletAddresses {
   }
 
   return async (accountNumber, walletNumber) => {
-    if (!UUID.test(accountNumber)) {
-      throw new TypeError(
-        `An account number is a lowercase UUID, got ${accountNumber}`,
-      );
-    }
     if (
       !Number.isInteger(walletNumber) ||
       walletNumber < 1 ||
