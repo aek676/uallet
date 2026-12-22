@@ -138,10 +138,10 @@ The flow and why the API sponsors without Kora:
   signed.
 - The merchant's token account must exist (registration creates it): the payment
   never creates accounts.
-- **The fee payer** only pays fees: 10,000 lamports per payment, no rent. A
-  monitor ([`lib/fee-payer-balance.ts`](src/lib/fee-payer-balance.ts)) reads its
-  balance at start and every 10 minutes and warns below 0.1 SOL (~10,000
-  payments): top it up by sending SOL to its address.
+- **The fee payer** only pays fees: 10,000 lamports per payment, no rent. A job
+  ([`lib/fee-payer-balance.ts`](src/lib/fee-payer-balance.ts)) reads its balance
+  at start and every 10 minutes and warns below 0.1 SOL (~10,000 payments): top
+  it up by sending SOL to its address.
 - Accepted risk: whoever holds a signed transaction can send it with
   `skipPreflight` so it fails, and the fee payer still pays. The rate limits
   bound it.
