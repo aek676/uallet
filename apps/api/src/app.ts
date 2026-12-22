@@ -5,11 +5,10 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
 import { createDatabase } from "#/lib/db/index";
-import { createEmailCrypto } from "#/lib/email-crypto";
-import { createEmailProofs } from "#/lib/email-proof";
-import { createSmtpSender } from "#/lib/email-sender";
+import { createEmailCrypto } from "#/lib/email/crypto";
+import { createEmailProofs } from "#/lib/email/proof";
+import { createSmtpSender } from "#/lib/email/sender";
 import { createKeypairFeePayer } from "#/lib/fee-payer";
-import { log } from "#/lib/logger";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
 import {
@@ -78,7 +77,7 @@ const chargesService = createChargesService({
 });
 
 const emailSender = createSmtpSender(ENV.smtp);
-const accounts = createAccountsService({
+export const accounts = createAccountsService({
   accounts: createAccountsRepository(db),
   emailCrypto: createEmailCrypto(ENV.emailKeys),
   emailSender,
@@ -86,16 +85,6 @@ const accounts = createAccountsService({
   codeBudget: createEmailCodeBudget(limiters),
   checkBudget: createEmailCodeCheckBudget(limiters),
 });
-
-/** For `src/index.ts` to run every so often: never throws. */
-export async function deleteExpiredEmailCodes(): Promise<void> {
-  try {
-    const deleted = await accounts.deleteExpiredCodes();
-    if (deleted > 0) log.info({ deleted }, "Expired email codes deleted");
-  } catch (error) {
-    log.error({ err: error }, "Couldn't delete expired email codes");
-  }
-}
 
 export const app = new Elysia()
   .use(requestLogging)

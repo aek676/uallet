@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import type { RateLimitName } from "#/config/rate-limits";
-import { createEmailCrypto } from "#/lib/email-crypto";
-import { createEmailProofs } from "#/lib/email-proof";
+import { createEmailCrypto } from "#/lib/email/crypto";
+import { createEmailProofs } from "#/lib/email/proof";
+import { createEmailOutbox } from "#/lib/email/testing/outbox";
 import type { RateLimit } from "#/lib/rate-limit";
-import { createEmailOutbox } from "#/lib/testing/email-outbox";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import {
   createEmailCodeBudget,

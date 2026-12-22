@@ -12,9 +12,9 @@ import {
 import { z } from "zod";
 
 import type { Db } from "#/lib/db/index";
-import { createEmailCrypto } from "#/lib/email-crypto";
-import { createEmailProofs } from "#/lib/email-proof";
-import { createSmtpSender } from "#/lib/email-sender";
+import { createEmailCrypto } from "#/lib/email/crypto";
+import { createEmailProofs } from "#/lib/email/proof";
+import { createSmtpSender } from "#/lib/email/sender";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import {
   createEmailCodeBudget,
