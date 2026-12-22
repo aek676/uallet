@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createEmailCrypto, sameHash } from "#/lib/email-crypto";
+import { createEmailCrypto, sameHash } from "#/lib/email/crypto";
 
 const keys = {
   encryptionKey: new Uint8Array(32).fill(1),

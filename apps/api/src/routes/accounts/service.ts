@@ -3,9 +3,9 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 
 import { newAccountNumber } from "#/lib/account-number";
-import { type EmailCrypto, sameHash } from "#/lib/email-crypto";
-import type { EmailProof, EmailProofs } from "#/lib/email-proof";
-import { EmailNotSent, type EmailSender } from "#/lib/email-sender";
+import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
+import type { EmailProof, EmailProofs } from "#/lib/email/proof";
+import { EmailNotSent, type EmailSender } from "#/lib/email/sender";
 import type { Budget, EmailBudget } from "#/plugins/rate-limit";
 import type { AccountsRepository } from "#/routes/accounts/repository";
 

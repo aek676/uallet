@@ -1,4 +1,4 @@
-import { type Email, EmailNotSent, type EmailSender } from "#/lib/email-sender";
+import { type Email, EmailNotSent, type EmailSender } from "#/lib/email/sender";
 
 /**
  * An `EmailSender` that keeps what it's given, for unit tests. `failing`

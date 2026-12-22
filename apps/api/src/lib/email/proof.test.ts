@@ -3,7 +3,7 @@ import { decodeJwt, SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { newAccountNumber } from "#/lib/account-number";
-import { createEmailProofs } from "#/lib/email-proof";
+import { createEmailProofs } from "#/lib/email/proof";
 import { createSessionTokens } from "#/lib/session-token";
 
 const NOW = new Date("2026-12-20T12:00:00Z");
