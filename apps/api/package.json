@@ -27,6 +27,7 @@
     "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
+    "@elysiajs/cron": "catalog:api",
     "@repo/payments": "workspace:*",
     "@solana/kit": "catalog:solana",
     "elysia": "catalog:api",

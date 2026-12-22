@@ -79,8 +79,8 @@ student proves they read their university email. No app calls it yet.
   and answers an **email proof**: an HS256 JWT with the session key, audience
   `uallet-email`, `sub` = account number, 15 minutes. It never passes for a
   session, nor a session for it.
-- Expired codes are deleted when used and every 10 minutes
-  (`EMAIL_CODE_CLEANUP_INTERVAL_MS`).
+- Codes are deleted when used; expired ones, at start and every 10 minutes
+  (`EMAIL_CODE_CLEANUP_PATTERN`).
 
 What the database keeps, so that whoever steals only it can't tell whose an
 account is (the keys live outside it):
@@ -215,8 +215,8 @@ again.
 - Each deploy needs its own migration step.
 
 Only `src/lib/db/index.ts` imports `pg`; features query the `Db` through their
-`repository.ts`. On SIGINT/SIGTERM, `src/index.ts` stops the server, then closes
-the pool (Elysia 1.4 doesn't await `onStop` hooks).
+`repository.ts`. On SIGINT/SIGTERM, `src/index.ts` stops the jobs and the
+server, then closes the pool (Elysia 1.4 doesn't await `onStop` hooks).
 
 ## Code
 
@@ -244,6 +244,11 @@ export async function buildPayment(amount: bigint) {
 
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
   `src/app.ts` passes the real ones, tests their own.
+- A job is a `scheduledJob`
+  ([`plugins/scheduled-job.ts`](src/plugins/scheduled-job.ts), over
+  `@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`: it starts on
+  `.use()`, and tests import the app. It handles its own errors. Every instance
+  of the API runs it, so running it twice must do no harm.
 - `#/` is in both `package.json#imports` and `tsconfig.json` `paths` (Bun 1.4
   doesn't resolve the former): keep them in sync.
 - `./app` exports only types, for `@repo/api-client`: keep every route's
