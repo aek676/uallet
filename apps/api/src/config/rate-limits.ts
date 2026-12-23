@@ -1,7 +1,7 @@
 import type { RateLimit } from "#/lib/rate-limit";
 
 export type RateLimitRule = RateLimit & {
-  per: "address" | "all" | "charge" | "email";
+  per: "account" | "address" | "all" | "charge" | "email";
 };
 
 export const RATE_LIMITS = {
@@ -18,6 +18,7 @@ export const RATE_LIMITS = {
   emailCodesPerEmail: { burst: 5, refillMs: 12 * 60_000, per: "email" },
   emailCodesSent: { burst: 60, refillMs: 1_000, per: "all" },
   emailCodeChecks: { burst: 120, refillMs: 500, per: "all" },
+  studentWallet: { burst: 10, refillMs: 6_000, per: "account" },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

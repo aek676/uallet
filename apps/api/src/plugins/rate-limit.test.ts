@@ -2,7 +2,10 @@ import { address } from "@solana/kit";
 import { Elysia } from "elysia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { newAccountNumber } from "#/lib/account-number";
+import { createEmailProofs } from "#/lib/email/proof";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
+import { emailProofAuth } from "#/plugins/email-proof-auth";
 import {
   createEmailCodeBudget,
   createEmailCodeCheckBudget,
@@ -146,6 +149,63 @@ describe("rateLimit", () => {
   it("refuses a per-email limit, which only the service can key", async () => {
     const { handler, post } = makeApp();
     expect((await post("/email")).status).toBe(500);
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("a per-account limit", () => {
+  it("keys by the proof's account, and never logs it", async () => {
+    const proofs = createEmailProofs(
+      crypto.getRandomValues(new Uint8Array(32)),
+    );
+    const account = newAccountNumber();
+    const [first, second] = await Promise.all(
+      [account, newAccountNumber()].map((number) => proofs.sign(number)),
+    );
+    const app = new Elysia()
+      .use(emailProofAuth(proofs))
+      .use(
+        rateLimit(
+          createRateLimiters({
+            studentWallet: { burst: 1, refillMs: 10_000 },
+          }),
+        ),
+      )
+      .post("/wallet", () => "ok", {
+        emailProof: true,
+        rateLimit: ["studentWallet"],
+      });
+    const post = async (token: string | undefined) => {
+      const response = await app.handle(
+        new Request("http://localhost/wallet", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+        }),
+      );
+      return response.status;
+    };
+
+    expect(await post(first?.token)).toBe(200);
+    expect(await post(first?.token)).toBe(429);
+    expect(await post(second?.token)).toBe(200);
+    expect(logs.warn).toHaveBeenCalledExactlyOnceWith(
+      { address: undefined, limit: "studentWallet", retryAfter: 10 },
+      "Rate limited",
+    );
+    expect(JSON.stringify(logs.warn.mock.calls)).not.toContain(account);
+  });
+
+  it("refuses to run without a verified account", async () => {
+    const handler = vi.fn<() => string>(() => "ok");
+    const app = new Elysia()
+      .use(rateLimit(createRateLimiters()))
+      .post("/wallet", handler, { rateLimit: ["studentWallet"] });
+
+    const response = await app.handle(
+      new Request("http://localhost/wallet", { method: "POST" }),
+    );
+
+    expect(response.status).toBe(500);
     expect(handler).not.toHaveBeenCalled();
   });
 });
