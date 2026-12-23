@@ -4,6 +4,7 @@ import { studentEmailSchema } from "@repo/accounts/student-email";
 import type { Locale } from "@repo/i18n/locales";
 
 import { newAccountNumber } from "#/lib/account-number";
+import { codeEmail } from "#/lib/email/code-email";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
 import type { EmailProof, EmailProofs } from "#/lib/email/proof";
 import { EmailNotSent, type EmailSender } from "#/lib/email/sender";
@@ -49,39 +50,6 @@ export class OutOfChecks extends Error {}
 /** Six digits, from a CSPRNG: a million possible codes. */
 export function generateCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, "0");
-}
-
-const CODE_EMAIL_TEXTS: Record<
-  Locale,
-  { subject: string; text: (code: string, minutes: number) => string[] }
-> = {
-  en: {
-    subject: "Your uallet code",
-    text: (code, minutes) => [
-      `Your uallet code is ${code}. It expires in ${minutes} minutes.`,
-      "If you didn't ask for it, ignore this email: nobody can get in without the code.",
-    ],
-  },
-  es: {
-    subject: "Tu código de uallet",
-    text: (code, minutes) => [
-      `Tu código de uallet es ${code}. Caduca en ${minutes} minutos.`,
-      "Si no lo has pedido, ignora este correo: nadie puede entrar sin el código.",
-    ],
-  },
-};
-
-/**
- * In the language the app was in when it asked for the code. The code goes in
- * the body only: subjects end up in more logs and previews.
- */
-export function codeEmail(to: string, code: string, locale: Locale) {
-  const { subject, text } = CODE_EMAIL_TEXTS[locale];
-  return {
-    to,
-    subject,
-    text: text(code, EMAIL_CODE_TTL_MS / 60_000).join("\n"),
-  };
 }
 
 /** Today in UTC, `YYYY-MM-DD`: an account keeps the day, never the time. */
@@ -133,7 +101,9 @@ export function createAccountsService({
       expires_at: expiresAt,
     });
     try {
-      await emailSender.send(codeEmail(email, code, locale));
+      await emailSender.send(
+        codeEmail({ to: email, code, locale, ttlMs: EMAIL_CODE_TTL_MS }),
+      );
     } catch (error) {
       if (error instanceof EmailNotSent) return new EmailUnavailable(error);
       throw error;
