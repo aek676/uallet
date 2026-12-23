@@ -73,8 +73,8 @@ function setup({
         body: JSON.stringify(body),
       }),
     );
-  const requestCode = (email: string = EMAIL) =>
-    post("/email-codes", { email });
+  const requestCode = (email: string = EMAIL, locale: string = "es") =>
+    post("/email-codes", { email, locale });
   const checkCode = (code: string, email: string = EMAIL) =>
     post("/email-codes/check", { email, code });
   /** The code in the last email sent. */
@@ -182,11 +182,37 @@ describe("POST /accounts/email-codes", () => {
   it("refuses a body without an email", async () => {
     const { post } = setup();
 
-    const response = await post("/email-codes", {});
+    const response = await post("/email-codes", { locale: "es" });
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ error: "invalid_body" });
   });
+
+  it.each([
+    ["en", "Your uallet code", "It expires in 10 minutes", "Caduca"],
+    ["es", "Tu código de uallet", "Caduca en 10 minutos", "expires"],
+  ])("writes the email only in %s", async (locale, subject, text, other) => {
+    const { requestCode, outbox } = setup();
+
+    await requestCode(EMAIL, locale);
+
+    expect(outbox.sent[0]?.subject).toBe(subject);
+    expect(outbox.sent[0]?.text).toContain(text);
+    expect(outbox.sent[0]?.text).not.toContain(other);
+  });
+
+  it.each([{ email: EMAIL }, { email: EMAIL, locale: "fr" }])(
+    "refuses %j, without a language it has, sending nothing",
+    async (body) => {
+      const { post, outbox } = setup();
+
+      const response = await post("/email-codes", body);
+
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ error: "invalid_body" });
+      expect(outbox.sent).toEqual([]);
+    },
+  );
 
   it("answers the same whether the email has an account or not", async () => {
     const { requestCode, checkCode, lastCode } = setup();

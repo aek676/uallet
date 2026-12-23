@@ -67,12 +67,16 @@ computer.
 The first step of signing up, changing phones and recovering a wallet (#52): the
 student proves they read their university email. No app calls it yet.
 
-- `POST /accounts/email-codes` `{ email }` sends a 6-digit code that expires in
-  10 minutes and replaces any earlier one. Only `@inlumine.ual.es` and `@ual.es`
-  ([`@repo/accounts`](../../packages/accounts/README.md), shared with the
-  wallet), trimmed and lowercased: 400 `invalid_email` otherwise. It answers the
-  same whether the email has an account or not; 503 `email_unavailable` if the
-  SMTP server refuses it.
+- `POST /accounts/email-codes` `{ email, locale }` sends a 6-digit code that
+  expires in 10 minutes and replaces any earlier one. Only `@inlumine.ual.es`
+  and `@ual.es` ([`@repo/accounts`](../../packages/accounts/README.md), shared
+  with the wallet), trimmed and lowercased: 400 `invalid_email` otherwise. It
+  answers the same whether the email has an account or not; 503
+  `email_unavailable` if the SMTP server refuses it. The email is in `locale`,
+  the language the app is in (`LOCALES` of
+  [`@repo/i18n`](../../packages/i18n/README.md)): required, and never stored.
+  Its texts are in `routes/accounts/service.ts`, not in Paraglide: one email
+  doesn't justify compiling the apps' catalog here.
 - `POST /accounts/email-codes/check` `{ email, code }` allows 5 checks per code,
   the right one included (`wrong_code`, then `code_out_of_checks`); an expired,
   used or replaced code is `code_expired`. The right code is used up, finds the

@@ -80,7 +80,8 @@ function setup() {
       }),
     );
   return {
-    requestCode: (email: string) => post("/email-codes", { email }),
+    requestCode: (email: string) =>
+      post("/email-codes", { email, locale: "es" }),
     checkCode: (email: string, code: string) =>
       post("/email-codes/check", { email, code }),
     close: () => {
@@ -259,7 +260,7 @@ describe("email codes over SMTP and Postgres", () => {
       new Request("http://localhost/accounts/email-codes", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: newEmail() }),
+        body: JSON.stringify({ email: newEmail(), locale: "es" }),
       }),
     );
 
