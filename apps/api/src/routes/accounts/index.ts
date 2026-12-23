@@ -3,15 +3,7 @@ import { Elysia } from "elysia";
 import { errorResponses } from "#/plugins/error-responses";
 import { requestLogging } from "#/plugins/request-logging";
 import { AccountsModel } from "#/routes/accounts/model";
-import {
-  type AccountsService,
-  CodeExpired,
-  EmailUnavailable,
-  InvalidEmail,
-  OutOfChecks,
-  RateLimited,
-  WrongCode,
-} from "#/routes/accounts/service";
+import type { AccountsService } from "#/routes/accounts/service";
 
 export type AccountsRoutesDeps = { accounts: AccountsService };
 
@@ -29,23 +21,27 @@ export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
       "/email-codes",
       async ({ body, log, set, status }) => {
         const result = await accounts.requestCode(body.email, body.locale);
-        if (result instanceof InvalidEmail) {
-          return status(400, { error: "invalid_email" as const });
-        }
-        if (result instanceof RateLimited) {
-          set.headers["retry-after"] = String(result.retryAfter);
-          log.warn({ retryAfter: result.retryAfter }, "Email codes limited");
-          return status(429, { error: "rate_limited" as const });
-        }
-        if (result instanceof EmailUnavailable) {
-          log.error(
-            {
-              code: result.reason.code,
-              responseCode: result.reason.responseCode,
-            },
-            "Couldn't send an email code",
-          );
-          return status(503, { error: "email_unavailable" as const });
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_email":
+              return status(400, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                { retryAfter: result.retryAfter },
+                "Email codes limited",
+              );
+              return status(429, { error: result.error });
+            case "email_unavailable":
+              log.error(
+                {
+                  code: result.cause.code,
+                  responseCode: result.cause.responseCode,
+                },
+                "Couldn't send an email code",
+              );
+              return status(503, { error: result.error });
+          }
         }
         log.info("Email code sent");
         return { expiresAt: result.expiresAt.toISOString() };
@@ -64,24 +60,25 @@ export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
       "/email-codes/check",
       async ({ body, log, set, status }) => {
         const result = await accounts.checkCode(body.email, body.code);
-        if (result instanceof InvalidEmail) {
-          return status(400, { error: "invalid_email" as const });
-        }
-        if (result instanceof RateLimited) {
-          set.headers["retry-after"] = String(result.retryAfter);
-          log.warn({ retryAfter: result.retryAfter }, "Code checks limited");
-          return status(429, { error: "rate_limited" as const });
-        }
-        if (result instanceof WrongCode) {
-          log.info("Wrong email code");
-          return status(400, { error: "wrong_code" as const });
-        }
-        if (result instanceof OutOfChecks) {
-          log.info("Email code out of checks");
-          return status(400, { error: "code_out_of_checks" as const });
-        }
-        if (result instanceof CodeExpired) {
-          return status(400, { error: "code_expired" as const });
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_email":
+            case "code_expired":
+              return status(400, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                { retryAfter: result.retryAfter },
+                "Code checks limited",
+              );
+              return status(429, { error: result.error });
+            case "wrong_code":
+              log.info("Wrong email code");
+              return status(400, { error: result.error });
+            case "code_out_of_checks":
+              log.info("Email code out of checks");
+              return status(400, { error: result.error });
+          }
         }
         // Not whether it created the account: the line's time would say when.
         log.info("Email code accepted");
