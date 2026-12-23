@@ -1,9 +1,7 @@
-import { p256 } from "@noble/curves/nist.js";
 import {
   type Address,
   blockhash,
   type BlockhashLifetimeConstraint,
-  getBase64Decoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getU16Decoder,
@@ -21,7 +19,7 @@ import {
 } from "./swig-payment";
 import {
   decodeWebAuthnPayload,
-  getSignedMessage,
+  isSignedBy,
   isUserVerified,
   type PasskeyAssertion,
   readSecp256r1Signature,
@@ -156,53 +154,6 @@ function usesFeePayer(messageBytes: ReadonlyUint8Array): boolean {
 
 function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
-}
-
-function toBase64Url(bytes: ReadonlyUint8Array): string {
-  return getBase64Decoder()
-    .decode(bytes)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
-
-function readClientData(json: ReadonlyUint8Array): unknown {
-  try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(json)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether `passkey` signed `challenge` with this assertion. The origin isn't
- * checked: the browser only lets our domain use the passkey, and Swig doesn't
- * look at it either.
- */
-async function isSignedBy(
-  passkey: ReadonlyUint8Array,
-  challenge: ReadonlyUint8Array,
-  assertion: PasskeyAssertion,
-): Promise<boolean> {
-  const clientData = readClientData(assertion.clientDataJson);
-  if (
-    typeof clientData !== "object" ||
-    clientData === null ||
-    !("type" in clientData) ||
-    clientData.type !== "webauthn.get" ||
-    !("challenge" in clientData) ||
-    clientData.challenge !== toBase64Url(challenge)
-  ) {
-    return false;
-  }
-  return p256.verify(
-    new Uint8Array(assertion.signature),
-    await getSignedMessage(assertion),
-    new Uint8Array(passkey),
-    { lowS: true },
-  );
 }
 
 export interface SwigPaymentRebuildInput extends Pick<

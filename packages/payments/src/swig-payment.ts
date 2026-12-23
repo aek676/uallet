@@ -1,5 +1,4 @@
 import {
-  AccountRole,
   type Address,
   address,
   appendTransactionMessageInstructions,
@@ -10,23 +9,17 @@ import {
   getAddressEncoder,
   getProgramDerivedAddress,
   type Instruction,
-  isSignerRole,
-  isWritableRole,
   pipe,
   type ReadonlyUint8Array,
   setTransactionMessageConfig,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import {
-  Secp256r1Instruction,
-  SolAccountMeta,
-  SolInstruction,
-  SolPublicKey,
-} from "@swig-wallet/lib";
+import { Secp256r1Instruction } from "@swig-wallet/lib";
 
 import type { Token } from "./config";
 import type { TransferRequest } from "./solana-pay";
+import { fromSwigInstruction, toSwigInstruction } from "./swig-instruction";
 import { buildPaymentInstructions } from "./transfer";
 import {
   encodeWebAuthnPayload,
@@ -112,46 +105,6 @@ export interface SwigPaymentInstructionsInput {
   sign: SignWithPasskey;
 }
 
-// Swig's SDK uses Kit 2, whose types don't match ours: everything that goes in
-// or out of it is converted here.
-function toSwigInstruction({
-  programAddress,
-  accounts = [],
-  data = new Uint8Array(),
-}: Instruction): SolInstruction {
-  return new SolInstruction({
-    program: new SolPublicKey(programAddress),
-    accounts: accounts.map((account) =>
-      SolAccountMeta.from({
-        pubkey: new SolPublicKey(account.address),
-        isSigner: isSignerRole(account.role),
-        isWritable: isWritableRole(account.role),
-      }),
-    ),
-    data: new Uint8Array(data),
-  });
-}
-
-function fromSwigInstruction({
-  program,
-  accounts,
-  data,
-}: SolInstruction): Instruction {
-  return {
-    programAddress: address(program.toBase58()),
-    accounts: accounts.map(({ publicKey, signer, writable }) => {
-      if (signer) {
-        throw new Error("A Swig payment has no signer but the fee payer");
-      }
-      return {
-        address: address(publicKey.toBase58()),
-        role: writable ? AccountRole.WRITABLE : AccountRole.READONLY,
-      };
-    }),
-    data,
-  };
-}
-
 /**
  * Instructions to pay a charge from a Swig wallet: the check of the passkey's
  * signature, then Swig's `SignV2` with the same transfer as
@@ -197,7 +150,9 @@ export async function buildSwigPaymentInstructions({
       },
     );
 
-  return [...preInstructions, swigInstruction].map(fromSwigInstruction);
+  return [...preInstructions, swigInstruction].map((instruction) =>
+    fromSwigInstruction(instruction),
+  );
 }
 
 export interface SwigPaymentTransactionInput extends SwigPaymentInstructionsInput {
