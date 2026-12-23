@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 
 import { studentEmailSchema } from "@repo/accounts/student-email";
+import type { Locale } from "@repo/i18n/locales";
 
 import { newAccountNumber } from "#/lib/account-number";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
@@ -50,22 +51,36 @@ export function generateCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, "0");
 }
 
-/**
- * In Spanish and English: the API doesn't know the reader's language yet. The
- * code goes in the body only: subjects end up in more logs and previews.
- */
-export function codeEmail(to: string, code: string) {
-  const minutes = EMAIL_CODE_TTL_MS / 60_000;
-  return {
-    to,
-    subject: "Tu código de uallet · Your uallet code",
-    text: [
-      `Tu código de uallet es ${code}. Caduca en ${minutes} minutos.`,
-      "Si no lo has pedido, ignora este correo: nadie puede entrar sin el código.",
-      "",
+const CODE_EMAIL_TEXTS: Record<
+  Locale,
+  { subject: string; text: (code: string, minutes: number) => string[] }
+> = {
+  en: {
+    subject: "Your uallet code",
+    text: (code, minutes) => [
       `Your uallet code is ${code}. It expires in ${minutes} minutes.`,
       "If you didn't ask for it, ignore this email: nobody can get in without the code.",
-    ].join("\n"),
+    ],
+  },
+  es: {
+    subject: "Tu código de uallet",
+    text: (code, minutes) => [
+      `Tu código de uallet es ${code}. Caduca en ${minutes} minutos.`,
+      "Si no lo has pedido, ignora este correo: nadie puede entrar sin el código.",
+    ],
+  },
+};
+
+/**
+ * In the language the app was in when it asked for the code. The code goes in
+ * the body only: subjects end up in more logs and previews.
+ */
+export function codeEmail(to: string, code: string, locale: Locale) {
+  const { subject, text } = CODE_EMAIL_TEXTS[locale];
+  return {
+    to,
+    subject,
+    text: text(code, EMAIL_CODE_TTL_MS / 60_000).join("\n"),
   };
 }
 
@@ -96,11 +111,13 @@ export function createAccountsService({
   generateCode: newCode = generateCode,
 }: AccountsServiceDeps) {
   /**
-   * Sends a new code to a student's email, which replaces any earlier one.
+   * Sends a new code to a student's email, in the language given, which
+   * replaces any earlier one.
    * Answers the same whether the email has an account or not.
    */
   async function requestCode(
     input: string,
+    locale: Locale,
   ): Promise<
     { expiresAt: Date } | InvalidEmail | RateLimited | EmailUnavailable
   > {
@@ -118,7 +135,7 @@ export function createAccountsService({
       expires_at: expiresAt,
     });
     try {
-      await emailSender.send(codeEmail(email, code));
+      await emailSender.send(codeEmail(email, code, locale));
     } catch (error) {
       if (error instanceof EmailNotSent) return new EmailUnavailable(error);
       throw error;

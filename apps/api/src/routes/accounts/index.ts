@@ -28,7 +28,7 @@ export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
     .post(
       "/email-codes",
       async ({ body, log, set, status }) => {
-        const result = await accounts.requestCode(body.email);
+        const result = await accounts.requestCode(body.email, body.locale);
         if (result instanceof InvalidEmail) {
           return status(400, { error: "invalid_email" as const });
         }

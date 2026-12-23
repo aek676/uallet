@@ -256,6 +256,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../../packages/accounts
+      '@repo/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@repo/payments':
         specifier: workspace:*
         version: link:../../packages/payments
