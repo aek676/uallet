@@ -5,6 +5,8 @@ export interface Database {
   accounts: AccountsTable;
   charges: ChargesTable;
   email_codes: EmailCodesTable;
+  passkeys: PasskeysTable;
+  wallet_creations: WalletCreationsTable;
 }
 
 /**
@@ -36,6 +38,25 @@ export interface EmailCodesTable {
   /** Checks spent on this code, the right one included. */
   attempts: number;
   expires_at: Date;
+}
+
+/**
+ * `20261223210519-create-passkeys-and-wallet-creations.sql`. Only the
+ * credential id: never the public key, which is on-chain and leads to the
+ * wallet. An account may have several for a moment, while its wallet is being
+ * created.
+ */
+export interface PasskeysTable {
+  /** WebAuthn credential id, 1 to 1023 bytes. */
+  credential_id: Uint8Array;
+  account_number: ColumnType<string, string, never>;
+}
+
+/** How many wallets were created each day, for the daily cap: no accounts. */
+export interface WalletCreationsTable {
+  /** `YYYY-MM-DD` (`date` is read as text). */
+  day: ColumnType<string, string, never>;
+  count: number;
 }
 
 /**

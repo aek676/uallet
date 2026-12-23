@@ -1,3 +1,4 @@
+import type { AccountNumber } from "#/lib/account-number";
 import type {
   AccountsRepository,
   NewEmailCode,
@@ -24,9 +25,18 @@ const copyAccount = (account: StoredAccount): StoredAccount => ({
 export function createMemoryAccountsRepository(): AccountsRepository & {
   codes: Map<string, StoredCode>;
   accounts: Map<string, StoredAccount>;
+  /** By credential id in hex. */
+  passkeys: Map<string, AccountNumber>;
+  /** By day. */
+  walletCreations: Map<string, number>;
 } {
   const codes = new Map<string, StoredCode>();
   const accounts = new Map<string, StoredAccount>();
+  const passkeys = new Map<string, AccountNumber>();
+  const walletCreations = new Map<string, number>();
+
+  const accountExists = (number: AccountNumber) =>
+    [...accounts.values()].some((account) => account.number === number);
 
   const liveCode = (emailHmac: Uint8Array, now: Date) => {
     const code = codes.get(keyOf(emailHmac));
@@ -36,6 +46,8 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
   return {
     codes,
     accounts,
+    passkeys,
+    walletCreations,
 
     saveCode(code) {
       codes.set(keyOf(code.email_hmac), {
@@ -96,7 +108,7 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
           created: false,
         });
       }
-      if ([...accounts.values()].some((a) => a.number === account.number)) {
+      if (accountExists(account.number)) {
         return Promise.reject(
           new Error(`Duplicate account number ${account.number}`),
         );
@@ -108,6 +120,41 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
     findAccountByEmail(emailHmac) {
       const account = accounts.get(keyOf(emailHmac));
       return Promise.resolve(account && copyAccount(account));
+    },
+
+    savePasskey(credentialId, account) {
+      const owner = passkeys.get(keyOf(credentialId));
+      if (owner !== undefined) return Promise.resolve(owner === account);
+      if (!accountExists(account)) {
+        return Promise.reject(
+          new Error(`Foreign key: no account ${account} for the passkey`),
+        );
+      }
+      passkeys.set(keyOf(credentialId), account);
+      return Promise.resolve(true);
+    },
+
+    keepOnlyPasskey(credentialId, account) {
+      for (const [key, owner] of passkeys) {
+        if (owner === account && key !== keyOf(credentialId)) {
+          passkeys.delete(key);
+        }
+      }
+      return Promise.resolve();
+    },
+
+    deletePasskey(credentialId, account) {
+      if (passkeys.get(keyOf(credentialId)) === account) {
+        passkeys.delete(keyOf(credentialId));
+      }
+      return Promise.resolve();
+    },
+
+    countWalletCreation(day, limit) {
+      const count = walletCreations.get(day) ?? 0;
+      if (count >= limit) return Promise.resolve(undefined);
+      walletCreations.set(day, count + 1);
+      return Promise.resolve(count + 1);
     },
   };
 }

@@ -56,6 +56,31 @@ export type AccountsRepository = {
     account: StoredAccount,
   ): Promise<{ account: StoredAccount; created: boolean }>;
   findAccountByEmail(emailHmac: Uint8Array): Promise<StoredAccount | undefined>;
+  /**
+   * Stores the account's passkey. `true` if stored or already this account's,
+   * `false` if it's another account's: it never moves.
+   */
+  savePasskey(
+    credentialId: Uint8Array,
+    account: AccountNumber,
+  ): Promise<boolean>;
+  /** Deletes the account's passkeys other than this one. */
+  keepOnlyPasskey(
+    credentialId: Uint8Array,
+    account: AccountNumber,
+  ): Promise<void>;
+  /** Deletes the passkey, only if it's this account's. */
+  deletePasskey(
+    credentialId: Uint8Array,
+    account: AccountNumber,
+  ): Promise<void>;
+  /**
+   * Counts one more wallet creation on `day` (`YYYY-MM-DD`), if fewer than
+   * `limit` were counted, in one statement: creations at once can't pass the
+   * limit. The count including this one, or `undefined` if the limit was
+   * already reached: then nothing changes.
+   */
+  countWalletCreation(day: string, limit: number): Promise<number | undefined>;
 };
 
 /** `pg` reads `bytea` as a `Buffer`: a plain `Uint8Array`, as it was written. */
@@ -161,5 +186,59 @@ export function createAccountsRepository(db: Db): AccountsRepository {
     },
 
     findAccountByEmail,
+
+    async savePasskey(credentialId, account) {
+      // The update changes nothing: it makes `RETURNING` give the row when it's
+      // already this account's, and nothing when it's another's.
+      const row = await db
+        .insertInto("passkeys")
+        .values({ credential_id: credentialId, account_number: account })
+        .onConflict((conflict) =>
+          conflict
+            .column("credential_id")
+            .doUpdateSet((eb) => ({
+              credential_id: eb.ref("excluded.credential_id"),
+            }))
+            .where("passkeys.account_number", "=", account),
+        )
+        .returning("account_number")
+        .executeTakeFirst();
+      return row !== undefined;
+    },
+
+    async keepOnlyPasskey(credentialId, account) {
+      await db
+        .deleteFrom("passkeys")
+        .where("account_number", "=", account)
+        .where("credential_id", "!=", credentialId)
+        .execute();
+    },
+
+    async deletePasskey(credentialId, account) {
+      await db
+        .deleteFrom("passkeys")
+        .where("credential_id", "=", credentialId)
+        .where("account_number", "=", account)
+        .execute();
+    },
+
+    async countWalletCreation(day, limit) {
+      // The insert of the day's first one isn't checked against the limit.
+      if (limit <= 0) return undefined;
+      const row = await db
+        .insertInto("wallet_creations")
+        .values({ day, count: 1 })
+        .onConflict((conflict) =>
+          conflict
+            .column("day")
+            .doUpdateSet((eb) => ({
+              count: eb("wallet_creations.count", "+", 1),
+            }))
+            .where("wallet_creations.count", "<", limit),
+        )
+        .returning("count")
+        .executeTakeFirst();
+      return row?.count;
+    },
   };
 }
