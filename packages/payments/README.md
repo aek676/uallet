@@ -46,6 +46,8 @@ of the passkey's signature and `AddAuthorityV1` for the guardian.
   signed by the passkey, so the fee payer alone decides them.
 - `readSwigWallet` reads it from its account; `guarded` is false if the guardian
   is missing, is another or can do anything else. It only looks at role 1.
+- Test helper: `testing/swig-wallet-account`, a wallet's account for a fake
+  chain.
 - The SDK's `authority.odometer()` is the next counter, not the last one.
 - Don't add roles with the SDK's `getAddAuthorityInstructions`: it gives
   `ProgramAll` to a role without a program permission.

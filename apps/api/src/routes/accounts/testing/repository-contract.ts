@@ -186,6 +186,18 @@ export function accountsRepositoryContract(
       );
     });
 
+    it("finds an account by its number", async () => {
+      const account = newAccount();
+      await repository.findOrCreateAccount(account);
+
+      await expect(repository.findAccount(account.number)).resolves.toEqual(
+        account,
+      );
+      await expect(
+        repository.findAccount(newAccountNumber()),
+      ).resolves.toBeUndefined();
+    });
+
     it("finds no account for an unknown email", async () => {
       await repository.findOrCreateAccount(newAccount());
 
@@ -247,6 +259,20 @@ export function accountsRepositoryContract(
       await expect(repository.savePasskey(CREDENTIAL, account)).resolves.toBe(
         true,
       );
+    });
+
+    it("tells whose a passkey is", async () => {
+      await repository.savePasskey(CREDENTIAL, account);
+
+      await expect(repository.hasPasskey(CREDENTIAL, account)).resolves.toBe(
+        true,
+      );
+      await expect(repository.hasPasskey(CREDENTIAL, other)).resolves.toBe(
+        false,
+      );
+      await expect(
+        repository.hasPasskey(OTHER_CREDENTIAL, account),
+      ).resolves.toBe(false);
     });
 
     it("never moves a passkey to another account", async () => {

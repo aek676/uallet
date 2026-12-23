@@ -24,6 +24,7 @@ import {
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
 import { createAccountsService } from "#/routes/accounts/service";
+import { unusedWalletDeps } from "#/routes/accounts/testing/unused-wallet-deps";
 import { createMigratedTestDatabase } from "#test/database";
 import { emailsTo, lastCodeTo } from "#test/mailpit";
 
@@ -62,6 +63,7 @@ function setup() {
     emailCodesPerEmail: { burst: 10, refillMs: 1_000 },
   });
   const app = accountsRoutes({
+    ...unusedWalletDeps(proofs, limiters),
     accounts: createAccountsService({
       accounts: createAccountsRepository(db),
       emailCrypto,
@@ -246,6 +248,7 @@ describe("email codes over SMTP and Postgres", () => {
     });
     const limiters = createRateLimiters();
     const app = accountsRoutes({
+      ...unusedWalletDeps(proofs, limiters),
       accounts: createAccountsService({
         accounts: createAccountsRepository(db),
         emailCrypto,

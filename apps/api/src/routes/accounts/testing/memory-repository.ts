@@ -122,6 +122,13 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       return Promise.resolve(account && copyAccount(account));
     },
 
+    findAccount(number) {
+      const account = [...accounts.values()].find(
+        (stored) => stored.number === number,
+      );
+      return Promise.resolve(account && copyAccount(account));
+    },
+
     savePasskey(credentialId, account) {
       const owner = passkeys.get(keyOf(credentialId));
       if (owner !== undefined) return Promise.resolve(owner === account);
@@ -132,6 +139,10 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       }
       passkeys.set(keyOf(credentialId), account);
       return Promise.resolve(true);
+    },
+
+    hasPasskey(credentialId, account) {
+      return Promise.resolve(passkeys.get(keyOf(credentialId)) === account);
     },
 
     keepOnlyPasskey(credentialId, account) {

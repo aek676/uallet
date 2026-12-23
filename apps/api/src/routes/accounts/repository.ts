@@ -56,11 +56,17 @@ export type AccountsRepository = {
     account: StoredAccount,
   ): Promise<{ account: StoredAccount; created: boolean }>;
   findAccountByEmail(emailHmac: Uint8Array): Promise<StoredAccount | undefined>;
+  findAccount(number: AccountNumber): Promise<StoredAccount | undefined>;
   /**
    * Stores the account's passkey. `true` if stored or already this account's,
    * `false` if it's another account's: it never moves.
    */
   savePasskey(
+    credentialId: Uint8Array,
+    account: AccountNumber,
+  ): Promise<boolean>;
+  /** Whether this is one of the account's passkeys. */
+  hasPasskey(
     credentialId: Uint8Array,
     account: AccountNumber,
   ): Promise<boolean>;
@@ -187,6 +193,15 @@ export function createAccountsRepository(db: Db): AccountsRepository {
 
     findAccountByEmail,
 
+    async findAccount(number) {
+      const row = await db
+        .selectFrom("accounts")
+        .selectAll()
+        .where("number", "=", number)
+        .executeTakeFirst();
+      return row && toAccount(row);
+    },
+
     async savePasskey(credentialId, account) {
       // The update changes nothing: it makes `RETURNING` give the row when it's
       // already this account's, and nothing when it's another's.
@@ -202,6 +217,16 @@ export function createAccountsRepository(db: Db): AccountsRepository {
             .where("passkeys.account_number", "=", account),
         )
         .returning("account_number")
+        .executeTakeFirst();
+      return row !== undefined;
+    },
+
+    async hasPasskey(credentialId, account) {
+      const row = await db
+        .selectFrom("passkeys")
+        .select("credential_id")
+        .where("credential_id", "=", credentialId)
+        .where("account_number", "=", account)
         .executeTakeFirst();
       return row !== undefined;
     },

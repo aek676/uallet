@@ -1,21 +1,41 @@
 import { Elysia } from "elysia";
 
+import { WALLETS_PER_DAY_WARNING } from "#/config/wallets";
+import type { EmailProofAuth } from "#/plugins/email-proof-auth";
 import { errorResponses } from "#/plugins/error-responses";
+import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { AccountsModel } from "#/routes/accounts/model";
 import type { AccountsService } from "#/routes/accounts/service";
+import {
+  parseWalletRequest,
+  type StudentWalletService,
+} from "#/routes/accounts/wallet-service";
 
-export type AccountsRoutesDeps = { accounts: AccountsService };
+export type AccountsRoutesDeps = {
+  accounts: AccountsService;
+  wallets: StudentWalletService;
+  emailProofAuth: EmailProofAuth;
+  rateLimit: RateLimitPlugin;
+};
 
 /**
- * No `rateLimit`: the service spends the limits (see `createEmailCodeBudget`).
- * Never log the email, the code or the account: the line's time would say when
- * the account was created.
+ * No `rateLimit` for the codes: the service spends their limits (see
+ * `createEmailCodeBudget`). Never log the email, the code or the account: the
+ * line's time would say when the account was created. Nor anything of a
+ * wallet: addresses, keys, credential ids, signatures or the RPC's errors.
  */
-export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
+export function accountsRoutes({
+  accounts,
+  wallets,
+  emailProofAuth,
+  rateLimit,
+}: AccountsRoutesDeps) {
   return new Elysia({ prefix: "/accounts" })
     .use(requestLogging)
     .use(errorResponses)
+    .use(emailProofAuth)
+    .use(rateLimit)
     .post(
       "/email-codes",
       async ({ body, log, set, status }) => {
@@ -92,6 +112,118 @@ export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
           200: AccountsModel.checkResponse,
           400: AccountsModel.checkInvalid,
           429: AccountsModel.rateLimited,
+        },
+      },
+    )
+    .get(
+      "/wallet",
+      async ({ account, log, status }) => {
+        const result = await wallets.prepare(account);
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_proof":
+              return status(401, { error: result.error });
+            case "wallet_exists":
+              return status(409, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { operation: result.operation, code: result.code },
+                "Couldn't read the chain",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+        return {
+          config: result.config,
+          feePayer: result.feePayer,
+          slot: result.slot.toString(),
+        };
+      },
+      {
+        emailProof: true,
+        rateLimit: ["studentWallet"],
+        response: {
+          200: AccountsModel.wallet,
+          401: AccountsModel.invalidProof,
+          409: AccountsModel.walletExists,
+          429: AccountsModel.rateLimited,
+          503: AccountsModel.walletUnavailable,
+        },
+      },
+    )
+    .post(
+      "/wallet",
+      async ({ account, body, log, set, status }) => {
+        const request = parseWalletRequest(body);
+        if (request === undefined) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        const result = await wallets.create(account, request);
+        // Once a day: only one creation gets this count.
+        if (
+          "dailyCount" in result &&
+          result.dailyCount === WALLETS_PER_DAY_WARNING
+        ) {
+          log.warn({ count: result.dailyCount }, "Near the daily wallet limit");
+        }
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_passkey":
+            case "invalid_signature":
+            case "signature_expired":
+              return status(400, { error: result.error });
+            case "invalid_proof":
+              return status(401, { error: result.error });
+            case "wallet_exists":
+            case "passkey_in_use":
+              return status(409, { error: result.error });
+            case "daily_limit_reached":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                { retryAfter: result.retryAfter },
+                "Daily wallet limit reached",
+              );
+              return status(429, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { operation: result.operation, code: result.code },
+                "Couldn't read the chain",
+              );
+              return status(503, { error: result.error });
+            case "sponsor_unavailable":
+              log.error(
+                { code: result.code },
+                "The fee payer couldn't sign a wallet's creation",
+              );
+              return status(503, { error: result.error });
+            case "not_confirmed":
+              log.warn(
+                { reason: result.reason, code: result.code },
+                "A wallet's creation wasn't confirmed",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+        // Nothing else: the line's time is that of the creation on-chain.
+        log.info("Student session opened");
+        return {
+          token: result.session.token,
+          expiresAt: result.session.expiresAt.toISOString(),
+          address: result.address,
+        };
+      },
+      {
+        emailProof: true,
+        rateLimit: ["studentWallet"],
+        body: AccountsModel.walletBody,
+        response: {
+          200: AccountsModel.walletSession,
+          400: AccountsModel.walletInvalid,
+          401: AccountsModel.invalidProof,
+          409: AccountsModel.walletConflict,
+          429: AccountsModel.walletLimited,
+          503: AccountsModel.creationUnavailable,
         },
       },
     );

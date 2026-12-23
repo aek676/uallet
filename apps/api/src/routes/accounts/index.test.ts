@@ -15,6 +15,7 @@ import {
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsService } from "#/routes/accounts/service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
+import { unusedWalletDeps } from "#/routes/accounts/testing/unused-wallet-deps";
 
 const NOW = new Date("2026-12-20T12:00:00Z");
 const EMAIL = "ana@inlumine.ual.es";
@@ -63,7 +64,10 @@ function setup({
           },
         }),
   });
-  const app = accountsRoutes({ accounts: service });
+  const app = accountsRoutes({
+    accounts: service,
+    ...unusedWalletDeps(proofs, limiters),
+  });
 
   const post = (path: string, body: unknown) =>
     app.handle(
