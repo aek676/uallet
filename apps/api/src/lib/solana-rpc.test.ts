@@ -82,13 +82,16 @@ function stubRpc(replies: Record<string, [Reply, ...Reply[]]>) {
   return { called };
 }
 
+/** Waits long enough for a loaded machine; `GIVE_UP_SOON` for what never lands. */
 const sender = (options = {}) =>
   createTransactionSender(URL, {
-    timeoutMs: 100,
+    timeoutMs: 4_000,
     pollMs: 5,
     resendMs: 1_000,
     ...options,
   });
+
+const GIVE_UP_SOON = { timeoutMs: 100 };
 
 const timeout = new DOMException("Timed out", "TimeoutError");
 
@@ -160,7 +163,9 @@ describe("createTransactionSender", () => {
       getSignatureStatuses: [status("processed")],
     });
 
-    await expect(sender({ resendMs: 20 })(transaction)).resolves.toStrictEqual({
+    await expect(
+      sender({ ...GIVE_UP_SOON, resendMs: 20 })(transaction),
+    ).resolves.toStrictEqual({
       ok: false,
       error: "not_confirmed",
     });
@@ -199,7 +204,7 @@ describe("createTransactionSender", () => {
       getSignatureStatuses: [unknownStatus],
     });
 
-    await expect(sender()(transaction)).resolves.toStrictEqual({
+    await expect(sender(GIVE_UP_SOON)(transaction)).resolves.toStrictEqual({
       ok: false,
       error: "not_confirmed",
       code: "TimeoutError",
@@ -212,7 +217,7 @@ describe("createTransactionSender", () => {
       getSignatureStatuses: [unknownStatus],
     });
 
-    await sender({ resendMs: 20 })(transaction);
+    await sender({ ...GIVE_UP_SOON, resendMs: 20 })(transaction);
 
     const resends = called("sendTransaction").slice(1);
     expect(resends.length).toBeGreaterThan(0);
