@@ -251,11 +251,11 @@ export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> 
 
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
   `src/app.ts` passes the real ones, tests their own.
-- A job is a `scheduledJob`
-  ([`plugins/scheduled-job.ts`](src/plugins/scheduled-job.ts), over
-  `@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`: it starts on
-  `.use()`, and tests import the app. It handles its own errors. Every instance
-  of the API runs it, so running it twice must do no harm.
+- A job is a `cron` (`@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`:
+  it starts on `.use()`, and tests import the app. It also runs when the API
+  starts. Give it `protect: true`, so it never overlaps itself. It handles its
+  own errors. Every instance of the API runs it, so running it twice must do no
+  harm.
 - `#/` is in both `package.json#imports` and `tsconfig.json` `paths` (Bun 1.4
   doesn't resolve the former): keep them in sync.
 - `./app` exports only types, for `@repo/api-client`: keep every route's
