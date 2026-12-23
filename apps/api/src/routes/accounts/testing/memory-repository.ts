@@ -6,7 +6,7 @@ import type {
 
 type StoredCode = NewEmailCode & { attempts: number };
 
-const keyOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+const keyOf = (bytes: Uint8Array) => bytes.toHex();
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => keyOf(a) === keyOf(b);
 
