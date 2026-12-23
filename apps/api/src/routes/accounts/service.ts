@@ -89,8 +89,6 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-
 export type AccountsServiceDeps = {
   accounts: AccountsRepository;
   emailCrypto: EmailCrypto;
@@ -124,7 +122,7 @@ export function createAccountsService({
     const email = parseStudentEmail(input);
     if (email === undefined) return new InvalidEmail();
     const emailHmac = emailCrypto.emailHmac(email);
-    const budget = codeBudget(hex(emailHmac));
+    const budget = codeBudget(emailHmac.toHex());
     if (!budget.ok) return new RateLimited(budget.retryAfter);
 
     const code = newCode();
