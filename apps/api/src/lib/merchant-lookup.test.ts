@@ -114,6 +114,9 @@ describe("createMerchantLookup", () => {
     fetchAccount.mockImplementationOnce(() => display.promise);
 
     const shown = findMerchant(MERCHANT);
+    await vi.waitFor(() => {
+      expect(fetchAccount).toHaveBeenCalledTimes(1);
+    });
     const login = findMerchant(MERCHANT, { fresh: true });
     display.resolve(missing);
 
@@ -134,6 +137,9 @@ describe("createMerchantLookup", () => {
       .mockImplementationOnce(() => newer.promise);
 
     const slow = findMerchant(MERCHANT, { fresh: true });
+    await vi.waitFor(() => {
+      expect(fetchAccount).toHaveBeenCalledTimes(1);
+    });
     const login = findMerchant(MERCHANT, { fresh: true });
     older.resolve(missing);
     await expect(slow).resolves.toMatchObject({ error: "not_a_merchant" });
