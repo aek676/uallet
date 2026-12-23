@@ -234,17 +234,19 @@ Services return expected failures as values and the route maps them to
 
 ```ts
 // service.ts
-export class InsufficientFunds extends Error {}
-export async function buildPayment(amount: bigint) {
-  if (amount > balance) return new InsufficientFunds();
-  return { transaction };
+export type BuildPaymentResult =
+  | { ok: true; transaction: string }
+  | { ok: false; error: "insufficient_funds" };
+export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> {
+  if (amount > balance) return { ok: false, error: "insufficient_funds" };
+  return { ok: true, transaction };
 }
 // index.ts
 .post("/", async ({ body, status }) => {
   const result = await buildPayment(body.amount);
-  if (result instanceof InsufficientFunds) return status(402, "Insufficient funds");
-  return result;
-}, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse } })
+  if (!result.ok) return status(402, { error: result.error });
+  return { transaction: result.transaction };
+}, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse, 402: PaymentModel.insufficientFunds } })
 ```
 
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
