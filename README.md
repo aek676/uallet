@@ -21,6 +21,8 @@ the Uallet Solana wallet. Purpose and roadmap:
   [README](packages/api-client/README.md)
 - `@repo/embedded-wallet`: the apps' embedded wallet, an adapter per provider.
   [README](packages/embedded-wallet/README.md)
+- `@repo/accounts`: account rules the API and the wallet share, no UI, no
+  network. [README](packages/accounts/README.md)
 - `@repo/payments`: shared payment logic, no UI, no network.
   [README](packages/payments/README.md)
 - `@repo/i18n`: the texts in English and Spanish

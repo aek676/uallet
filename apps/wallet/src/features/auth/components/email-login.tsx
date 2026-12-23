@@ -2,6 +2,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useId } from "react";
 import { z } from "zod";
 
+import { STUDENT_EMAIL_DOMAINS } from "@repo/accounts/student-email";
 import { Button } from "@repo/ui/components/button";
 import {
   Field,
@@ -12,10 +13,7 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { Spinner } from "@repo/ui/components/spinner";
 
-import {
-  UNIVERSITY_EMAIL_DOMAINS,
-  universityEmailSchema,
-} from "#/features/auth/utils/university-email";
+import { universityEmailSchema } from "#/features/auth/utils/university-email";
 import { m } from "#/paraglide/messages.js";
 
 const emailLoginSchema = z.object({ email: universityEmailSchema });
@@ -38,10 +36,7 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
     },
     validationLogic: revalidateLogic(),
     validators: { onDynamic: emailLoginSchema },
-    onSubmit: ({ value }) => {
-      const { email } = emailLoginSchema.parse(value);
-      return onSubmit(email);
-    },
+    onSubmit: ({ value }) => onSubmit(value.email.trim()),
   });
 
   return (
@@ -84,7 +79,7 @@ export function EmailLogin({ onSubmit, disabled, pending }: EmailLoginProps) {
               ) : (
                 <FieldDescription id={emailHintId}>
                   {m.wallet_login_email_hint({
-                    domain: UNIVERSITY_EMAIL_DOMAINS[0],
+                    domain: STUDENT_EMAIL_DOMAINS[0],
                   })}
                 </FieldDescription>
               )}
