@@ -253,6 +253,9 @@ importers:
       '@elysiajs/cron':
         specifier: catalog:api
         version: 1.4.2(croner@6.0.7)(elysia@1.4.32(@sinclair/typebox@0.34.52)(@types/bun@1.4.5)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.4.0)(openapi-types@13.0.1)(typescript@7.0.2))
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../../packages/accounts
       '@repo/payments':
         specifier: workspace:*
         version: link:../../packages/payments
@@ -456,6 +459,9 @@ importers:
 
   apps/wallet:
     dependencies:
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../../packages/accounts
       '@repo/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -559,6 +565,37 @@ importers:
       tailwindcss:
         specifier: catalog:styles
         version: 4.3.5
+      tsrs:
+        specifier: catalog:lint
+        version: 7.1.0-beta.tsrs6
+      typescript:
+        specifier: catalog:build
+        version: 7.0.2
+      vite:
+        specifier: catalog:build
+        version: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/accounts:
+    dependencies:
+      zod:
+        specifier: catalog:forms
+        version: 4.6.7
+    devDependencies:
+      '@repo/oxlint-config':
+        specifier: workspace:*
+        version: link:../oxlint-config
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@vitest/ui':
+        specifier: catalog:test
+        version: 5.1.2(vitest@5.1.2)
+      oxlint:
+        specifier: catalog:lint
+        version: 1.94.0
       tsrs:
         specifier: catalog:lint
         version: 7.1.0-beta.tsrs6

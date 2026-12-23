@@ -48,8 +48,9 @@ accepts `*.opentunnel.xyz`. To pay from the phone, tunnel the
 - **Login:** `src/lib/embedded-wallet.ts` picks the provider
   ([`@repo/embedded-wallet`](../../packages/embedded-wallet/README.md)). Behind
   the login gate (`src/app/routes/_authenticated.tsx`), `useConnectedAccount()`
-  gives the address, signer, user and API client. The email form's `@ual.es`
-  check is the app's.
+  gives the address, signer, user and API client. The email form checks with
+  [`@repo/accounts`](../../packages/accounts/README.md), like the API, and adds
+  the texts.
 - **API:** always through `api` from `useConnectedAccount()`
   ([`@repo/api-client`](../../packages/api-client/README.md)). Queries live in
   `src/features/pay/api`, one file per operation; `src/lib/query-client.ts`

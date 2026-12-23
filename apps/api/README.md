@@ -69,9 +69,10 @@ student proves they read their university email. No app calls it yet.
 
 - `POST /accounts/email-codes` `{ email }` sends a 6-digit code that expires in
   10 minutes and replaces any earlier one. Only `@inlumine.ual.es` and `@ual.es`
-  (`STUDENT_EMAIL_DOMAINS`), trimmed and lowercased: 400 `invalid_email`
-  otherwise. It answers the same whether the email has an account or not; 503
-  `email_unavailable` if the SMTP server refuses it.
+  ([`@repo/accounts`](../../packages/accounts/README.md), shared with the
+  wallet), trimmed and lowercased: 400 `invalid_email` otherwise. It answers the
+  same whether the email has an account or not; 503 `email_unavailable` if the
+  SMTP server refuses it.
 - `POST /accounts/email-codes/check` `{ email, code }` allows 5 checks per code,
   the right one included (`wrong_code`, then `code_out_of_checks`); an expired,
   used or replaced code is `code_expired`. The right code is used up, finds the

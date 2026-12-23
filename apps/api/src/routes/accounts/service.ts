@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 
-import { z } from "zod";
+import { studentEmailSchema } from "@repo/accounts/student-email";
 
 import { newAccountNumber } from "#/lib/account-number";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
@@ -11,19 +11,8 @@ import type { AccountsRepository } from "#/routes/accounts/repository";
 
 export const EMAIL_CODE_TTL_MS = 10 * 60_000;
 export const EMAIL_CODE_MAX_CHECKS = 5;
-/** Who can sign up as a student: the same domains the wallet accepts. */
-export const STUDENT_EMAIL_DOMAINS = ["inlumine.ual.es", "ual.es"] as const;
 
-const studentEmail = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .pipe(z.email())
-  .refine((email) =>
-    (STUDENT_EMAIL_DOMAINS as readonly string[]).includes(
-      email.slice(email.lastIndexOf("@") + 1),
-    ),
-  );
+const studentEmail = studentEmailSchema();
 
 /**
  * The email as the API keeps it (trimmed and lowercase, so one inbox is one
