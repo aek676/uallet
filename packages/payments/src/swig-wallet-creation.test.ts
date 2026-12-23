@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { createSoftwarePasskey } from "@repo/payments/testing/software-passkey";
 
 import { EURC, GUARDIAN, SPENDING_LIMIT } from "./config";
+import landed from "./fixtures/swig-wallet-creation.json";
 import fixtures from "./fixtures/swig-wallets.json";
 import { createReference } from "./reference";
 import {
@@ -188,6 +189,36 @@ describe("buildSwigWalletCreation", () => {
     expect(addedActions(data)).toEqual(onChainActions(1));
     expect(getGuardianActions().hasProgramAction()).toBe(false);
     expect(getGuardianActions().count).toBe(2);
+  });
+
+  // `swig-wallet-creation.json`: a test account's, with a software passkey,
+  // created through the API on devnet in December 2026.
+  it("gives the bytes that landed on devnet, and accepts them", async () => {
+    const bytes = (value: string) => getBase64Encoder().encode(value);
+    const input: SwigWalletCreationInput = {
+      id: bytes(landed.id),
+      feePayer: address(landed.feePayer),
+      passkey: bytes(landed.passkey),
+      slot: BigInt(landed.signedSlot),
+      assertion: {
+        authenticatorData: bytes(landed.assertion.authenticatorData),
+        clientDataJson: bytes(landed.assertion.clientDataJson),
+        signature: bytes(landed.assertion.signature),
+      },
+      token: EURC,
+      lifetime: {
+        blockhash: blockhash(landed.blockhash),
+        lastValidBlockHeight: 0n,
+      },
+    };
+
+    const result = await checkSwigWalletCreation({
+      ...input,
+      currentSlot: BigInt(landed.slot),
+    });
+
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.transaction.messageBytes).toEqual(bytes(landed.message));
   });
 
   it("gives the same bytes for the same input", async () => {

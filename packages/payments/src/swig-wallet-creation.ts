@@ -42,7 +42,7 @@ import {
 } from "./webauthn";
 
 /**
- * Measured by simulating on devnet (December 2026): 33,000 to 43,000 compute
+ * Measured on devnet (December 2026): 33,000 to 43,000 compute
  * units, which change with the PDAs' bump searches, and 700 KB of accounts with
  * EURC, in 1,146 bytes, for 0.0022 SOL. A v1 transaction has no defaults; the
  * room is for longer searches, a Token-2022 token and upgrades of the programs,
