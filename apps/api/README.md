@@ -75,7 +75,7 @@ student proves they read their university email. No app calls it yet.
   `email_unavailable` if the SMTP server refuses it. The email is in `locale`,
   the language the app is in (`LOCALES` of
   [`@repo/i18n`](../../packages/i18n/README.md)): required, and never stored.
-  Its texts are in `routes/accounts/service.ts`, not in Paraglide: one email
+  Its texts are in `lib/email/code-email.ts`, not in Paraglide: one email
   doesn't justify compiling the apps' catalog here.
 - `POST /accounts/email-codes/check` `{ email, code }` allows 5 checks per code,
   the right one included (`wrong_code`, then `code_out_of_checks`); an expired,
