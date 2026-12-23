@@ -8,10 +8,9 @@ import type { AccountsService } from "#/routes/accounts/service";
 export type AccountsRoutesDeps = { accounts: AccountsService };
 
 /**
- * Email codes, before there's a session or an address: their limits are spent
- * in the service, by email and for everybody (see `createEmailCodeBudget`).
- * No log line has the email, the code or the account: an account's log line
- * would carry the time it was created, which the database keeps only as a day.
+ * No `rateLimit`: the service spends the limits (see `createEmailCodeBudget`).
+ * Never log the email, the code or the account: the line's time would say when
+ * the account was created.
  */
 export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
   return new Elysia({ prefix: "/accounts" })
