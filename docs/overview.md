@@ -8,8 +8,8 @@ stablecoin on Solana.
 
 Card terminals (TPV) make small payments expensive for merchants, so they set a
 minimum purchase. On Solana the network fee is tiny and fixed whatever the
-amount (about 5,000 lamports), and a payment confirms in about a second: a €0.50
-coffee costs as little to process as a €50 purchase.
+amount (about 10,000 lamports), and a payment confirms in about a second: a
+€0.50 coffee costs as little to process as a €50 purchase.
 
 ## Principle
 
