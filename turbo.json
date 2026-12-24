@@ -43,7 +43,6 @@
     },
     "preview": {
       "dependsOn": ["build"],
-      "with": ["api#dev"],
       "env": ["APP_ENV"],
       "cache": false,
       "persistent": true

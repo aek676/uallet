@@ -5,6 +5,9 @@
     "dev": {
       "with": ["db"]
     },
+    "preview": {
+      "with": ["db"]
+    },
     "db": {
       "cache": false,
       "persistent": true,

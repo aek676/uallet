@@ -53,7 +53,8 @@ Turborepo starts Postgres as the `db` task; Ctrl+C can leave it running
 
 `aube run build --filter api` compiles the server and Bun into one executable,
 `dist/server` (~110 MB), for the machine's own platform. It needs only glibc, so
-it runs on a distroless `base` image.
+it runs on a distroless `base` image. `aube run preview` at the root runs it
+with the apps and Postgres.
 
 - **Environment:** `varlock/auto-load` calls varlock's CLI, which a distroless
   image doesn't have. There, boot from a file made with

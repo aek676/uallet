@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts | pino-pretty",
     "build": "bun build --compile --no-compile-autoload-dotenv --outfile dist/server src/index.ts",
+    "preview": "NODE_ENV=production ./dist/server | pino-pretty",
     "codegen": "APP_ENV=test varlock codegen",
     "lint": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error",
     "lint:fix": "oxlint --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error --fix",
