@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
 import { Route as AuthenticatedTabsRouteImport } from "./routes/_authenticated._tabs";
 import { Route as AuthenticatedPayRouteImport } from "./routes/_authenticated.pay";
+import { Route as AuthenticatedReceiveRouteImport } from "./routes/_authenticated.receive";
 import { Route as AuthenticatedScanRouteImport } from "./routes/_authenticated.scan";
 import { Route as AuthenticatedTabsIndexRouteImport } from "./routes/_authenticated._tabs.index";
 import { Route as AuthenticatedTabsHistoryRouteImport } from "./routes/_authenticated._tabs.history";
@@ -29,6 +30,11 @@ const AuthenticatedTabsRoute = AuthenticatedTabsRouteImport.update({
 const AuthenticatedPayRoute = AuthenticatedPayRouteImport.update({
   id: "/pay",
   path: "/pay",
+  getParentRoute: () => AuthenticatedRoute,
+} as any);
+const AuthenticatedReceiveRoute = AuthenticatedReceiveRouteImport.update({
+  id: "/receive",
+  path: "/receive",
   getParentRoute: () => AuthenticatedRoute,
 } as any);
 const AuthenticatedScanRoute = AuthenticatedScanRouteImport.update({
@@ -63,6 +69,7 @@ const AuthenticatedPaymentsSignatureRoute =
 export interface FileRoutesByFullPath {
   "/": typeof AuthenticatedTabsIndexRoute;
   "/pay": typeof AuthenticatedPayRoute;
+  "/receive": typeof AuthenticatedReceiveRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
   "/profile": typeof AuthenticatedTabsProfileRoute;
@@ -71,6 +78,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof AuthenticatedTabsIndexRoute;
   "/pay": typeof AuthenticatedPayRoute;
+  "/receive": typeof AuthenticatedReceiveRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
   "/profile": typeof AuthenticatedTabsProfileRoute;
@@ -81,6 +89,7 @@ export interface FileRoutesById {
   "/_authenticated": typeof AuthenticatedRouteWithChildren;
   "/_authenticated/_tabs": typeof AuthenticatedTabsRouteWithChildren;
   "/_authenticated/pay": typeof AuthenticatedPayRoute;
+  "/_authenticated/receive": typeof AuthenticatedReceiveRoute;
   "/_authenticated/scan": typeof AuthenticatedScanRoute;
   "/_authenticated/_tabs/history": typeof AuthenticatedTabsHistoryRoute;
   "/_authenticated/_tabs/profile": typeof AuthenticatedTabsProfileRoute;
@@ -90,14 +99,28 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
-    "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
+    | "/"
+    | "/pay"
+    | "/receive"
+    | "/scan"
+    | "/history"
+    | "/profile"
+    | "/payments/$signature";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
+  to:
+    | "/"
+    | "/pay"
+    | "/receive"
+    | "/scan"
+    | "/history"
+    | "/profile"
+    | "/payments/$signature";
   id:
     | "__root__"
     | "/_authenticated"
     | "/_authenticated/_tabs"
     | "/_authenticated/pay"
+    | "/_authenticated/receive"
     | "/_authenticated/scan"
     | "/_authenticated/_tabs/history"
     | "/_authenticated/_tabs/profile"
@@ -130,6 +153,13 @@ declare module "@tanstack/react-router" {
       path: "/pay";
       fullPath: "/pay";
       preLoaderRoute: typeof AuthenticatedPayRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
+    };
+    "/_authenticated/receive": {
+      id: "/_authenticated/receive";
+      path: "/receive";
+      fullPath: "/receive";
+      preLoaderRoute: typeof AuthenticatedReceiveRouteImport;
       parentRoute: typeof AuthenticatedRoute;
     };
     "/_authenticated/scan": {
@@ -188,6 +218,7 @@ const AuthenticatedTabsRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedTabsRoute: typeof AuthenticatedTabsRouteWithChildren;
   AuthenticatedPayRoute: typeof AuthenticatedPayRoute;
+  AuthenticatedReceiveRoute: typeof AuthenticatedReceiveRoute;
   AuthenticatedScanRoute: typeof AuthenticatedScanRoute;
   AuthenticatedPaymentsSignatureRoute: typeof AuthenticatedPaymentsSignatureRoute;
 }
@@ -195,6 +226,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedTabsRoute: AuthenticatedTabsRouteWithChildren,
   AuthenticatedPayRoute: AuthenticatedPayRoute,
+  AuthenticatedReceiveRoute: AuthenticatedReceiveRoute,
   AuthenticatedScanRoute: AuthenticatedScanRoute,
   AuthenticatedPaymentsSignatureRoute: AuthenticatedPaymentsSignatureRoute,
 };

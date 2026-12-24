@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { GlobeIcon } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { GlobeIcon, QrCodeIcon } from "lucide-react";
 
+import { Button } from "@repo/ui/components/button";
 import {
   Item,
   ItemActions,
@@ -45,7 +46,21 @@ function Profile() {
         )}
       </section>
       <SettingsSection title={m.wallet_profile_account()}>
-        <WalletAddressItem address={address} />
+        <WalletAddressItem
+          address={address}
+          action={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-primary"
+              aria-label={m.wallet_receive_title()}
+              nativeButton={false}
+              render={<Link to="/receive" />}
+            >
+              <QrCodeIcon />
+            </Button>
+          }
+        />
       </SettingsSection>
       <SettingsSection title={m.wallet_profile_preferences()}>
         <Item className="gap-3.5 rounded-none px-4 py-3">

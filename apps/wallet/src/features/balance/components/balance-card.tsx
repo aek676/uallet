@@ -1,5 +1,6 @@
 import type { Address } from "@solana/kit";
-import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { QrCodeIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { PAYMENT_TOKEN, SOLANA_NETWORK } from "@repo/payments/config";
 import { Amount } from "@repo/ui/components/amount";
@@ -83,6 +84,15 @@ export function BalanceCard({ owner }: { owner: Address }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-6">
         <TokenBalance owner={owner} />
+        <Button
+          variant="on-primary"
+          className="h-11 w-full rounded-xl font-semibold"
+          nativeButton={false}
+          render={<Link to="/receive" />}
+        >
+          <QrCodeIcon />
+          {m.wallet_receive_title()}
+        </Button>
       </CardContent>
     </Card>
   );

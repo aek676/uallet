@@ -33,7 +33,6 @@
     "@tanstack/react-query": "catalog:query",
     "@tanstack/react-router": "catalog:router",
     "lucide-react": "catalog:ui",
-    "qrcode.react": "catalog:merchant",
     "react": "catalog:react",
     "react-dom": "catalog:react",
     "sonner": "catalog:ui",

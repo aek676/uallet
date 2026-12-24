@@ -1,4 +1,3 @@
-import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
@@ -6,6 +5,7 @@ import { Amount } from "@repo/ui/components/amount";
 import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
 import { CopyButton } from "@repo/ui/components/copy-button";
+import { QrCode } from "@repo/ui/components/qr-code";
 
 import { PaymentStatus } from "#/features/charge/components/payment-status";
 import { useRemainingMs } from "#/features/charge/hooks/use-remaining-ms";
@@ -39,18 +39,11 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
       </section>
       <Card className="w-full max-w-sm justify-self-center lg:col-start-2 lg:row-span-3 lg:row-start-1">
         <CardContent className="flex flex-col items-center gap-4">
-          {/* Always black on white: many phone cameras can't read an inverted QR. */}
-          <div className="w-full max-w-72 rounded-xl bg-white p-2">
-            <QRCodeSVG
-              value={charge.link}
-              title={m.merchant_charge_qr_title()}
-              level="M"
-              marginSize={2}
-              bgColor="#ffffff"
-              fgColor="#000000"
-              className="size-full"
-            />
-          </div>
+          <QrCode
+            value={charge.link}
+            title={m.merchant_charge_qr_title()}
+            className="w-full max-w-72"
+          />
           <p className="text-sm font-medium">{m.merchant_charge_scan_hint()}</p>
         </CardContent>
       </Card>

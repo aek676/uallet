@@ -18,6 +18,12 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         "destructive-outline":
           "border-destructive/40 bg-background text-destructive hover:bg-destructive-muted hover:text-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
+        /**
+         * On a primary background. Hover takes tint away: a lighter one would
+         * drop white text under 4.5:1.
+         */
+        "on-primary":
+          "bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/10 focus-visible:border-primary-foreground focus-visible:ring-primary-foreground/50",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

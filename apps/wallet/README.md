@@ -22,7 +22,7 @@ a merchant's link and pay. Solana devnet. How a payment works:
    public by design; restrict a dedicated RPC URL to your domains.
 3. **Run:** `aube run dev` (everything), or `aube run dev --filter wallet` plus
    the API.
-4. **Funds:** copy your address from the app and request EURC at
+4. **Funds:** copy your address from the Receive screen and request EURC at
    [faucet.circle.com](https://faucet.circle.com) (Solana Devnet). No SOL
    needed: the university pays the fees.
 
@@ -55,9 +55,10 @@ accepts `*.opentunnel.xyz`. To pay from the phone, tunnel the
   `src/features/pay/api`, one file per operation; `src/lib/query-client.ts`
   turns off retries, refetching and staleness, and logout clears the cache.
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/`, `/history`,
-  `/payments/$signature` and `/profile` under the bottom navigation; `/scan` and
-  `/pay?link=…` full screen. The login gate shows the login screen in place, so
-  a deep link survives the login popup. Navigation is blocked while paying.
+  `/payments/$signature` and `/profile` under the bottom navigation; `/scan`,
+  `/pay?link=…` and `/receive` full screen. The login gate shows the login
+  screen in place, so a deep link survives the login popup. Navigation is
+  blocked while paying.
 - **Local state** that must survive reloads goes in a `createSampleStore`
   (`@repo/payments/sample-store`), not a state library.
 - **Languages:** [`@repo/i18n`](../../packages/i18n/README.md), `wallet_`
