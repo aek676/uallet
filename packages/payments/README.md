@@ -68,5 +68,5 @@ Good to know:
   `secp256r1DerToRawSignature`: it fails with the `@noble/curves` it installs.
 - **Size**: 11.6 KB gzipped in the wallet (December 2026), plus about 13 KB of
   `@noble/curves` once Web3Auth, which also brings it, is gone.
-- **Fee**: 10,000 lamports, twice today's: the passkey's signature counts as
-  another one.
+- **Fee**: 10,000 lamports, the same as today's: the passkey's signature is
+  charged like the student's was.
