@@ -2,7 +2,7 @@ import type { Address } from "@solana/kit";
 
 import { isApiError } from "@repo/api-client/errors";
 
-import type { StoredCharge } from "#/features/charge/api/charge-schemas";
+import type { StoredCharge } from "#/api/charge-schemas";
 import { useCharge } from "#/features/charge/api/get-charge";
 
 export type ChargeRecordState =

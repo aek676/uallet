@@ -4,7 +4,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { ApiClient } from "@repo/api-client/client";
 import { unwrap } from "@repo/api-client/errors";
 
-import { chargeRecordSchema } from "#/features/charge/api/charge-schemas";
+import { chargeRecordSchema } from "#/api/charge-schemas";
 import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
 
 /**

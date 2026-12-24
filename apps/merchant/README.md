@@ -41,16 +41,18 @@ payment works:
   identity token lasts 24 h), "couldn't check your account" (Retry) or the
   route; behind it, `useMerchant()` gives the address and attested name.
 - **API:** through [`@repo/api-client`](../../packages/api-client/README.md)
-  (`kind: "merchant"`). Queries and mutations live in `src/api` and
-  `src/features/charge/api`, one file per operation; `src/lib/query-client.ts`
-  turns off retries, refetching and staleness (a charge changing under the
-  user's feet is worse than a stale one). `reportPaymentUntilAgreed` is a
-  process with its own deadlines, not a query.
+  (`kind: "merchant"`). Queries and mutations live in `src/api` and the
+  features' `api/`, one file per operation; `src/lib/query-client.ts` turns off
+  retries, refetching and staleness (a charge changing under the user's feet is
+  worse than a stale one). `reportPaymentUntilAgreed` is a process with its own
+  deadlines, not a query.
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/` (charge form),
-  `/settings` (shop, language, account, metrics) and `/charges/$reference` (the
-  QR). The URL names only the reference, so an edited link can't redirect the
-  payment, and reloading keeps watching. Back leaves the charge payable until it
-  expires: only "Cancel" closes it.
+  `/sales` (the charges and what was received), `/settings` (shop, language,
+  account, metrics) and `/charges/$reference` (the QR). `/sales` keeps its
+  filters in the URL, `period` (`week`, `month`) and `status`, absent for the
+  defaults (today, all). A charge's URL names only the reference, so an edited
+  link can't redirect the payment, and reloading keeps watching. Back leaves the
+  charge payable until it expires: only "Cancel" closes it.
 - **Languages:** [`@repo/i18n`](../../packages/i18n/README.md), `merchant_`
   prefix.
 
@@ -107,5 +109,5 @@ a `.test.tsx`; browser tests pin English
 - A payment of another amount is never accepted: the money stays with the
   merchant, to refund by hand.
 - **A payment nobody reports isn't recorded**: the API doesn't watch the chain.
-  If both apps close before reporting, the charge stays pending and could be
-  paid twice.
+  If both apps close before reporting, the charge stays pending (then shows as
+  expired), Sales doesn't count it, and it could be paid twice.

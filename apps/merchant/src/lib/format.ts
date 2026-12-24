@@ -25,6 +25,18 @@ export function formatTime(timestamp: number): string {
 }
 
 // Built once: changing the language reloads the page.
+const dayTime = new Intl.DateTimeFormat(intlLocale(), {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** `"Dec 24, 01:19 AM"`: the day and the time, without the year or seconds. */
+export function formatDayTime(timestamp: number): string {
+  return dayTime.format(timestamp);
+}
+
 const percent = new Intl.NumberFormat(intlLocale(), {
   style: "percent",
   maximumFractionDigits: 0,

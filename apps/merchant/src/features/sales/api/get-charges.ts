@@ -1,0 +1,89 @@
+import type { Address } from "@solana/kit";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
+import { z } from "zod";
+
+import type { ApiClient } from "@repo/api-client/client";
+import { unwrap } from "@repo/api-client/errors";
+import { addressSchema } from "@repo/payments/schemas";
+
+import { chargeRecordSchema, type ChargeStatus } from "#/api/charge-schemas";
+import { type Period, periodStart } from "#/features/sales/utils/period";
+import { useMerchant, useMerchantApi } from "#/hooks/use-merchant-access";
+
+const chargesPageSchema = z.object({
+  charges: z.array(chargeRecordSchema),
+  next: addressSchema.optional(),
+});
+
+export type ChargesPage = z.infer<typeof chargesPageSchema>;
+
+/**
+ * `GET /charges` with the merchant's session: a page of the charges created
+ * since `from`, newest first, after `before` when given.
+ */
+export const getCharges = ({
+  api,
+  from,
+  status,
+  before,
+  signal,
+}: {
+  api: ApiClient;
+  from: Date;
+  status?: ChargeStatus | undefined;
+  before?: Address | undefined;
+  signal?: AbortSignal;
+}) =>
+  api.charges
+    .get({
+      query: {
+        from,
+        ...(status === undefined ? {} : { status }),
+        ...(before === undefined ? {} : { before }),
+      },
+      fetch: { signal },
+    })
+    .then(unwrap)
+    .then((data) => chargesPageSchema.parse(data));
+
+/** The first page has no charge before it. */
+function firstPage(): Address | undefined {
+  return undefined;
+}
+
+export const getChargesQueryOptions = (
+  api: ApiClient,
+  merchant: Address,
+  period: Period,
+  status: ChargeStatus | undefined,
+) =>
+  infiniteQueryOptions({
+    queryKey: [
+      "merchant",
+      merchant,
+      "charges",
+      "list",
+      period,
+      status ?? "all",
+    ],
+    // `from` is read here, so a refetch after midnight uses the new day.
+    queryFn: ({ pageParam, signal }) =>
+      getCharges({
+        api,
+        from: periodStart(period, new Date()),
+        status,
+        before: pageParam,
+        signal,
+      }),
+    initialPageParam: firstPage(),
+    getNextPageParam: (page) => page.next,
+    gcTime: 0,
+    // Another till may have charged meanwhile.
+    refetchOnWindowFocus: "always",
+  });
+
+export function useCharges(period: Period, status: ChargeStatus | undefined) {
+  const api = useMerchantApi();
+  const { address } = useMerchant();
+  return useInfiniteQuery(getChargesQueryOptions(api, address, period, status));
+}

@@ -3,7 +3,7 @@ import type { Address, Signature } from "@solana/kit";
 import type { ApiClient } from "@repo/api-client/client";
 import { isApiError, unwrap } from "@repo/api-client/errors";
 
-import { chargeRecordSchema } from "#/features/charge/api/charge-schemas";
+import { chargeRecordSchema } from "#/api/charge-schemas";
 
 /**
  * `POST /charges/:reference/payment` with the merchant's session: asks the API

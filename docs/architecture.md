@@ -24,7 +24,7 @@ flowchart LR
     M[merchant app]
   end
   W -- session, GET/POST /pay/:reference, report payment --> API[api]
-  M -- merchant session, GET /merchant/me, POST/GET /charges, report payment --> API
+  M -- merchant session, GET /merchant/me, POST/GET /charges, sales totals, report payment --> API
   API -- latest blockhash, registry --> R
   API --> DB[(Postgres)]
   W -- sign --> A[Web3Auth<br/>embedded wallet]
