@@ -62,6 +62,8 @@ with the apps and Postgres.
   Inside the repo the executable finds the CLI and needs nothing else.
 - **Not minified:** Elysia 1.4 reads the handlers' source when it starts, and
   `--minify-whitespace` makes that analysis fail with a `[Sucrose]` warning.
+- **Not cached by Turborepo:** its cache key leaves out the OS, the architecture
+  and Bun's version, so it could restore an executable that doesn't match.
 - **Not included:** the migrations, which are a separate step.
 
 ## Sessions
