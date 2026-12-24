@@ -40,6 +40,10 @@ manager: it installs the dependencies and runs every script.
   its socket): [`compose.yaml`](compose.yaml) includes each workspace's own
   file, and `aube run dev` starts it with the API
   ([details](apps/api/README.md#database)).
+- **Production builds:** `aube run preview` builds the apps and serves them with
+  the API, on the same ports as `aube run dev` (stop it first).
+  `--filter wallet` runs just one. Turbo doesn't see changes in Infisical: add
+  `--force` after one.
 - **Tests:** `aube run test` needs no database but needs Chromium for the
   merchant's component tests
   (`aube --filter merchant exec playwright install chromium`).
