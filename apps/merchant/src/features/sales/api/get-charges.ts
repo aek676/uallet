@@ -77,9 +77,10 @@ export const getChargesQueryOptions = (
       }),
     initialPageParam: firstPage(),
     getNextPageParam: (page) => page.next,
-    gcTime: 0,
-    // Another till may have charged meanwhile.
-    refetchOnWindowFocus: "always",
+    // Another till may have charged meanwhile, so it's read again on every
+    // visit; the last answer stays on screen until then, and the scroll with it.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
 export function useCharges(period: Period, status: ChargeStatus | undefined) {

@@ -44,8 +44,9 @@ payment works:
   (`kind: "merchant"`). Queries and mutations live in `src/api` and the
   features' `api/`, one file per operation; `src/lib/query-client.ts` turns off
   retries, refetching and staleness (a charge changing under the user's feet is
-  worse than a stale one). `reportPaymentUntilAgreed` is a process with its own
-  deadlines, not a query.
+  worse than a stale one), except in Sales: read again on every visit and focus,
+  as another till may be charging. `reportPaymentUntilAgreed` is a process with
+  its own deadlines, not a query.
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/` (charge form),
   `/sales` (the charges and what was received), `/settings` (shop, language,
   account, metrics) and `/charges/$reference` (the QR). `/sales` keeps its

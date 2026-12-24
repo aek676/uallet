@@ -46,6 +46,19 @@ type FilterGroupProps<T extends string> = Required<
   className?: string;
 };
 
+/**
+ * Scrolls a row wider than the phone until its pressed option shows. By hand,
+ * as `scrollIntoView` may move the page too.
+ */
+function showPressed(group: HTMLElement | null) {
+  const pressed = group?.querySelector("[aria-pressed=true]");
+  if (!group || !pressed) return;
+  const row = group.getBoundingClientRect();
+  const option = pressed.getBoundingClientRect();
+  group.scrollLeft +=
+    option.left + option.width / 2 - (row.left + row.width / 2);
+}
+
 /** A filter: options side by side, exactly one always pressed. */
 function FilterGroup<T extends string>({
   variant,
@@ -57,6 +70,7 @@ function FilterGroup<T extends string>({
 }: FilterGroupProps<T>) {
   return (
     <ToggleGroup
+      ref={showPressed}
       aria-label={label}
       value={[value]}
       onValueChange={([next]) => {

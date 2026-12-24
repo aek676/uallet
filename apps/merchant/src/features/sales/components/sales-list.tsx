@@ -24,14 +24,17 @@ import { formatDayTime, formatEuros, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
 /**
- * The table's columns from `md`: time, concept, amount, status, chevron. The
- * header and every row use the same, so they line up; fixed widths but the
- * concept's, narrower while the side navigation leaves little room.
+ * The table's columns from `lg`: time, concept, amount, status, chevron. The
+ * header and every row use the same, so they line up. The concept takes what
+ * the others leave, so they're narrower until `xl`.
  */
 const COLUMNS =
-  "md:grid-cols-[4.5rem_minmax(0,1fr)_4rem_6rem_1rem] md:gap-x-2 md:px-3 lg:grid-cols-[8.5rem_minmax(0,1fr)_7rem_9rem_1rem] lg:gap-x-6 lg:px-6";
+  "lg:grid-cols-[7.5rem_minmax(0,1fr)_4.5rem_6.5rem_1rem] lg:gap-x-4 lg:px-5 xl:grid-cols-[8.5rem_minmax(0,1fr)_7rem_9rem_1rem] xl:gap-x-6 xl:px-6";
 
-/** A row: two lines on a phone, one line of the table from `md`. */
+/**
+ * A row: two lines, or one of the table from `lg`. The side navigation leaves
+ * a tablet as little room as a phone has.
+ */
 const ROW = cn(
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5",
   COLUMNS,
@@ -59,27 +62,27 @@ function SaleRow({ charge, period }: SaleRowProps) {
         />
       }
     >
-      <span className="text-xs text-muted-foreground tabular-nums max-md:col-start-1 max-md:row-start-1 md:text-sm">
+      <span className="text-xs text-muted-foreground tabular-nums max-lg:col-start-1 max-lg:row-start-1 lg:text-sm">
         {period === "today" ? formatTime(createdAt) : formatDayTime(createdAt)}
       </span>
       <span
         className={cn(
-          "min-w-0 truncate text-base max-md:col-start-1 max-md:row-start-2 md:text-sm",
+          "min-w-0 truncate text-base max-lg:col-start-1 max-lg:row-start-2 lg:text-sm",
           !charge.concept && "text-muted-foreground",
         )}
       >
         {charge.concept || m.merchant_sales_no_concept()}
       </span>
-      <span className="justify-self-end text-base font-semibold whitespace-nowrap tabular-nums max-md:col-start-2 max-md:row-start-1 md:text-sm">
+      <span className="justify-self-end text-base font-semibold whitespace-nowrap tabular-nums max-lg:col-start-2 max-lg:row-start-1 lg:text-sm">
         {formatEuros(BigInt(charge.amount), PAYMENT_TOKEN.decimals)}
       </span>
       <SaleStatusBadge
         status={charge.status}
-        className="justify-self-end max-md:col-start-2 max-md:row-start-2 md:justify-self-start"
+        className="justify-self-end max-lg:col-start-2 max-lg:row-start-2 lg:justify-self-start"
       />
       <ChevronRightIcon
         aria-hidden
-        className="size-4 text-muted-foreground max-md:hidden"
+        className="size-4 text-muted-foreground max-lg:hidden"
       />
     </Item>
   );
@@ -95,10 +98,10 @@ function SalesSkeleton() {
           {SKELETON_ROWS.map((row) => (
             // As tall as a row, line by line.
             <li key={row} className={cn(ROW, "border border-transparent")}>
-              <Skeleton className="h-4 w-12 max-md:col-start-1 max-md:row-start-1" />
-              <Skeleton className="h-5 w-32 max-w-full max-md:col-start-1 max-md:row-start-2" />
-              <Skeleton className="h-5 w-12 justify-self-end max-md:col-start-2 max-md:row-start-1" />
-              <Skeleton className="h-5 w-16 justify-self-end max-md:col-start-2 max-md:row-start-2 md:justify-self-start" />
+              <Skeleton className="h-4 w-12 max-lg:col-start-1 max-lg:row-start-1" />
+              <Skeleton className="h-5 w-32 max-w-full max-lg:col-start-1 max-lg:row-start-2" />
+              <Skeleton className="h-5 w-12 justify-self-end max-lg:col-start-2 max-lg:row-start-1" />
+              <Skeleton className="h-5 w-16 justify-self-end max-lg:col-start-2 max-lg:row-start-2 lg:justify-self-start" />
             </li>
           ))}
         </ul>
@@ -155,7 +158,7 @@ export function SalesList({
         <div
           aria-hidden
           className={cn(
-            "hidden border border-transparent border-b-border bg-muted/50 px-4 py-3 text-xs font-semibold text-muted-foreground md:grid",
+            "hidden border border-transparent border-b-border bg-muted/50 px-4 py-3 text-xs font-semibold text-muted-foreground lg:grid",
             COLUMNS,
           )}
         >

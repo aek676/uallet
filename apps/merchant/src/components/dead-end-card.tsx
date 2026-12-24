@@ -37,7 +37,7 @@ export function DeadEndCard({
       title={title}
       description={description}
       actions={
-        <>
+        <div className="flex w-full max-w-xs flex-col gap-3">
           {action}
           <Button
             size="xl"
@@ -56,7 +56,7 @@ export function DeadEndCard({
             <ReceiptTextIcon />
             {m.merchant_sales_view()}
           </Button>
-        </>
+        </div>
       }
     >
       {children}

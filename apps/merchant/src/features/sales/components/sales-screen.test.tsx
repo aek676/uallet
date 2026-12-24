@@ -55,7 +55,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-/** The API's answers, by path; `null` fails the request. */
+/** The API's answers, by path, or promises of them; `null` fails the request. */
 let answers: (url: URL) => unknown;
 
 beforeEach(() => {
@@ -69,20 +69,18 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(new Request(input, init).url);
       if (url.pathname === "/auth/merchant-session") {
-        return Promise.resolve(
-          json({
-            token: "session-token",
-            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-          }),
-        );
+        return json({
+          token: "session-token",
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
       }
-      const body = answers(url);
-      return Promise.resolve(
-        body === null ? json({ error: "rpc_unavailable" }, 503) : json(body),
-      );
+      const body = await answers(url);
+      return body === null
+        ? json({ error: "rpc_unavailable" }, 503)
+        : json(body);
     }),
   );
   const { apiClient } = createApiSessions({
@@ -100,7 +98,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderInRouter(ui: ReactNode) {
+function renderInRouter(ui: ReactNode, queryClient: QueryClient) {
   const root = createRootRoute({ component: () => ui });
   const router = createRouter({
     routeTree: root.addChildren([
@@ -108,7 +106,6 @@ function renderInRouter(ui: ReactNode) {
     ]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
-  const queryClient = new QueryClient({ defaultOptions: queryConfig });
   return render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -116,7 +113,9 @@ function renderInRouter(ui: ReactNode) {
   );
 }
 
-function renderSales() {
+function renderSales(
+  queryClient = new QueryClient({ defaultOptions: queryConfig }),
+) {
   const onPeriodChange = vi.fn<(period: string) => void>();
   const onStatusChange = vi.fn<(status: string | undefined) => void>();
   return {
@@ -129,6 +128,7 @@ function renderSales() {
         onPeriodChange={onPeriodChange}
         onStatusChange={onStatusChange}
       />,
+      queryClient,
     ),
   };
 }
@@ -201,6 +201,31 @@ describe("SalesScreen", () => {
       .toBeVisible();
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
     await expect.element(more).not.toBeInTheDocument();
+  });
+
+  it("keeps the list for the next visit while it reads it again", async () => {
+    const queryClient = new QueryClient({ defaultOptions: queryConfig });
+    const visit = await renderSales(queryClient).screen;
+    await expect
+      .element(visit.getByRole("link", { name: /Coffee and toast/ }))
+      .toBeVisible();
+    await visit.unmount();
+
+    const page = answers;
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    answers = (url) => (url.pathname === "/charges" ? promise : page(url));
+    const screen = await renderSales(queryClient).screen;
+    await expect
+      .element(screen.getByRole("link", { name: /Coffee and toast/ }))
+      .toBeVisible();
+
+    resolve({ charges: [WATER] });
+    await expect
+      .element(screen.getByRole("link", { name: /Bottled water/ }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: /Coffee and toast/ }))
+      .not.toBeInTheDocument();
   });
 
   it("retries what failed", async () => {

@@ -48,9 +48,9 @@ export const getChargesTotalsQueryOptions = (
         from: periodStart(period, new Date()),
         signal,
       }),
-    gcTime: 0,
-    // Another till may have charged meanwhile.
-    refetchOnWindowFocus: "always",
+    // Read again on every visit, like the list it totals.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
 export function useChargesTotals(period: Period) {

@@ -53,9 +53,11 @@ export function SalesScreen({
       />
       {(totals.isError || listFailed) && (
         <Alert variant="destructive">
-          <CircleAlertIcon />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            {m.merchant_sales_load_error()}
+            <span className="flex items-center gap-2">
+              <CircleAlertIcon className="size-4 shrink-0" />
+              {m.merchant_sales_load_error()}
+            </span>
             <Button variant="destructive-outline" size="lg" onClick={retry}>
               {m.retry()}
             </Button>
