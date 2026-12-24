@@ -37,6 +37,7 @@ export type MerchantLookupDeps = {
   registry?: MerchantRegistry;
 };
 
+type RegistryRead = { result: MerchantLookup; validUntil?: number };
 type CacheEntry = { result: MerchantLookup; expiresAt: number };
 
 export function createMerchantLookup({
@@ -46,11 +47,9 @@ export function createMerchantLookup({
 }: MerchantLookupDeps): FindMerchant {
   const cache = new Map<Address, CacheEntry>();
   /** One read per address at a time: a burst of non-fresh lookups shares it. */
-  const inFlight = new Map<Address, Promise<MerchantLookup>>();
+  const inFlight = new Map<Address, Promise<RegistryRead>>();
 
-  async function read(
-    address: Address,
-  ): Promise<{ result: MerchantLookup; validUntil?: number }> {
+  async function read(address: Address): Promise<RegistryRead> {
     const attestation = await getMerchantAttestationAddress(address, registry);
     let account: Awaited<ReturnType<FetchAccount>>;
     try {
@@ -86,29 +85,33 @@ export function createMerchantLookup({
         return cached.result;
       }
       const pending = inFlight.get(address);
-      if (pending !== undefined) return pending;
+      if (pending !== undefined) return (await pending).result;
     }
 
-    const lookup = (async () => {
-      const { result, validUntil } = await read(address);
+    const reading = read(address);
+    inFlight.set(address, reading);
+    try {
+      const { result, validUntil } = await reading;
       const cacheable =
         result.ok || (result.error === "not_a_merchant" && !fresh);
       if (cacheable) {
-        cache.set(address, {
-          result,
-          expiresAt: Math.min(Date.now() + cacheTtlMs, validUntil ?? Infinity),
-        });
+        // A read that a newer one overtook may be out of date: don't keep it.
+        if (inFlight.get(address) === reading) {
+          cache.set(address, {
+            result,
+            expiresAt: Math.min(
+              Date.now() + cacheTtlMs,
+              validUntil ?? Infinity,
+            ),
+          });
+        }
       } else if (result.error === "not_a_merchant") {
         cache.delete(address);
       }
       return result;
-    })();
-    inFlight.set(address, lookup);
-    try {
-      return await lookup;
     } finally {
       // A fresh read may have replaced this entry meanwhile.
-      if (inFlight.get(address) === lookup) inFlight.delete(address);
+      if (inFlight.get(address) === reading) inFlight.delete(address);
     }
   };
 }

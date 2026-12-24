@@ -229,6 +229,28 @@ describe("createMerchantLookup", () => {
     });
   });
 
+  it.each([
+    ["registered", missing, registered(), { ok: true }],
+    ["removed", registered(), missing, { error: "not_a_merchant" }],
+  ])(
+    "doesn't let an older read hide that a newer one found the merchant %s",
+    async (_, before, now, expected) => {
+      const { fetchAccount, findMerchant } = setup(now);
+      const older = Promise.withResolvers<MaybeEncodedAccount>();
+      fetchAccount.mockImplementationOnce(() => older.promise);
+
+      const slow = findMerchant(MERCHANT);
+      await vi.waitFor(() => {
+        expect(fetchAccount).toHaveBeenCalledTimes(1);
+      });
+      await findMerchant(MERCHANT, { fresh: true });
+      older.resolve(before);
+      await slow;
+
+      await expect(findMerchant(MERCHANT)).resolves.toMatchObject(expected);
+    },
+  );
+
   it("uses the registry it's given", async () => {
     const registry = { ...MERCHANT_REGISTRY, credential: OTHER };
     const fetchAccount = vi.fn<FetchAccount>(() => Promise.resolve(missing));
