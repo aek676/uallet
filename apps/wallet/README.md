@@ -2,8 +2,8 @@
 
 The student wallet app: log in with email or Google through
 [MetaMask Embedded Wallets](https://docs.metamask.io/embedded-wallets/)
-(formerly Web3Auth), which creates a Solana wallet on first login; scan or paste
-a merchant's link and pay. Solana devnet. How a payment works:
+(formerly Web3Auth), which creates a Solana wallet on first login; scan a
+merchant's QR code and pay. Solana devnet. How a payment works:
 [`docs/architecture.md`](../../docs/architecture.md#payment-flow).
 
 ## Setup
@@ -28,6 +28,11 @@ a merchant's link and pay. Solana devnet. How a payment works:
 
 Outside `localhost`, serve the API under the wallet's origin or add CORS. A
 static deploy needs the SPA fallback.
+
+### Without a camera
+
+In development, Home and the scanner also take a pasted payment link. Builds
+leave it out.
 
 ### On a phone
 
@@ -106,9 +111,10 @@ catalog to the version `barcode-detector` uses.
 ## Metrics
 
 Each payment records its time by stage (Prepare, Sign, Confirm); the last 50
-stay on the device and the **Metrics** card shows median and p95. The last
-measurement (39 payments on devnet's public RPC, before the API built the
-transactions) was ~1.0 s in total (p95 ~1.2 s), ~800 ms of it Confirm.
+stay on the device and the **Metrics** card in Profile, only in development,
+shows median and p95. The last measurement (39 payments on devnet's public RPC,
+before the API built the transactions) was ~1.0 s in total (p95 ~1.2 s), ~800 ms
+of it Confirm.
 
 ## Known issues
 

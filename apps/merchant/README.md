@@ -64,7 +64,7 @@ payment works:
 - The QR is `solana:` + the URL-encoded `<endpoint>/<reference>` from
   `POST /charges`: 89 characters, QR version 6 (41×41), against version 14 with
   the charge in the query. Always black on white (many cameras can't read an
-  inverted one); "Copy payment link" is the fallback.
+  inverted one); in development, "Copy payment link" is the fallback.
 - "Received at" is when the API recorded the payment if it already had it,
   otherwise when the watcher detected it.
 
@@ -85,7 +85,8 @@ Measured on 39 devnet payments: `confirmed` and `finalized` notifications arrive
 together (median −1 ms) and the transaction is always fetchable at `finalized`.
 End to end, "Paid" comes ~70 ms after the wallet's "Payment complete" with a
 notification (tap to "Paid" ~1.0 s), 1.0–1.8 s through the poll. The last 50
-detections' metrics stay on the device, under Settings.
+detections' metrics stay on the device, under Settings (shown only in
+development).
 
 ## Tests
 

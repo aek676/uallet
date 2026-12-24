@@ -30,15 +30,14 @@ const CORNERS = [
 ];
 
 type QrScannerProps = {
-  /** A code or a pasted link that is a charge. */
+  /** A code, or in development a pasted link, that is a charge. */
   onLink: (link: PaymentLink) => void;
   onCancel: () => void;
 };
 
 /**
- * The camera, full screen, until it sees a charge's QR code. The sheet below
- * takes a pasted link instead, which is also the way out when the camera
- * can't start.
+ * The camera, full screen, until it sees a charge's QR code. In development
+ * the sheet below also takes a pasted link, to pay without a camera.
  */
 export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -70,8 +69,8 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
   const problem = error ? ERROR_MESSAGES[error]() : rejection;
 
   return (
-    // Scrolls on a short screen: the sheet below is the way out when the
-    // camera can't start, and must stay reachable.
+    // Scrolls on a short screen: the sheet below says why the camera can't
+    // start, and must stay reachable.
     <main className="fixed inset-0 flex flex-col overflow-x-hidden overflow-y-auto bg-foreground text-primary-foreground">
       {!error && (
         <video
@@ -135,11 +134,13 @@ export function QrScanner({ onLink, onCancel }: QrScannerProps) {
             <AlertDescription>{problem}</AlertDescription>
           </Alert>
         )}
-        <PaymentLinkDialog
-          variant="outline"
-          onLink={onLink}
-          onOpenChange={setTypingLink}
-        />
+        {import.meta.env.DEV && (
+          <PaymentLinkDialog
+            variant="outline"
+            onLink={onLink}
+            onOpenChange={setTypingLink}
+          />
+        )}
         <p className="text-center text-xs font-medium text-muted-foreground">
           {m.wallet_scan_hint()}
         </p>

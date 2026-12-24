@@ -97,12 +97,14 @@ function Settings() {
               <LogoutButton destructive className="w-full" />
             </div>
           </SettingsSection>
-          <SettingsSection
-            title={m.merchant_settings_diagnostics()}
-            card={false}
-          >
-            <MetricsCard />
-          </SettingsSection>
+          {import.meta.env.DEV && (
+            <SettingsSection
+              title={m.merchant_settings_diagnostics()}
+              card={false}
+            >
+              <MetricsCard />
+            </SettingsSection>
+          )}
         </div>
       </div>
     </>

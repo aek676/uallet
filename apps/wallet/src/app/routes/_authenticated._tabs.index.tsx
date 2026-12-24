@@ -49,14 +49,16 @@ function Home() {
           <ScanLineIcon />
           {m.wallet_pay_scan_qr()}
         </Button>
-        <PaymentLinkDialog
-          onLink={(link) =>
-            void navigate({
-              to: "/pay",
-              search: { link: toPaymentLink(link) },
-            })
-          }
-        />
+        {import.meta.env.DEV && (
+          <PaymentLinkDialog
+            onLink={(link) =>
+              void navigate({
+                to: "/pay",
+                search: { link: toPaymentLink(link) },
+              })
+            }
+          />
+        )}
       </section>
       <RecentPayments />
     </>
