@@ -312,7 +312,7 @@ export function createStudentWalletService({
       : notConfirmed;
   }
 
-  async function create(
+  async function createNow(
     number: AccountNumber,
     request: WalletRequest,
   ): Promise<CreateWalletResult> {
@@ -392,6 +392,32 @@ export function createStudentWalletService({
     }
     const result = await send(number, wallet, request, check.transaction);
     return { ...result, dailyCount };
+  }
+
+  const creating = new Map<AccountNumber, Promise<unknown>>();
+
+  /**
+   * One at a time per account, in this process: two at once would both be sent,
+   * and the fee payer would pay for the one Swig refuses. The second finds the
+   * wallet created. Between processes only that fee is at stake.
+   */
+  async function create(
+    number: AccountNumber,
+    request: WalletRequest,
+  ): Promise<CreateWalletResult> {
+    const previous = creating.get(number);
+    const run = async () => {
+      // Its failure is its own request's.
+      await previous?.catch(() => undefined);
+      return createNow(number, request);
+    };
+    const current = run();
+    creating.set(number, current);
+    try {
+      return await current;
+    } finally {
+      if (creating.get(number) === current) creating.delete(number);
+    }
   }
 
   return { prepare, create };

@@ -602,8 +602,57 @@ describe("POST /accounts/wallet", () => {
       answers.map(({ status }) => status).toSorted((a, b) => a - b),
     ).toEqual([200, 409]);
     expect(chain.accounts.size).toBe(1);
+    // The second waited: neither sent nor counted.
+    expect(chain.sent).toHaveLength(1);
+    expect(repository.walletCreations.get(TODAY)).toBe(1);
     const winner = answers.findIndex(({ status }) => status === 200) + 1;
     expect(credentials(repository)).toEqual([credentialHex(winner)]);
+  });
+
+  it("sends once for the same request twice at once", async () => {
+    const { create, chain, repository, student } = await setup();
+    const body = await bodyFor(student);
+
+    const responses = await Promise.all([
+      create(student.proof, body),
+      create(student.proof, body),
+    ]);
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(chain.sent).toHaveLength(1);
+    expect(repository.walletCreations.get(TODAY)).toBe(1);
+  });
+
+  it("goes on with the second when the first one fails", async () => {
+    const { create, chain, student } = await setup();
+    vi.spyOn(chain, "sendAndConfirm").mockRejectedValueOnce(new Error("boom"));
+    const body = await bodyFor(student);
+
+    const responses = await Promise.all([
+      create(student.proof, body),
+      create(student.proof, body),
+    ]);
+
+    expect(responses.map(({ status }) => status)).toEqual([500, 200]);
+  });
+
+  it("doesn't make other accounts wait", async () => {
+    const { create, chain, newStudent, student } = await setup();
+    const other = await newStudent("eva@ual.es");
+    const { promise, resolve } = Promise.withResolvers<{ ok: true }>();
+    const send = vi
+      .spyOn(chain, "sendAndConfirm")
+      .mockImplementationOnce(() => promise);
+    const waiting = create(student.proof, await bodyFor(student));
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    const body = await bodyFor(other, { credential: 2 });
+    expect((await create(other.proof, body)).status).toBe(200);
+
+    resolve({ ok: true });
+    expect((await waiting).status).toBe(200);
   });
 
   describe("interrupted, then repeated", () => {

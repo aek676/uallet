@@ -158,6 +158,9 @@ sends. If it isn't confirmed, it reads the chain once more before answering.
   replay it for a session in that window (about 8 minutes): afterwards it's
   `wallet_exists`, and the student logs in with the passkey (#106). It must name
   a credential already saved, so a replay can't replace the student's.
+- **One creation at a time per account**, in each process: a second request
+  waits and finds the wallet. Otherwise both would be sent, and the fee payer
+  would pay for the one Swig refuses.
 - **`passkeys`** holds only the credential id and the account: the public key is
   on-chain, and leads to the wallet. A row is written before sending, so a
   wallet that lands always has its credential; once confirmed, the account's
