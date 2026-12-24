@@ -1,10 +1,7 @@
 import { address, type Lamports, lamports } from "@solana/kit";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import {
-  checkFeePayerBalance,
-  startFeePayerBalanceMonitor,
-} from "#/lib/fee-payer-balance";
+import { checkFeePayerBalance } from "#/lib/fee-payer-balance";
 
 const feePayer = address("11111111111111111111111111111112");
 const threshold = lamports(100n);
@@ -58,46 +55,5 @@ describe("checkFeePayerBalance", () => {
       { feePayer, err: failure },
       "Couldn't read the fee payer's balance",
     );
-  });
-});
-
-describe("startFeePayerBalanceMonitor", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("checks at start and on each interval", async () => {
-    const { getBalance, options } = setup();
-    const stop = startFeePayerBalanceMonitor({ ...options, intervalMs: 1_000 });
-    expect(getBalance).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(getBalance).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(getBalance).toHaveBeenCalledTimes(3);
-    stop();
-  });
-
-  it("stops checking after stop()", async () => {
-    const { getBalance, options } = setup();
-    const stop = startFeePayerBalanceMonitor({ ...options, intervalMs: 1_000 });
-    stop();
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(getBalance).toHaveBeenCalledTimes(1);
-  });
-
-  it("skips a tick while a check is still running", async () => {
-    const pending = Promise.withResolvers<Lamports>();
-    const getBalance = vi.fn<Balance>(() => pending.promise);
-    const { options } = setup(getBalance);
-    const stop = startFeePayerBalanceMonitor({ ...options, intervalMs: 1_000 });
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(getBalance).toHaveBeenCalledTimes(1);
-    pending.resolve(lamports(1_000n));
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(getBalance).toHaveBeenCalledTimes(2);
-    stop();
   });
 });

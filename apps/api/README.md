@@ -1,9 +1,10 @@
 # `api`
 
 The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com).
-It opens [sessions](#sessions) for the wallet and for registered merchants,
-stores merchants' charges in Postgres, builds and sponsors (signs as fee payer)
-the payment transactions the wallet signs, and re-verifies reported payments
+It checks university emails with [codes](#accounts-and-email-codes), opens
+[sessions](#sessions) for the wallet and for registered merchants, stores
+merchants' charges in Postgres, builds and sponsors (signs as fee payer) the
+payment transactions the wallet signs, and re-verifies reported payments
 on-chain. How it fits with the apps and why:
 [`docs/architecture.md`](../../docs/architecture.md). Routes, schemas and error
 codes are in `src/routes/*/model.ts`, typed in the apps through
@@ -33,6 +34,14 @@ Declared in [`.env.schema`](.env.schema); setup in the
   [faucet.solana.com](https://faucet.solana.com)), put the file's content in
   Infisical and delete the file. One per environment.
 - `DATABASE_URL` defaults to the local Postgres below.
+- `EMAIL_ENCRYPTION_KEY`, `EMAIL_LOOKUP_KEY` and `STUDENT_WALLET_SECRET`: 32
+  random bytes each, made like `API_SESSION_KEY`, one per environment
+  ([why three](#accounts-and-email-codes)). Unlike the session key they **need a
+  backup** and can't be changed: a new encryption key can't read the stored
+  emails, a new lookup key can't find their accounts, and a new wallet secret
+  changes every student's address.
+- `SMTP_URL` defaults to the local Mailpit below; `EMAIL_FROM` is the sender.
+  Production changes those two (#54), no code.
 
 [`bunfig.toml`](bunfig.toml) turns off Bun's own `.env` loading, which would
 inject the raw `.env.local` values before Varlock resolves them.
@@ -48,6 +57,54 @@ Turborepo starts Postgres as the `db` task; Ctrl+C can leave it running
 (`aube run db:stop --filter api`). With aube's filter
 (`aube run dev --filter api`, no `--`) only the API starts:
 `aube run db --filter api` starts Postgres. The server never migrates on start.
+
+The `db` task also starts [Mailpit](https://mailpit.axllent.org), which catches
+every email the API sends: read them on <http://127.0.0.1:8025>. None leaves the
+computer.
+
+## Accounts and email codes
+
+The first step of signing up, changing phones and recovering a wallet (#52): the
+student proves they read their university email. No app calls it yet.
+
+- `POST /accounts/email-codes` `{ email, locale }` sends a 6-digit code that
+  expires in 10 minutes and replaces any earlier one. Only `@inlumine.ual.es`
+  and `@ual.es` ([`@repo/accounts`](../../packages/accounts/README.md), shared
+  with the wallet), trimmed and lowercased: 400 `invalid_email` otherwise. It
+  answers the same whether the email has an account or not; 503
+  `email_unavailable` if the SMTP server refuses it. The email is in `locale`,
+  the language the app is in (`LOCALES` of
+  [`@repo/i18n`](../../packages/i18n/README.md)): required, and never stored.
+  Its texts are in `lib/email/code-email.ts`, not in Paraglide: one email
+  doesn't justify compiling the apps' catalog here.
+- `POST /accounts/email-codes/check` `{ email, code }` allows 5 checks per code,
+  the right one included (`wrong_code`, then `code_out_of_checks`); an expired,
+  used or replaced code is `code_expired`. The right code is used up, finds the
+  email's account or creates it (one per email, even for two checks at once),
+  and answers an **email proof**: an HS256 JWT with the session key, audience
+  `uallet-email`, `sub` = account number, 15 minutes. It never passes for a
+  session, nor a session for it.
+- Codes are deleted when used; expired ones, at start and every 10 minutes
+  (`EMAIL_CODE_CLEANUP_PATTERN`).
+
+What the database keeps, so that whoever steals only it can't tell whose an
+account is (the keys live outside it):
+
+- **The email**: AES-256-GCM with `EMAIL_ENCRYPTION_KEY` (a version byte and the
+  row's HMAC as associated data, so it doesn't decrypt in another row), and an
+  HMAC-SHA256 with `EMAIL_LOOKUP_KEY` that finds the account and keeps it
+  unique. A plain hash isn't enough: university emails are easy to guess.
+- **The code**: an HMAC with the same key, bound to its email. A plain hash of
+  six digits is a million guesses away.
+- **The account number**: a random UUID, never a sequence: wallets are created
+  on-chain in the order accounts are, and a sequence would match them. The day
+  it was created, never the time; for the same reason no log line says when an
+  account was created, nor carries an email, a code or an account number.
+- **No wallet address.** It's worked out
+  ([`lib/wallet-address.ts`](src/lib/wallet-address.ts)): the Swig id is
+  `HMAC-SHA256(STUDENT_WALLET_SECRET, number's 16 bytes ‖ wallet number as u32 BE)`,
+  and the address follows from it. A test pins those bytes: changing them
+  changes every address.
 
 ## Sessions
 
@@ -86,10 +143,10 @@ The flow and why the API sponsors without Kora:
   signed.
 - The merchant's token account must exist (registration creates it): the payment
   never creates accounts.
-- **The fee payer** only pays fees: 10,000 lamports per payment, no rent. A
-  monitor ([`lib/fee-payer-balance.ts`](src/lib/fee-payer-balance.ts)) reads its
-  balance at start and every 10 minutes and warns below 0.1 SOL (~10,000
-  payments): top it up by sending SOL to its address.
+- **The fee payer** only pays fees: 10,000 lamports per payment, no rent. A job
+  ([`lib/fee-payer-balance.ts`](src/lib/fee-payer-balance.ts)) reads its balance
+  at start and every 10 minutes and warns below 0.1 SOL (~10,000 payments): top
+  it up by sending SOL to its address.
 - Accepted risk: whoever holds a signed transaction can send it with
   `skipPreflight` so it fails, and the fee payer still pays. The rate limits
   bound it.
@@ -123,6 +180,11 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
   accounts can exhaust the global one until access is limited to university
   members.
 - `POST /auth/merchant-session` also has a global bucket on registry reads.
+- **Email codes are the exception**: there's no verified address before the
+  code, so the service spends their buckets once the email is valid
+  (`createEmailCodeBudget`): one code a minute and 5 an hour per email (keyed by
+  its HMAC; 25 guesses an hour at most), 60 a minute for everybody, and 120 code
+  checks a minute for everybody. The macro refuses a per-email limit.
 - In memory, per process: several instances would need a shared store.
   Volumetric protection belongs to a reverse proxy.
 - Not `elysia-rate-limit`: its hook runs before the macros' `resolve`, so it can
@@ -132,12 +194,14 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
 
 Postgres through [`pg`](https://node-postgres.com) and
 [Kysely](https://kysely.dev). `CHECK`s keep rows consistent; limits that may
-change (the maximum amount) are checked in code. `int8` is read as `bigint`;
-`numeric` stays a string. Nothing deletes old charges yet.
+change (the maximum amount, a code's checks) are checked in code. `int8` is read
+as `bigint`; `numeric` and `date` stay strings (pg's `Date` for a `date` is
+midnight in the process' time zone). Nothing deletes old charges yet.
 
-**Local Postgres**: [`compose.yaml`](compose.yaml) (Postgres 19 pinned by
-digest), on `127.0.0.1:5433`, data in the `postgres-data` volume. To start over:
-`docker compose down --volumes`, `aube run db --filter api`, migrate again.
+**Local Postgres**: [`compose.yaml`](compose.yaml) (Postgres 19 and Mailpit
+pinned by digest), on `127.0.0.1:5433`, data in the `postgres-data` volume. To
+start over: `docker compose down --volumes`, `aube run db --filter api`, migrate
+again.
 
 **Migrations**: forward-only `.sql` files in [`migrations/`](migrations), named
 `YYYYMMDDHHMMSS-what-it-does.sql` (UTC).
@@ -156,8 +220,8 @@ digest), on `127.0.0.1:5433`, data in the `postgres-data` volume. To start over:
 - Each deploy needs its own migration step.
 
 Only `src/lib/db/index.ts` imports `pg`; features query the `Db` through their
-`repository.ts`. On SIGINT/SIGTERM, `src/index.ts` stops the server, then closes
-the pool (Elysia 1.4 doesn't await `onStop` hooks).
+`repository.ts`. On SIGINT/SIGTERM, `src/index.ts` stops the jobs and the
+server, then closes the pool (Elysia 1.4 doesn't await `onStop` hooks).
 
 ## Code
 
@@ -170,21 +234,28 @@ Services return expected failures as values and the route maps them to
 
 ```ts
 // service.ts
-export class InsufficientFunds extends Error {}
-export async function buildPayment(amount: bigint) {
-  if (amount > balance) return new InsufficientFunds();
-  return { transaction };
+export type BuildPaymentResult =
+  | { ok: true; transaction: string }
+  | { ok: false; error: "insufficient_funds" };
+export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> {
+  if (amount > balance) return { ok: false, error: "insufficient_funds" };
+  return { ok: true, transaction };
 }
 // index.ts
 .post("/", async ({ body, status }) => {
   const result = await buildPayment(body.amount);
-  if (result instanceof InsufficientFunds) return status(402, "Insufficient funds");
-  return result;
-}, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse } })
+  if (!result.ok) return status(402, { error: result.error });
+  return { transaction: result.transaction };
+}, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse, 402: PaymentModel.insufficientFunds } })
 ```
 
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
   `src/app.ts` passes the real ones, tests their own.
+- A job is a `cron` (`@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`:
+  it starts on `.use()`, and tests import the app. It also runs when the API
+  starts. Give it `protect: true`, so it never overlaps itself. It handles its
+  own errors. Every instance of the API runs it, so running it twice must do no
+  harm.
 - `#/` is in both `package.json#imports` and `tsconfig.json` `paths` (Bun 1.4
   doesn't resolve the former): keep them in sync.
 - `./app` exports only types, for `@repo/api-client`: keep every route's
@@ -203,13 +274,17 @@ export async function buildPayment(amount: bigint) {
 ## Tests
 
 `test` needs no database; `test:integration` runs `test/` on a Testcontainers
-Postgres ([`test/global-setup.ts`](test/global-setup.ts): one container per run,
-a database per file from `createTestDatabase()`).
+Postgres and Mailpit, with `compose.yaml`'s images
+([`test/global-setup.ts`](test/global-setup.ts): one container each per run, a
+database per file from `createTestDatabase()` or `createMigratedTestDatabase()`;
+[`test/mailpit.ts`](test/mailpit.ts) reads the codes sent, so use a new email
+per test).
 
 - Test a feature through its own instance (`health.handle(new Request(...))`)
   and services directly. Vitest, not `bun:test`.
-- The in-memory `ChargesRepository` runs the same contract
-  (`repository-contract.ts`) as Postgres.
+- The in-memory `ChargesRepository` and `AccountsRepository` run the same
+  contract (`repository-contract.ts`) as Postgres. Unit tests send email with
+  `createEmailOutbox()` ([`lib/testing/`](src/lib/testing)).
 - With rootless Podman, point `DOCKER_HOST` at its socket and, if Ryuk can't
   start, set `TESTCONTAINERS_RYUK_DISABLED=true`.
 - Assert logs with `spyOnRequestLogs()`

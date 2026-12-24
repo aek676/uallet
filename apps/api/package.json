@@ -27,11 +27,15 @@
     "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
+    "@elysiajs/cron": "catalog:api",
+    "@repo/accounts": "workspace:*",
+    "@repo/i18n": "workspace:*",
     "@repo/payments": "workspace:*",
     "@solana/kit": "catalog:solana",
     "elysia": "catalog:api",
     "jose": "catalog:api",
     "kysely": "catalog:api",
+    "nodemailer": "catalog:api",
     "pg": "catalog:api",
     "pino": "catalog:api",
     "varlock": "catalog:env",
@@ -47,6 +51,7 @@
     "@vitest/ui": "catalog:test",
     "oxlint": "catalog:lint",
     "pino-pretty": "catalog:api",
+    "testcontainers": "catalog:test",
     "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",

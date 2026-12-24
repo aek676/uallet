@@ -6,19 +6,9 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 
 import type { Db } from "#/lib/db/index";
-import { migrateToLatest } from "#/lib/db/migrations";
 import { createChargesRepository } from "#/routes/charges/repository";
 import { chargesRepositoryContract } from "#/routes/charges/testing/repository-contract";
-import { createTestDatabase } from "#test/database";
-
-async function migratedDatabase(): Promise<Db> {
-  const db = await createTestDatabase();
-  const { error } = await migrateToLatest(db);
-  if (error !== undefined) {
-    throw new Error("Couldn't migrate the test database", { cause: error });
-  }
-  return db;
-}
+import { createMigratedTestDatabase as migratedDatabase } from "#test/database";
 
 describe("the Postgres charges repository", () => {
   chargesRepositoryContract(async () => {

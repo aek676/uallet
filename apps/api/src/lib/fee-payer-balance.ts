@@ -37,26 +37,3 @@ export async function checkFeePayerBalance({
     );
   }
 }
-
-export function startFeePayerBalanceMonitor({
-  intervalMs,
-  ...options
-}: CheckOptions & { intervalMs: number }): () => void {
-  let running = false;
-  const tick = async () => {
-    if (running) return;
-    running = true;
-    try {
-      await checkFeePayerBalance(options);
-    } finally {
-      running = false;
-    }
-  };
-
-  void tick();
-  const timer = setInterval(() => void tick(), intervalMs);
-  timer.unref();
-  return () => {
-    clearInterval(timer);
-  };
-}
