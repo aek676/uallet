@@ -82,11 +82,11 @@ export function BalanceCard({ owner }: { owner: Address }) {
           })}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 px-6">
+      <CardContent className="flex flex-col gap-6 px-6">
         <TokenBalance owner={owner} />
         <Button
           variant="on-primary"
-          className="h-11 w-full rounded-xl font-semibold"
+          className="h-11 w-full"
           nativeButton={false}
           render={<Link to="/receive" />}
         >
