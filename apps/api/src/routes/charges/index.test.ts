@@ -848,6 +848,16 @@ describe("GET /charges", () => {
     expect(body).not.toHaveProperty("next");
   });
 
+  it("lists every status when asked for none", async () => {
+    const setup = makeApp();
+    const paid = await createdReference(setup);
+    await setup.repository.markPaid(address(paid), SIGNATURE, NOW);
+    after(1000);
+    const pending = await createdReference(setup);
+
+    expect(await listedReferences(setup)).toStrictEqual([pending, paid]);
+  });
+
   it("filters by status, expired included", async () => {
     const setup = makeApp();
     const expired = await createdReference(setup);

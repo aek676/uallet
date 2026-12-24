@@ -2,7 +2,7 @@ import { t, type UnwrapSchema } from "elysia";
 
 import { errorResponse } from "#/plugins/error-responses";
 
-const status = t.UnionEnum(["pending", "paid", "cancelled", "expired"]);
+const STATUSES = ["pending", "paid", "cancelled", "expired"] as const;
 
 /** Amounts are base units, as digits: JSON has no `bigint`. */
 const baseUnits = t.String({ pattern: "^[0-9]{1,18}$" });
@@ -12,7 +12,7 @@ const charge = t.Object({
   amount: baseUnits,
   mint: t.String(),
   concept: t.Optional(t.String()),
-  status,
+  status: t.UnionEnum(STATUSES),
   createdAt: t.String(),
   expiresAt: t.String(),
   link: t.String(),
@@ -35,7 +35,11 @@ export const ChargesModel = {
   charge,
   listQuery: t.Object({
     from: t.Date(),
-    status: t.Optional(status),
+    /**
+     * Every status when absent. `t.UnionEnum` defaults to its first value, so
+     * without `default: undefined` that would list only the pending ones.
+     */
+    status: t.Optional(t.UnionEnum(STATUSES, { default: undefined })),
     /** The reference of the last charge already read: the page after it. */
     before: t.Optional(t.String()),
   }),

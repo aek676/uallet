@@ -6,11 +6,6 @@ import type {
   StoredCharge,
 } from "#/routes/charges/repository";
 
-/**
- * The repository in memory, for the routes' unit tests. The contract in
- * `repository-contract.ts` runs against it and against Postgres, so it can't
- * drift from the real one.
- */
 /** Sorts as the list does: newest first, then by reference, descending. */
 function newestFirst(a: StoredCharge, b: StoredCharge): number {
   const byDate = b.created_at.getTime() - a.created_at.getTime();
@@ -19,6 +14,11 @@ function newestFirst(a: StoredCharge, b: StoredCharge): number {
   return a.reference < b.reference ? 1 : -1;
 }
 
+/**
+ * The repository in memory, for the routes' unit tests. The contract in
+ * `repository-contract.ts` runs against it and against Postgres, so it can't
+ * drift from the real one.
+ */
 export function createMemoryChargesRepository(): ChargesRepository {
   const rows = new Map<Address, StoredCharge>();
   const owned = (reference: Address, merchant: Address) => {
