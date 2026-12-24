@@ -9,8 +9,8 @@ on-chain. How it fits with the apps and why:
 codes are in `src/routes/*/model.ts`, typed in the apps through
 [`@repo/api-client`](../../packages/api-client/README.md).
 
-Bun only runs the server (`dev`); lint, type-check and tests run under Node and
-call the app with `app.handle(new Request(...))`.
+Bun only runs and compiles the server (`dev`, `build`); lint, type-check and
+tests run under Node and call the app with `app.handle(new Request(...))`.
 
 ## Environment variables
 
@@ -48,6 +48,20 @@ Turborepo starts Postgres as the `db` task; Ctrl+C can leave it running
 (`aube run db:stop --filter api`). With aube's filter
 (`aube run dev --filter api`, no `--`) only the API starts:
 `aube run db --filter api` starts Postgres. The server never migrates on start.
+
+## Build
+
+`aube run build --filter api` compiles the server and Bun into one executable,
+`dist/server` (~110 MB), for the machine's own platform. It needs only glibc, so
+it runs on a distroless `base` image.
+
+- **Environment:** `varlock/auto-load` calls varlock's CLI, which a distroless
+  image doesn't have. There, boot from a file made with
+  [`varlock freeze`](https://varlock.dev/integrations/elysia/#standalone-binaries).
+  Inside the repo the executable finds the CLI and needs nothing else.
+- **Not minified:** Elysia 1.4 reads the handlers' source when it starts, and
+  `--minify-whitespace` makes that analysis fail with a `[Sucrose]` warning.
+- **Not included:** the migrations, which are a separate step.
 
 ## Sessions
 
