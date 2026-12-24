@@ -1,6 +1,7 @@
 import type { Address, Signature } from "@solana/kit";
 import type { Selectable } from "kysely";
 
+import type { chargeStatusAt } from "#/lib/charge-status";
 import type { Db } from "#/lib/db/index";
 import type { ChargesTable } from "#/lib/db/schema";
 
@@ -22,6 +23,27 @@ export type NewCharge = Pick<
   | "expires_at"
 >;
 
+export type ChargesListQuery = {
+  merchant: Address;
+  /** Only charges created at this instant or later. */
+  from: Date;
+  /** As `chargeStatusAt` tells it at `now`; any when absent. */
+  status?: ReturnType<typeof chargeStatusAt> | undefined;
+  /** The last charge already read: only those after it. */
+  before?: Address | undefined;
+  now: Date;
+  limit: number;
+};
+
+export type ChargesTotalsQuery = {
+  merchant: Address;
+  from: Date;
+  /** Amounts of different mints can't be added. */
+  mint: Address;
+};
+
+export type ChargesTotals = { received: bigint; payments: number };
+
 export type ChargesRepository = {
   insert(charge: NewCharge): Promise<void>;
   /** The merchant's charge, or `undefined`: another merchant's isn't found. */
@@ -31,6 +53,18 @@ export type ChargesRepository = {
   ): Promise<StoredCharge | undefined>;
   /** The charge, whoever asks for it: the payer isn't the merchant. */
   findByReference(reference: Address): Promise<StoredCharge | undefined>;
+  /**
+   * The merchant's charges, newest first (`created_at`, then `reference`, both
+   * descending), `limit` at most. A `before` that isn't a charge of this
+   * merchant gives none.
+   */
+  list(query: ChargesListQuery): Promise<StoredCharge[]>;
+  /**
+   * The sum and count of the merchant's paid charges in `mint` created at
+   * `from` or later: by `created_at`, not `paid_at`, so they're the totals of
+   * the charges `list` gives for the same `from`.
+   */
+  totals(query: ChargesTotalsQuery): Promise<ChargesTotals>;
   /**
    * Cancels the merchant's charge if it's pending and not expired at `now`, in
    * one statement, so it never overwrites a payment marked at the same time.
@@ -113,6 +147,65 @@ export function createChargesRepository(db: Db): ChargesRepository {
         .selectAll()
         .where("reference", "=", reference)
         .executeTakeFirst();
+    },
+
+    list({ merchant, from, status, before, now, limit }) {
+      let query = db
+        .selectFrom("charges")
+        .selectAll()
+        .where("merchant", "=", merchant)
+        .where("created_at", ">=", from)
+        .orderBy("created_at", "desc")
+        .orderBy("reference", "desc")
+        .limit(limit);
+      // `expired` isn't stored: it's a pending row past its expiry.
+      if (status === "expired") {
+        query = query
+          .where("status", "=", "pending")
+          .where("expires_at", "<=", now);
+      } else if (status === "pending") {
+        query = query
+          .where("status", "=", "pending")
+          .where("expires_at", ">", now);
+      } else if (status !== undefined) {
+        query = query.where("status", "=", status);
+      }
+      if (before !== undefined) {
+        // Keyset: compared with that row in the same statement. No such row
+        // of this merchant compares as NULL, so nothing follows it.
+        query = query.where((eb) =>
+          eb(
+            eb.refTuple("created_at", "reference"),
+            "<",
+            eb
+              .selectFrom("charges")
+              .select(["created_at", "reference"])
+              .where("reference", "=", before)
+              .where("merchant", "=", merchant)
+              .$asTuple("created_at", "reference"),
+          ),
+        );
+      }
+      return query.execute();
+    },
+
+    async totals({ merchant, from, mint }) {
+      const row = await db
+        .selectFrom("charges")
+        .select(({ fn }) => [
+          fn.countAll<bigint>().as("payments"),
+          // `SUM(int8)` is `numeric`, a string; NULL without rows.
+          fn.sum<string | null>("amount").as("received"),
+        ])
+        .where("merchant", "=", merchant)
+        .where("created_at", ">=", from)
+        .where("status", "=", "paid")
+        .where("mint", "=", mint)
+        .executeTakeFirstOrThrow();
+      return {
+        received: BigInt(row.received ?? 0),
+        payments: Number(row.payments),
+      };
     },
 
     cancel(reference, merchant, now) {

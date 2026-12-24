@@ -66,12 +66,24 @@ export type ReportPaymentResult =
   | { ok: false; error: "payment_pays_another_charge" }
   | { ok: false; error: "rpc_unavailable"; cause: unknown };
 
+/** How many charges one page of the list has. */
+export const CHARGES_PAGE_SIZE = 50;
+
+export type ListChargesQuery = Omit<ChargesModel["listQuery"], "before"> & {
+  before?: Address | undefined;
+};
+
 export type ChargesService = {
   create(
     merchant: Merchant,
     input: ChargesModel["createBody"],
   ): Promise<CreateChargeResult>;
   get(merchant: Merchant, reference: string): Promise<GetChargeResult>;
+  list(
+    merchant: Merchant,
+    query: ListChargesQuery,
+  ): Promise<ChargesModel["list"]>;
+  totals(merchant: Merchant, from: Date): Promise<ChargesModel["totals"]>;
   cancel(merchant: Merchant, reference: string): Promise<CancelChargeResult>;
   reportPayment: (
     reference: string,
@@ -158,6 +170,35 @@ export function createChargesService({
       const charge = await charges.find(reference, merchant.address);
       if (charge === undefined) return { ok: false, error: "charge_not_found" };
       return { ok: true, charge: toView(charge, new Date()) };
+    },
+
+    async list(merchant, { from, status, before }) {
+      const now = new Date();
+      // One more than the page, to know whether there's another.
+      const rows = await charges.list({
+        merchant: merchant.address,
+        from,
+        status,
+        before,
+        now,
+        limit: CHARGES_PAGE_SIZE + 1,
+      });
+      const page = rows.slice(0, CHARGES_PAGE_SIZE);
+      const next =
+        rows.length > page.length ? page.at(-1)?.reference : undefined;
+      return {
+        charges: page.map((charge) => toView(charge, now)),
+        ...(next === undefined ? {} : { next }),
+      };
+    },
+
+    async totals(merchant, from) {
+      const { received, payments } = await charges.totals({
+        merchant: merchant.address,
+        from,
+        mint: token.mint,
+      });
+      return { received: received.toString(), payments };
     },
 
     async cancel(merchant, reference) {

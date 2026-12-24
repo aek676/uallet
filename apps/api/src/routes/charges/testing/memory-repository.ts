@@ -1,5 +1,6 @@
 import type { Address } from "@solana/kit";
 
+import { chargeStatusAt } from "#/lib/charge-status";
 import type {
   ChargesRepository,
   StoredCharge,
@@ -10,6 +11,14 @@ import type {
  * `repository-contract.ts` runs against it and against Postgres, so it can't
  * drift from the real one.
  */
+/** Sorts as the list does: newest first, then by reference, descending. */
+function newestFirst(a: StoredCharge, b: StoredCharge): number {
+  const byDate = b.created_at.getTime() - a.created_at.getTime();
+  if (byDate !== 0) return byDate;
+  if (a.reference === b.reference) return 0;
+  return a.reference < b.reference ? 1 : -1;
+}
+
 export function createMemoryChargesRepository(): ChargesRepository {
   const rows = new Map<Address, StoredCharge>();
   const owned = (reference: Address, merchant: Address) => {
@@ -41,6 +50,41 @@ export function createMemoryChargesRepository(): ChargesRepository {
     findByReference(reference) {
       const charge = rows.get(reference);
       return Promise.resolve(charge && { ...charge });
+    },
+
+    list({ merchant, from, status, before, now, limit }) {
+      const cursor = before === undefined ? undefined : owned(before, merchant);
+      if (before !== undefined && cursor === undefined) {
+        return Promise.resolve([]);
+      }
+      return Promise.resolve(
+        [...rows.values()]
+          .filter(
+            (charge) =>
+              charge.merchant === merchant &&
+              charge.created_at >= from &&
+              (status === undefined ||
+                chargeStatusAt(charge, now) === status) &&
+              (cursor === undefined || newestFirst(cursor, charge) < 0),
+          )
+          .toSorted(newestFirst)
+          .slice(0, limit)
+          .map((charge) => structuredClone(charge)),
+      );
+    },
+
+    totals({ merchant, from, mint }) {
+      const paid = [...rows.values()].filter(
+        (charge) =>
+          charge.merchant === merchant &&
+          charge.status === "paid" &&
+          charge.mint === mint &&
+          charge.created_at >= from,
+      );
+      return Promise.resolve({
+        received: paid.reduce((sum, charge) => sum + charge.amount, 0n),
+        payments: paid.length,
+      });
     },
 
     cancel(reference, merchant, now) {
