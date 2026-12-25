@@ -232,6 +232,12 @@ Details: [`tools/registry`](../tools/registry/README.md).
   reference in a transaction, and two devices can pay at once. The API's record
   is authoritative for builds (409 once a report verified the payment), but the
   wallet's pre-payment check doesn't wait for it.
+- **Payments are public on-chain.** Anyone with an address or a transaction's
+  signature can look up the whole payment history behind it. Builds don't show
+  the other side's address, and link to the Explorer only from the screen shown
+  when a payment ends unconfirmed, where it's the direct way to know whether the
+  money left. That reduces exposure in the apps; it doesn't make payments
+  private.
 - **The public devnet RPC drops notifications and limits per IP.** A real
   deployment needs a dedicated RPC.
 - **Web3Auth only signs `legacy` and v0 transactions**, so payments can't use

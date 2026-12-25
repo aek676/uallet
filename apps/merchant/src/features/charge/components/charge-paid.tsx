@@ -93,15 +93,17 @@ export function ChargePaid({
           <ReceiptTextIcon />
           {m.merchant_sales_view()}
         </Button>
-        <a
-          href={getExplorerTransactionUrl(payment.signature)}
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "link" })}
-        >
-          {m.view_in_explorer()}
-          <ExternalLinkIcon aria-hidden />
-        </a>
+        {import.meta.env.DEV && (
+          <a
+            href={getExplorerTransactionUrl(payment.signature)}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: "link" })}
+          >
+            {m.view_in_explorer()}
+            <ExternalLinkIcon aria-hidden />
+          </a>
+        )}
         <p className="text-xs text-muted-foreground">
           {m.merchant_charge_paid_detected({
             via: VIA_LABELS[payment.via](),

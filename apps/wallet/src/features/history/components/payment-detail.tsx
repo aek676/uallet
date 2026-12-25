@@ -29,15 +29,17 @@ export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
       title={m.wallet_payment_title()}
       leading={<BackLink to="/history" />}
       actions={
-        <a
-          href={getExplorerTransactionUrl(payment.signature)}
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "outline", size: "xl" })}
-        >
-          {m.view_in_explorer()}
-          <ExternalLinkIcon />
-        </a>
+        import.meta.env.DEV && (
+          <a
+            href={getExplorerTransactionUrl(payment.signature)}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: "outline", size: "xl" })}
+          >
+            {m.view_in_explorer()}
+            <ExternalLinkIcon />
+          </a>
+        )
       }
     >
       <section className="flex flex-col items-center gap-2 text-center">
@@ -90,16 +92,16 @@ export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
             {details.message}
           </DetailRow>
         )}
-        <DetailRow label={m.wallet_payment_transaction()}>
+        <DetailRow label={m.wallet_payment_code()}>
           <span className="font-mono text-sm" title={payment.signature}>
             {shortenAddress(payment.signature, 6)}
           </span>
           <CopyButton
             className="text-primary"
             value={payment.signature}
-            label={m.wallet_payment_copy_transaction()}
-            copied={m.wallet_payment_transaction_copied()}
-            failed={m.wallet_payment_transaction_copy_failed()}
+            label={m.wallet_payment_copy_code()}
+            copied={m.wallet_payment_code_copied()}
+            failed={m.wallet_payment_code_copy_failed()}
           />
         </DetailRow>
       </DetailList>

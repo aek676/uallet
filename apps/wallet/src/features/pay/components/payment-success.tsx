@@ -64,23 +64,27 @@ export function PaymentSuccess({
       }
       actions={<HomeLink>{m.wallet_success_done()}</HomeLink>}
     >
-      <DetailList>
-        {message && (
-          <DetailRow label={m.wallet_payment_concept()}>{message}</DetailRow>
-        )}
-        <DetailRow label={m.wallet_payment_transaction()}>
-          <a
-            href={getExplorerTransactionUrl(signature)}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-mono text-sm text-primary underline-offset-4 hover:underline"
-          >
-            {shortenAddress(signature, 6)}
-            <ExternalLinkIcon aria-hidden className="size-3.5" />
-            <span className="sr-only">{m.view_in_explorer()}</span>
-          </a>
-        </DetailRow>
-      </DetailList>
+      {(message || import.meta.env.DEV) && (
+        <DetailList>
+          {message && (
+            <DetailRow label={m.wallet_payment_concept()}>{message}</DetailRow>
+          )}
+          {import.meta.env.DEV && (
+            <DetailRow label={m.wallet_payment_code()}>
+              <a
+                href={getExplorerTransactionUrl(signature)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-sm text-primary underline-offset-4 hover:underline"
+              >
+                {shortenAddress(signature, 6)}
+                <ExternalLinkIcon aria-hidden className="size-3.5" />
+                <span className="sr-only">{m.view_in_explorer()}</span>
+              </a>
+            </DetailRow>
+          )}
+        </DetailList>
+      )}
     </ResultScreen>
   );
 }

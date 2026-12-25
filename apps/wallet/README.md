@@ -79,6 +79,11 @@ the outcome is unknown), then report it to the API, best effort. API and wallet
 must ship the same `@repo/payments`, or every payment fails. The merchant's name
 comes from its attestation on-chain, never the API's `label`.
 
+The confirmation shows that name, not the merchant's address. Links to the
+Explorer are development only, except on the screen shown when a payment ends
+unconfirmed. The history detail keeps the transaction's signature as a copyable
+"payment code", for claims.
+
 If a payment fails, the screen says whether the money moved:
 
 - **Never sent** (safe to retry): not enough EURC, "not paid" (also an expired
