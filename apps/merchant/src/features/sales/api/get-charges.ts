@@ -46,8 +46,10 @@ export const getCharges = ({
     .then(unwrap)
     .then((data) => chargesPageSchema.parse(data));
 
-/** The first page has no charge before it. */
-function firstPage(): Address | undefined {
+type NextPage = { from: Date; before: Address };
+
+/** The first page follows none: it starts the period itself. */
+function firstPage(): NextPage | undefined {
   return undefined;
 }
 
@@ -66,17 +68,22 @@ export const getChargesQueryOptions = (
       period,
       status ?? "all",
     ],
-    // `from` is read here, so a refetch after midnight uses the new day.
-    queryFn: ({ pageParam, signal }) =>
-      getCharges({
+    // The first page reads `from`, so a refetch after midnight uses the new
+    // day; the next ones keep it, as the new day has nothing after their
+    // `before`.
+    queryFn: async ({ pageParam, signal }) => {
+      const from = pageParam?.from ?? periodStart(period, new Date());
+      const page = await getCharges({
         api,
-        from: periodStart(period, new Date()),
+        from,
         status,
-        before: pageParam,
+        before: pageParam?.before,
         signal,
-      }),
+      });
+      return { ...page, from };
+    },
     initialPageParam: firstPage(),
-    getNextPageParam: (page) => page.next,
+    getNextPageParam: ({ from, next }) => next && { from, before: next },
     // Another till may have charged meanwhile, so it's read again on every
     // visit; the last answer stays on screen until then, and the scroll with it.
     staleTime: 0,

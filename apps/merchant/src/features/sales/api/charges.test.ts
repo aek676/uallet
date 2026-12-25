@@ -1,11 +1,15 @@
 import { address } from "@solana/kit";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiSessions } from "@repo/api-client/session";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 
-import { getCharges } from "#/features/sales/api/get-charges";
+import {
+  getCharges,
+  getChargesQueryOptions,
+} from "#/features/sales/api/get-charges";
 import { getChargesTotals } from "#/features/sales/api/get-charges-totals";
 
 const MERCHANT = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
@@ -60,6 +64,7 @@ function setup(answer: () => Response) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -94,6 +99,37 @@ describe("getCharges", () => {
     const { api } = setup(answer);
 
     await expect(getCharges({ api, from: FROM })).rejects.toBeInstanceOf(Error);
+  });
+});
+
+describe("getChargesQueryOptions", () => {
+  it("pages on from the first page's day past midnight, until read again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 24, 23, 59) });
+    const { api, seen } = setup(() =>
+      json({ charges: [RECORD], next: REFERENCE }),
+    );
+    const charges = new InfiniteQueryObserver(
+      new QueryClient(),
+      getChargesQueryOptions(api, MERCHANT, "today", undefined),
+    );
+    const asked = () =>
+      seen.splice(0).map((url) => Object.fromEntries(url.searchParams));
+    const yesterday = new Date(2026, 11, 24).toISOString();
+    const today = new Date(2026, 11, 25).toISOString();
+
+    await charges.refetch();
+    vi.setSystemTime(new Date(2026, 11, 25, 0, 1));
+    await charges.fetchNextPage();
+    expect(asked()).toEqual([
+      { from: yesterday },
+      { from: yesterday, before: REFERENCE },
+    ]);
+
+    await charges.refetch();
+    expect(asked()).toEqual([
+      { from: today },
+      { from: today, before: REFERENCE },
+    ]);
   });
 });
 
