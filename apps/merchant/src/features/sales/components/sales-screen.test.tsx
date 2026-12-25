@@ -137,13 +137,13 @@ describe("SalesScreen", () => {
   it("lists the charges, each leading to its screen", async () => {
     const screen = await renderSales().screen;
 
-    const coffee = screen.getByRole("link", { name: /Coffee and toast/ });
+    const coffee = screen.getByRole("row", { name: /Coffee and toast/ });
     await expect.element(coffee).toMatchTextContent(/€3\.50/);
     await expect.element(coffee).toMatchTextContent(/Paid/);
     await expect
-      .element(coffee)
+      .element(coffee.getByRole("link", { name: "Coffee and toast" }))
       .toHaveAttribute("href", `/charges/${COFFEE.reference}`);
-    const blank = screen.getByRole("link", {
+    const blank = screen.getByRole("row", {
       name: new RegExp(m.merchant_sales_no_concept()),
     });
     await expect.element(blank).toMatchTextContent(/Expired/);

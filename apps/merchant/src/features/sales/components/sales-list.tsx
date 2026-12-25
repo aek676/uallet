@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, ReceiptTextIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { Button } from "@repo/ui/components/button";
@@ -11,9 +12,16 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@repo/ui/components/empty";
-import { Item } from "@repo/ui/components/item";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@repo/ui/components/table";
 import { cn } from "@repo/ui/lib/utils";
 
 import type { StoredCharge } from "#/api/charge-schemas";
@@ -23,68 +31,81 @@ import type { Period } from "#/features/sales/utils/period";
 import { formatDayTime, formatEuros, formatTime } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
-/**
- * The table's columns from `lg`: time, concept, amount, status, chevron. The
- * header and every row use the same, so they line up. The concept takes what
- * the others leave, so they're narrower until `xl`.
- */
-const COLUMNS =
-  "lg:grid-cols-[7.5rem_minmax(0,1fr)_4.5rem_6.5rem_1rem] lg:gap-x-4 lg:px-5 xl:grid-cols-[8.5rem_minmax(0,1fr)_7rem_9rem_1rem] xl:gap-x-6 xl:px-6";
-
-/**
- * A row: two lines, or one of the table from `lg`. The side navigation leaves
- * a tablet as little room as a phone has.
- */
-const ROW = cn(
-  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5",
-  COLUMNS,
-);
+function SalesTable({ children }: { children: ReactNode }) {
+  return (
+    <Card className="w-full gap-0 py-0">
+      <Table>
+        <TableHeader className="bg-muted/50 text-xs max-lg:sr-only">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="px-4 text-muted-foreground max-lg:hidden">
+              {m.merchant_sales_column_time()}
+            </TableHead>
+            <TableHead className="px-4 text-muted-foreground">
+              {m.merchant_sales_column_concept()}
+            </TableHead>
+            <TableHead className="px-4 text-right text-muted-foreground">
+              {m.merchant_sales_column_amount()}
+            </TableHead>
+            <TableHead className="px-4 text-muted-foreground max-lg:hidden">
+              {m.merchant_sales_status_label()}
+            </TableHead>
+            <TableHead className="max-lg:hidden" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </Card>
+  );
+}
 
 type SaleRowProps = {
   charge: StoredCharge;
-  /** Today's charges need no day. */
   period: Period;
 };
 
 function SaleRow({ charge, period }: SaleRowProps) {
   const createdAt = Date.parse(charge.createdAt);
+  const time =
+    period === "today" ? formatTime(createdAt) : formatDayTime(createdAt);
 
   return (
-    <Item
-      className={cn(
-        ROW,
-        "rounded-none focus-visible:ring-inset [a]:hover:bg-muted/60",
-      )}
-      render={
+    <TableRow className="transform-[translate(0)]">
+      <TableCell className="px-4 py-3.5 text-muted-foreground tabular-nums max-lg:hidden">
+        {time}
+      </TableCell>
+      {/* Takes what the others leave, and truncates there. */}
+      <TableCell className="w-full max-w-0 px-4 py-3.5">
+        <span className="mb-1 block text-xs text-muted-foreground tabular-nums lg:hidden">
+          {time}
+        </span>
         <Link
           to="/charges/$reference"
           params={{ reference: charge.reference }}
-        />
-      }
-    >
-      <span className="text-xs text-muted-foreground tabular-nums max-lg:col-start-1 max-lg:row-start-1 lg:text-sm">
-        {period === "today" ? formatTime(createdAt) : formatDayTime(createdAt)}
-      </span>
-      <span
-        className={cn(
-          "min-w-0 truncate text-base max-lg:col-start-1 max-lg:row-start-2 lg:text-sm",
-          !charge.concept && "text-muted-foreground",
-        )}
-      >
-        {charge.concept || m.merchant_sales_no_concept()}
-      </span>
-      <span className="justify-self-end text-base font-semibold whitespace-nowrap tabular-nums max-lg:col-start-2 max-lg:row-start-1 lg:text-sm">
+          className={cn(
+            "block truncate text-base outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset lg:text-sm",
+            !charge.concept && "text-muted-foreground",
+          )}
+        >
+          {charge.concept || m.merchant_sales_no_concept()}
+        </Link>
+      </TableCell>
+      <TableCell className="px-4 py-3.5 text-right text-base font-semibold tabular-nums lg:text-sm">
         {formatEuros(BigInt(charge.amount), PAYMENT_TOKEN.decimals)}
-      </span>
-      <SaleStatusBadge
-        status={charge.status}
-        className="justify-self-end max-lg:col-start-2 max-lg:row-start-2 lg:justify-self-start"
-      />
-      <ChevronRightIcon
-        aria-hidden
-        className="size-4 text-muted-foreground max-lg:hidden"
-      />
-    </Item>
+        <SaleStatusBadge
+          status={charge.status}
+          className="mt-1 ml-auto flex lg:hidden"
+        />
+      </TableCell>
+      <TableCell className="px-4 py-3.5 max-lg:hidden">
+        <SaleStatusBadge status={charge.status} className="flex" />
+      </TableCell>
+      <TableCell className="pr-4 max-lg:hidden">
+        <ChevronRightIcon
+          aria-hidden
+          className="size-4 text-muted-foreground"
+        />
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -92,21 +113,34 @@ const SKELETON_ROWS = [0, 1, 2, 3, 4];
 
 function SalesSkeleton() {
   return (
-    <output aria-label={m.loading()}>
-      <Card className="gap-0 py-0">
-        <ul className="divide-y">
+    <>
+      <output className="sr-only">{m.loading()}</output>
+      <div aria-hidden className="w-full">
+        <SalesTable>
           {SKELETON_ROWS.map((row) => (
-            // As tall as a row, line by line.
-            <li key={row} className={cn(ROW, "border border-transparent")}>
-              <Skeleton className="h-4 w-12 max-lg:col-start-1 max-lg:row-start-1" />
-              <Skeleton className="h-5 w-32 max-w-full max-lg:col-start-1 max-lg:row-start-2" />
-              <Skeleton className="h-5 w-12 justify-self-end max-lg:col-start-2 max-lg:row-start-1" />
-              <Skeleton className="h-5 w-16 justify-self-end max-lg:col-start-2 max-lg:row-start-2 lg:justify-self-start" />
-            </li>
+            <TableRow key={row} className="hover:bg-transparent">
+              <TableCell className="px-4 py-3.5 max-lg:hidden">
+                <Skeleton className="h-5 w-12" />
+              </TableCell>
+              <TableCell className="w-full px-4 py-3.5">
+                <Skeleton className="mb-1 h-4 w-12 lg:hidden" />
+                <Skeleton className="h-6 w-32 lg:h-5" />
+              </TableCell>
+              <TableCell className="px-4 py-3.5">
+                <Skeleton className="ml-auto h-6 w-12 lg:h-5" />
+                <Skeleton className="mt-1 ml-auto h-5 w-16 lg:hidden" />
+              </TableCell>
+              <TableCell className="px-4 py-3.5 max-lg:hidden">
+                <Skeleton className="h-5 w-16" />
+              </TableCell>
+              <TableCell className="pr-4 max-lg:hidden">
+                <div className="size-4" />
+              </TableCell>
+            </TableRow>
           ))}
-        </ul>
-      </Card>
-    </output>
+        </SalesTable>
+      </div>
+    </>
   );
 }
 
@@ -153,30 +187,11 @@ export function SalesList({
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <Card className="w-full gap-0 py-0">
-        {/* Hidden from screen readers: each row's link already reads complete. */}
-        <div
-          aria-hidden
-          className={cn(
-            "hidden border border-transparent border-b-border bg-muted/50 px-4 py-3 text-xs font-semibold text-muted-foreground lg:grid",
-            COLUMNS,
-          )}
-        >
-          <span>{m.merchant_sales_column_time()}</span>
-          <span>{m.merchant_sales_column_concept()}</span>
-          <span className="justify-self-end">
-            {m.merchant_sales_column_amount()}
-          </span>
-          <span>{m.merchant_sales_status_label()}</span>
-        </div>
-        <ul className="divide-y">
-          {charges.map((charge) => (
-            <li key={charge.reference}>
-              <SaleRow charge={charge} period={period} />
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <SalesTable>
+        {charges.map((charge) => (
+          <SaleRow key={charge.reference} charge={charge} period={period} />
+        ))}
+      </SalesTable>
       {hasNextPage && (
         <>
           <Button
