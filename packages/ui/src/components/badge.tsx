@@ -20,6 +20,7 @@ const badgeVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         success: "bg-success-muted text-success",
         warning: "bg-warning-muted text-warning",
+        muted: "bg-muted text-muted-foreground",
       },
       size: {
         default: "",

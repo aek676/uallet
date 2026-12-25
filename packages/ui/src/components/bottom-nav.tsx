@@ -43,7 +43,7 @@ function BottomNavItem({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex flex-col items-center gap-1 rounded-2xl px-3 py-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground [&_svg:not([class*='size-'])]:size-6",
+          "flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-center text-xs font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground [&_svg:not([class*='size-'])]:size-6",
           className,
         ),
       },

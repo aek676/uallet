@@ -1,5 +1,10 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
-import { QrCodeIcon, SettingsIcon, StoreIcon } from "lucide-react";
+import {
+  QrCodeIcon,
+  ReceiptTextIcon,
+  SettingsIcon,
+  StoreIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { BottomNav, BottomNavItem } from "@repo/ui/components/bottom-nav";
@@ -18,12 +23,16 @@ import {
 import { useMerchant } from "#/hooks/use-merchant-access";
 import { m } from "#/paraglide/messages.js";
 
+// A section stays current whatever its filters in the URL say.
+const ACTIVE = { exact: true, includeSearch: false } as const;
+
 const SECTIONS: readonly {
-  to: "/" | "/settings";
+  to: "/" | "/sales" | "/settings";
   icon: ReactNode;
   label: () => string;
 }[] = [
   { to: "/", icon: <QrCodeIcon />, label: m.merchant_new_charge },
+  { to: "/sales", icon: <ReceiptTextIcon />, label: m.merchant_sales_title },
   { to: "/settings", icon: <SettingsIcon />, label: m.merchant_settings },
 ];
 
@@ -46,7 +55,7 @@ export function SideNav() {
                     <SidebarMenuButton
                       size="lg"
                       isActive={Boolean(matchRoute({ to }))}
-                      render={<Link to={to} activeOptions={{ exact: true }} />}
+                      render={<Link to={to} activeOptions={ACTIVE} />}
                       className="gap-3 rounded-xl px-4 text-base [&_svg]:size-5"
                     >
                       {icon}
@@ -82,7 +91,7 @@ export function PhoneNav() {
       {SECTIONS.map(({ to, icon, label }) => (
         <BottomNavItem
           key={to}
-          render={<Link to={to} activeOptions={{ exact: true }} />}
+          render={<Link to={to} activeOptions={ACTIVE} />}
         >
           {icon}
           {label()}

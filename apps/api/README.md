@@ -99,6 +99,12 @@ The flow and why the API sponsors without Kora:
   and `paidAt` (`blockTime`); an invalid transaction leaves the row untouched
   and still answers 200. The wallet's report doesn't return the signature, so
   knowing a reference doesn't reveal which transaction was credited.
+- `GET /charges?from=&status=&before=` lists the merchant's charges since
+  `from`, newest first, 50 a page: keyset paging, `before` being the last
+  reference read (`next` in the answer). `GET /charges/totals?from=` sums and
+  counts the paid ones among them: by `created_at`, not `paid_at`, so they're
+  the list's, and only in the token's mint. Neither is rate-limited: they only
+  read the database.
 - Cancelling is conditional (`status = 'pending' AND expires_at > now`);
   `expired` is computed on read. Charges live 15 minutes (`CHARGE_TTL_MS`).
 - One transaction settles at most one charge per merchant and mint

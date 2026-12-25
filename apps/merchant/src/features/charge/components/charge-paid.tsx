@@ -1,4 +1,10 @@
-import { CheckIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  QrCodeIcon,
+  ReceiptTextIcon,
+} from "lucide-react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getExplorerTransactionUrl } from "@repo/payments/explorer";
@@ -76,6 +82,16 @@ export function ChargePaid({
         <Button size="xl" className="w-full" onClick={onDone}>
           <QrCodeIcon />
           {m.merchant_new_charge()}
+        </Button>
+        <Button
+          variant="secondary"
+          size="xl"
+          className="w-full"
+          nativeButton={false}
+          render={<Link to="/sales" replace />}
+        >
+          <ReceiptTextIcon />
+          {m.merchant_sales_view()}
         </Button>
         <a
           href={getExplorerTransactionUrl(payment.signature)}

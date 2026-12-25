@@ -4,11 +4,13 @@ import { addressSchema, signatureSchema } from "@repo/payments/schemas";
 
 export const statusSchema = z.enum(["pending", "paid", "cancelled", "expired"]);
 
+export type ChargeStatus = z.infer<typeof statusSchema>;
+
 const amountSchema = z.string().regex(/^[0-9]{1,18}$/);
 
 /**
- * `GET /charges/:reference`, as untrusted data: the API or a proxy may answer
- * anything.
+ * A charge as the API's routes answer it, as untrusted data: the API or a
+ * proxy may answer anything.
  */
 export const chargeRecordSchema = z.object({
   reference: addressSchema,

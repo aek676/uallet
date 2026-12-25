@@ -1,4 +1,4 @@
-import { isSignature } from "@solana/kit";
+import { isAddress, isSignature } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { errorResponses } from "#/plugins/error-responses";
@@ -60,6 +60,42 @@ export function chargesRoutes({
           401: ChargesModel.unauthorized,
           403: ChargesModel.forbidden,
           429: ChargesModel.rateLimited,
+          503: ChargesModel.unavailable,
+        },
+      },
+    )
+    .get(
+      "/",
+      async ({ merchant, query, status }) => {
+        const { before, ...filter } = query;
+        if (before !== undefined && !isAddress(before)) {
+          return status(400, { error: "invalid_query" as const });
+        }
+        return charges.list(merchant, { ...filter, before });
+      },
+      {
+        merchantAuth: true,
+        query: ChargesModel.listQuery,
+        response: {
+          200: ChargesModel.list,
+          400: ChargesModel.queryInvalid,
+          401: ChargesModel.unauthorized,
+          403: ChargesModel.forbidden,
+          503: ChargesModel.unavailable,
+        },
+      },
+    )
+    .get(
+      "/totals",
+      ({ merchant, query }) => charges.totals(merchant, query.from),
+      {
+        merchantAuth: true,
+        query: ChargesModel.totalsQuery,
+        response: {
+          200: ChargesModel.totals,
+          400: ChargesModel.queryInvalid,
+          401: ChargesModel.unauthorized,
+          403: ChargesModel.forbidden,
           503: ChargesModel.unavailable,
         },
       },

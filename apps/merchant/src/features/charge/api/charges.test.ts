@@ -8,11 +8,11 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 import { encodeChargeLink } from "@repo/payments/solana-pay";
 
+import { type StoredCharge } from "#/api/charge-schemas";
 import {
   cancelCharge,
   notCancellableStatusOf,
 } from "#/features/charge/api/cancel-charge";
-import { type StoredCharge } from "#/features/charge/api/charge-schemas";
 import { createCharge } from "#/features/charge/api/create-charge";
 import { getCharge } from "#/features/charge/api/get-charge";
 import {
@@ -62,10 +62,13 @@ const SESSION = json({
 /** The merchant client with a stubbed fetch; `handle` answers its routes. */
 function setup(handle: (request: Request) => Response | Promise<Response>) {
   const seen: Seen[] = [];
+  // Kept so they aren't garbage collected: a lost `Request` never aborts.
+  const requests: Request[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
+      requests.push(request);
       const { pathname } = new URL(request.url);
       let body: unknown = null;
       if (

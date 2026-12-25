@@ -750,3 +750,177 @@ describe("sessions", () => {
     );
   });
 });
+
+/**
+ * Charges made a millisecond apart from `NOW`, oldest first: straight into the
+ * repository, past the limit on creating them.
+ */
+async function insertCharges(setup: Setup, count: number) {
+  const references = Array.from({ length: count }, () => createReference());
+  await Promise.all(
+    references.map((reference, index) =>
+      setup.repository.insert({
+        reference,
+        merchant: MERCHANT,
+        amount: 1_200_000n,
+        mint: PAYMENT_TOKEN.mint,
+        message: null,
+        created_at: new Date(NOW.getTime() + index),
+        expires_at: new Date(NOW.getTime() + FIFTEEN_MINUTES),
+      }),
+    ),
+  );
+  return references;
+}
+
+const Listed = z.object({
+  charges: z.array(z.object({ reference: z.string(), status: z.string() })),
+  next: z.string().optional(),
+});
+
+/** From `NOW`, when the setup's charges are made. */
+const list = (setup: Setup, query = "", options = {}) =>
+  call(setup, "GET", `/charges?from=${NOW.toJSON()}${query}`, options);
+
+async function listedReferences(setup: Setup, query = "") {
+  const { status, body } = await list(setup, query);
+  if (status !== 200) throw new Error(`Couldn't list the charges: ${status}`);
+  return Listed.parse(body).charges.map((charge) => charge.reference);
+}
+
+describe("GET /charges", () => {
+  it("returns the merchant's charges since `from`, newest first", async () => {
+    const setup = makeApp();
+    const first = await createdReference(setup);
+    after(1000);
+    const second = await createdReference(setup, { concept: "Bocadillo" });
+    const { body: charge } = await call(setup, "GET", `/charges/${second}`);
+
+    const { status, body } = await list(setup);
+
+    expect(status).toBe(200);
+    expect(Listed.parse(body).charges.map((c) => c.reference)).toStrictEqual([
+      second,
+      first,
+    ]);
+    expect(body).not.toHaveProperty("next");
+    expect(body).toMatchObject({ charges: [charge, {}] });
+    expect(
+      await call(
+        setup,
+        "GET",
+        `/charges?from=${new Date(NOW.getTime() + 1).toJSON()}`,
+      ),
+    ).toMatchObject({ body: { charges: [{ reference: second }] } });
+  });
+
+  it("never shows another merchant's charges", async () => {
+    const setup = makeApp();
+    await createdReference(setup);
+    const { body } = await list(setup, "", { as: OTHER_MERCHANT });
+    expect(body).toStrictEqual({ charges: [] });
+  });
+
+  it("pages through more than 50 charges with `next`", async () => {
+    const setup = makeApp();
+    const newest = (await insertCharges(setup, 51)).toReversed();
+
+    const first = Listed.parse((await list(setup)).body);
+    expect(first.charges.map((c) => c.reference)).toStrictEqual(
+      newest.slice(0, 50),
+    );
+    expect(first.next).toBe(newest[49]);
+
+    const second = Listed.parse(
+      (await list(setup, `&before=${first.next ?? ""}`)).body,
+    );
+    expect(second.charges.map((c) => c.reference)).toStrictEqual(
+      newest.slice(50),
+    );
+    expect(second.next).toBeUndefined();
+  });
+
+  it("has no `next` with exactly 50 charges", async () => {
+    const setup = makeApp();
+    await insertCharges(setup, 50);
+    const { body } = await list(setup);
+    expect(Listed.parse(body).charges).toHaveLength(50);
+    expect(body).not.toHaveProperty("next");
+  });
+
+  it("lists every status when asked for none", async () => {
+    const setup = makeApp();
+    const paid = await createdReference(setup);
+    await setup.repository.markPaid(address(paid), SIGNATURE, NOW);
+    after(1000);
+    const pending = await createdReference(setup);
+
+    expect(await listedReferences(setup)).toStrictEqual([pending, paid]);
+  });
+
+  it("filters by status, expired included", async () => {
+    const setup = makeApp();
+    const expired = await createdReference(setup);
+    after(FIFTEEN_MINUTES);
+    const open = await createdReference(setup);
+
+    expect(await listedReferences(setup, "&status=expired")).toStrictEqual([
+      expired,
+    ]);
+    expect(await listedReferences(setup, "&status=pending")).toStrictEqual([
+      open,
+    ]);
+    expect(await listedReferences(setup, "&status=paid")).toStrictEqual([]);
+    expect(await list(setup, "&status=expired")).toMatchObject({
+      body: { charges: [{ status: "expired" }] },
+    });
+  });
+
+  it.each([
+    ["no `from`", "/charges"],
+    ["a `from` that isn't a date", "/charges?from=yesterday"],
+    ["an unknown status", `/charges?from=${NOW.toJSON()}&status=lost`],
+    [
+      "a `before` that isn't a reference",
+      `/charges?from=${NOW.toJSON()}&before=not-an-address`,
+    ],
+  ])("rejects %s", async (_, path) => {
+    expect(await call(makeApp(), "GET", path)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_query" },
+    });
+  });
+});
+
+const totals = (setup: Setup, options = {}) =>
+  call(setup, "GET", `/charges/totals?from=${NOW.toJSON()}`, options);
+
+describe("GET /charges/totals", () => {
+  it("adds up the merchant's paid charges", async () => {
+    const setup = makeApp();
+    const first = await createdReference(setup, { amount: "1200000" });
+    const second = await createdReference(setup, { amount: "2300000" });
+    await createdReference(setup);
+    await setup.repository.markPaid(address(first), SIGNATURE, NOW);
+    await setup.repository.markPaid(address(second), OTHER_SIGNATURE, NOW);
+
+    expect(await totals(setup)).toMatchObject({
+      status: 200,
+      body: { received: "3500000", payments: 2 },
+    });
+    expect(await totals(setup, { as: OTHER_MERCHANT })).toMatchObject({
+      status: 200,
+      body: { received: "0", payments: 0 },
+    });
+  });
+
+  it.each([
+    ["no `from`", "/charges/totals"],
+    ["a `from` that isn't a date", "/charges/totals?from=yesterday"],
+  ])("rejects %s", async (_, path) => {
+    expect(await call(makeApp(), "GET", path)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_query" },
+    });
+  });
+});

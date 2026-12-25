@@ -5,7 +5,9 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { createReference } from "@repo/payments/reference";
 
 import type {
+  ChargesListQuery,
   ChargesRepository,
+  ChargesTotalsQuery,
   NewCharge,
   StoredCharge,
 } from "#/routes/charges/repository";
@@ -409,5 +411,176 @@ export function chargesRepositoryContract(
     expect(
       (await fixture.repository.find(charge.reference, MERCHANT))?.status,
     ).toBe("pending");
+  });
+
+  /** Inserts a charge created `seconds` after `CREATED_AT`. */
+  async function insertAt(seconds: number, overrides: Partial<NewCharge> = {}) {
+    const created = new Date(CREATED_AT.getTime() + seconds * 1000);
+    const charge = newCharge({
+      created_at: created,
+      expires_at: new Date(created.getTime() + 15 * 60_000),
+      ...overrides,
+    });
+    await fixture.repository.insert(charge);
+    return charge;
+  }
+
+  /** `MERCHANT`'s charges since `CREATED_AT`, as references. */
+  async function listed(query: Partial<ChargesListQuery> = {}) {
+    const charges = await fixture.repository.list({
+      merchant: MERCHANT,
+      from: CREATED_AT,
+      now: BEFORE_EXPIRY,
+      limit: 10,
+      ...query,
+    });
+    return charges.map((charge) => charge.reference);
+  }
+
+  const totals = (query: Partial<ChargesTotalsQuery> = {}) =>
+    fixture.repository.totals({
+      merchant: MERCHANT,
+      from: CREATED_AT,
+      mint: PAYMENT_TOKEN.mint,
+      ...query,
+    });
+
+  let paidSoFar = 0;
+
+  async function pay(charge: NewCharge) {
+    paidSoFar += 1;
+    const bytes = new Uint8Array(64).fill(9);
+    bytes[63] = paidSoFar % 256;
+    await fixture.repository.markPaid(
+      charge.reference,
+      signature(getBase58Decoder().decode(bytes)),
+      BEFORE_EXPIRY,
+    );
+  }
+
+  it("lists the merchant's charges, newest first", async () => {
+    const first = await insertAt(1);
+    const third = await insertAt(3);
+    const second = await insertAt(2);
+    await insertAt(4, { merchant: OTHER_MERCHANT });
+
+    expect(await listed()).toStrictEqual([
+      third.reference,
+      second.reference,
+      first.reference,
+    ]);
+  });
+
+  it("lists whole rows", async () => {
+    const charge = await insertAt(0);
+    expect(
+      await fixture.repository.list({
+        merchant: MERCHANT,
+        from: CREATED_AT,
+        now: BEFORE_EXPIRY,
+        limit: 10,
+      }),
+    ).toStrictEqual([pending(charge)]);
+  });
+
+  it("lists from `from` on, itself included", async () => {
+    await insertAt(-1);
+    const atFrom = await insertAt(0);
+    expect(await listed()).toStrictEqual([atFrom.reference]);
+  });
+
+  it("lists `limit` charges at most", async () => {
+    await insertAt(1);
+    const second = await insertAt(2);
+    const third = await insertAt(3);
+    expect(await listed({ limit: 2 })).toStrictEqual([
+      third.reference,
+      second.reference,
+    ]);
+  });
+
+  it("lists each status as it is at `now`", async () => {
+    const open = await insertAt(3);
+    // Expires exactly at `now`: expired.
+    const expired = await insertAt(2, { expires_at: BEFORE_EXPIRY });
+    const paid = await insertAt(1, { expires_at: BEFORE_EXPIRY });
+    await pay(paid);
+    const cancelled = await insertAt(0);
+    await fixture.repository.cancel(cancelled.reference, MERCHANT, CREATED_AT);
+
+    expect(await listed({ status: "pending" })).toStrictEqual([open.reference]);
+    expect(await listed({ status: "expired" })).toStrictEqual([
+      expired.reference,
+    ]);
+    expect(await listed({ status: "paid" })).toStrictEqual([paid.reference]);
+    expect(await listed({ status: "cancelled" })).toStrictEqual([
+      cancelled.reference,
+    ]);
+    expect(await listed()).toHaveLength(4);
+  });
+
+  it("lists the charges after `before`", async () => {
+    const first = await insertAt(1);
+    const second = await insertAt(2);
+    const third = await insertAt(3);
+
+    expect(await listed({ before: third.reference })).toStrictEqual([
+      second.reference,
+      first.reference,
+    ]);
+    expect(await listed({ before: first.reference })).toStrictEqual([]);
+  });
+
+  it("pages through charges created at the same instant, each once", async () => {
+    const inserted = await Promise.all(
+      Array.from({ length: 7 }, () => insertAt(1)),
+    );
+    const older = await insertAt(0);
+
+    const first = await listed({ limit: 3 });
+    const second = await listed({ limit: 3, before: first.at(-1) });
+    const third = await listed({ limit: 3, before: second.at(-1) });
+    const seen = [...first, ...second, ...third];
+
+    expect(seen).toHaveLength(8);
+    expect(new Set(seen)).toStrictEqual(
+      new Set([...inserted, older].map((charge) => charge.reference)),
+    );
+    expect(seen.at(-1)).toBe(older.reference);
+  });
+
+  it("lists nothing after an unknown or another merchant's charge", async () => {
+    await insertAt(0);
+    const other = await insertAt(5, { merchant: OTHER_MERCHANT });
+
+    expect(await listed({ before: createReference() })).toStrictEqual([]);
+    expect(await listed({ before: other.reference })).toStrictEqual([]);
+  });
+
+  it("totals only the merchant's paid charges since `from`, in that mint", async () => {
+    await pay(await insertAt(0, { amount: 100n }));
+    await pay(await insertAt(1, { amount: 20n }));
+    await pay(await insertAt(-1, { amount: 1000n }));
+    await pay(await insertAt(2, { merchant: OTHER_MERCHANT }));
+    await pay(await insertAt(3, { mint: OTHER_MERCHANT }));
+    await insertAt(4);
+    const cancelled = await insertAt(5);
+    await fixture.repository.cancel(cancelled.reference, MERCHANT, CREATED_AT);
+
+    expect(await totals()).toStrictEqual({ received: 120n, payments: 2 });
+  });
+
+  it("totals zero when there's nothing paid", async () => {
+    await insertAt(0);
+    expect(await totals()).toStrictEqual({ received: 0n, payments: 0 });
+  });
+
+  it("totals over 2^53 exactly", async () => {
+    await pay(await insertAt(0, { amount: 2n ** 53n }));
+    await pay(await insertAt(1, { amount: 1n }));
+    expect(await totals()).toStrictEqual({
+      received: 2n ** 53n + 1n,
+      payments: 2,
+    });
   });
 }

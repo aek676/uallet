@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ApiClient } from "@repo/api-client/client";
 import { isApiError, unwrap } from "@repo/api-client/errors";
 
-import { statusSchema } from "#/features/charge/api/charge-schemas";
+import { statusSchema } from "#/api/charge-schemas";
 import { useMerchantApi } from "#/hooks/use-merchant-access";
 
 const notCancellableSchema = z.object({

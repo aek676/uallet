@@ -1,5 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { CircleSlashIcon, type LucideIcon, QrCodeIcon } from "lucide-react";
+import {
+  CircleSlashIcon,
+  type LucideIcon,
+  QrCodeIcon,
+  ReceiptTextIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@repo/ui/components/button";
@@ -32,7 +37,7 @@ export function DeadEndCard({
       title={title}
       description={description}
       actions={
-        <>
+        <div className="flex w-full max-w-xs flex-col gap-3">
           {action}
           <Button
             size="xl"
@@ -42,7 +47,16 @@ export function DeadEndCard({
             <QrCodeIcon />
             {m.merchant_new_charge()}
           </Button>
-        </>
+          <Button
+            variant="secondary"
+            size="xl"
+            nativeButton={false}
+            render={<Link to="/sales" replace />}
+          >
+            <ReceiptTextIcon />
+            {m.merchant_sales_view()}
+          </Button>
+        </div>
       }
     >
       {children}
