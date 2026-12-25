@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
-import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { formatEuros } from "#/lib/format";
@@ -21,11 +20,7 @@ export function ChargeDetails({ charge, children }: ChargeDetailsProps) {
   return (
     <DetailList>
       <DetailRow label={m.wallet_charge_merchant()}>
-        <span className="wrap-anywhere">{charge.merchant.name}</span>
-        <VerifiedIcon
-          label={m.wallet_confirm_name_verified()}
-          className="size-4.5"
-        />
+        {charge.merchant.name}
       </DetailRow>
       <DetailRow label={m.wallet_charge_amount()}>
         <span className="tabular-nums">

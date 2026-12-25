@@ -7,7 +7,6 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { CopyButton } from "@repo/ui/components/copy-button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
 import { IconCircle } from "@repo/ui/components/icon-circle";
-import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 import { cn } from "@repo/ui/lib/utils";
 
 import { BackLink, FlowScreen } from "#/components/flow-screen";
@@ -46,12 +45,8 @@ export function PaymentDetail({ payment }: { payment: HistoryPayment }) {
         <IconCircle size="lg">
           <StoreIcon />
         </IconCircle>
-        <h2 className="flex items-center gap-1.5 text-lg font-semibold">
-          <span className="wrap-anywhere">{details.merchantName}</span>
-          <VerifiedIcon
-            label={m.wallet_confirm_name_verified()}
-            className="size-4.5"
-          />
+        <h2 className="text-lg font-semibold wrap-anywhere">
+          {details.merchantName}
         </h2>
         <Amount
           size="lg"
