@@ -62,17 +62,22 @@ export function ChargeQr({ charge, status, onRetry, onCancel }: ChargeQrProps) {
               time: formatCountdown(remaining),
             })}
           </span>
-          <span aria-hidden>·</span>
-          <CopyButton
-            variant="link"
-            className="px-1"
-            value={charge.link}
-            label={m.merchant_charge_qr_copy_link()}
-            copied={m.merchant_charge_qr_link_copied()}
-            failed={m.merchant_charge_qr_link_copy_failed()}
-          >
-            {m.merchant_charge_qr_copy_link()}
-          </CopyButton>
+          {/* Only the wallet in development takes a pasted link. */}
+          {import.meta.env.DEV && (
+            <>
+              <span aria-hidden>·</span>
+              <CopyButton
+                variant="link"
+                className="px-1"
+                value={charge.link}
+                label={m.merchant_charge_qr_copy_link()}
+                copied={m.merchant_charge_qr_link_copied()}
+                failed={m.merchant_charge_qr_link_copy_failed()}
+              >
+                {m.merchant_charge_qr_copy_link()}
+              </CopyButton>
+            </>
+          )}
         </div>
       </div>
       {/* Not while checking: it would discard a charge that's being paid. */}

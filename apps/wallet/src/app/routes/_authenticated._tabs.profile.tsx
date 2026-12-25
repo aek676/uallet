@@ -67,9 +67,11 @@ function Profile() {
           </ItemActions>
         </Item>
       </SettingsSection>
-      <SettingsSection title={m.wallet_profile_diagnostics()} card={false}>
-        <MetricsCard />
-      </SettingsSection>
+      {import.meta.env.DEV && (
+        <SettingsSection title={m.wallet_profile_diagnostics()} card={false}>
+          <MetricsCard />
+        </SettingsSection>
+      )}
       <LogoutButton />
     </>
   );
