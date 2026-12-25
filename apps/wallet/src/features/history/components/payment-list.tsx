@@ -11,7 +11,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@repo/ui/components/item";
-import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 import { cn } from "@repo/ui/lib/utils";
 
 import {
@@ -20,7 +19,6 @@ import {
 } from "#/components/unconfirmed-badge";
 import { formatSpent } from "#/features/history/utils/format-spent";
 import { formatDay, formatTime } from "#/lib/format";
-import { m } from "#/paraglide/messages.js";
 import type { HistoryPayment } from "#/stores/sent-payments";
 
 type PaymentRowProps = {
@@ -54,10 +52,6 @@ function PaymentRow({ payment, when }: PaymentRowProps) {
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="w-full text-[0.9375rem] font-semibold">
           <span className="truncate">{details.merchantName}</span>
-          <VerifiedIcon
-            label={m.wallet_confirm_name_verified()}
-            className="size-4"
-          />
           {payment.outcome ? (
             <NotChargedBadge />
           ) : (

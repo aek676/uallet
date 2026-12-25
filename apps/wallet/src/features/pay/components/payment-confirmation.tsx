@@ -6,7 +6,6 @@ import { Button } from "@repo/ui/components/button";
 import { DetailList, DetailRow } from "@repo/ui/components/detail-list";
 import { IconCircle } from "@repo/ui/components/icon-circle";
 import { Spinner } from "@repo/ui/components/spinner";
-import { VerifiedIcon } from "@repo/ui/components/verified-icon";
 
 import { CloseButton, FlowScreen } from "#/components/flow-screen";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
@@ -71,12 +70,10 @@ export function PaymentConfirmation({
         <IconCircle size="xl">
           <StoreIcon />
         </IconCircle>
-        <h2 className="mt-2 flex items-center gap-1.5 text-xl font-semibold tracking-tight">
-          <span className="wrap-anywhere">{charge.merchant.name}</span>
-          <VerifiedIcon label={m.wallet_confirm_name_verified()} />
+        <h2 className="mt-2 text-xl font-semibold tracking-tight wrap-anywhere">
+          {charge.merchant.name}
         </h2>
-        {/* The icon already says it to screen readers. */}
-        <p aria-hidden className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           {m.wallet_confirm_name_verified()}
         </p>
       </section>

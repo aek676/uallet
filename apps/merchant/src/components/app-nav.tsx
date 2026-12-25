@@ -73,12 +73,9 @@ export function SideNav() {
           <IconCircle size="sm">
             <StoreIcon />
           </IconCircle>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{merchant.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {m.merchant_verified()}
-            </p>
-          </div>
+          <p className="min-w-0 truncate text-sm font-semibold">
+            {merchant.name}
+          </p>
         </div>
       </SidebarFooter>
     </Sidebar>
