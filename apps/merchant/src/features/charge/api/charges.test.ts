@@ -62,10 +62,13 @@ const SESSION = json({
 /** The merchant client with a stubbed fetch; `handle` answers its routes. */
 function setup(handle: (request: Request) => Response | Promise<Response>) {
   const seen: Seen[] = [];
+  // Kept so they aren't garbage collected: a lost `Request` never aborts.
+  const requests: Request[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
+      requests.push(request);
       const { pathname } = new URL(request.url);
       let body: unknown = null;
       if (
