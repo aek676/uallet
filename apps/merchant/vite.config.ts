@@ -33,6 +33,7 @@ export default defineConfig({
       },
     },
   },
+  preview: { port: 5175 },
   test: {
     api: { port: 51215, strictPort: false },
     projects: [

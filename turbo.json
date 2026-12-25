@@ -41,6 +41,13 @@
       "cache": false,
       "persistent": true
     },
+    "preview": {
+      "dependsOn": ["build"],
+      "with": ["api#dev"],
+      "env": ["APP_ENV"],
+      "cache": false,
+      "persistent": true
+    },
     "test": {
       "dependsOn": ["transit"],
       "env": ["APP_ENV"]
