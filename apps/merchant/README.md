@@ -67,6 +67,8 @@ payment works:
   inverted one); in development, "Copy payment link" is the fallback.
 - "Received at" is when the API recorded the payment if it already had it,
   otherwise when the watcher detected it.
+- The "Paid" screen links to the Explorer only in development: the transaction
+  shows the payer's address.
 
 ## Payment detection
 

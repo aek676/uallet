@@ -15,8 +15,8 @@ coffee costs as little to process as a €50 purchase.
 
 Users shouldn't need to know they are using a blockchain. They should see euros,
 a merchant's name and "Paid": no SOL, no addresses, no network fees. The
-university sponsors the network fee of every payment. Today's wallet still shows
-addresses: see [Today and planned](#today-and-planned).
+university sponsors the network fee of every payment. Today the apps still show
+each user their own address: see [Today and planned](#today-and-planned).
 
 ## How it works
 
@@ -53,6 +53,7 @@ Which extensions the final token enables is still to be decided.
 | Token        | EURC as a stand-in, behind `PAYMENT_TOKEN`                                                                           | The campus Token-2022 stablecoin    |
 | Network fee  | Sponsored by the university (the API signs as fee payer)                                                             | The fee payer's key in a KMS        |
 | Wallet       | Embedded wallet (email or Google login)                                                                              | A smart wallet (non-custodial)      |
+| Addresses    | Each user sees only their own. The screen of a payment that ends unconfirmed links to the Explorer, which shows both | None shown                          |
 | Access       | Anyone who logs in (only the email form checks for a university address, in the client)                              | Members of the university           |
 | Merchant     | Logs in with the embedded wallet; only addresses in the on-chain registry get in, with the name of their attestation | An admin app to manage the registry |
 | Verification | The merchant's browser, and the API re-verifies each reported payment at `finalized`                                 | A backend that watches the chain    |

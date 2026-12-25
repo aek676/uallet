@@ -12,7 +12,6 @@ import { CloseButton, FlowScreen } from "#/components/flow-screen";
 import type { PayableCharge } from "#/features/pay/utils/payable-charge";
 import { formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
-import { shortenAddress } from "#/utils/shorten-address";
 
 export type PayerBalance = {
   amount: bigint | undefined;
@@ -41,7 +40,7 @@ export function PaymentConfirmation({
   onPay,
   onCancel,
 }: PaymentConfirmationProps) {
-  const { amount, message, recipient } = charge.request;
+  const { amount, message } = charge.request;
 
   return (
     <FlowScreen
@@ -89,55 +88,52 @@ export function PaymentConfirmation({
           </p>
         )}
       </section>
-      <DetailList>
-        {balance.failed && (
-          // Paying doesn't need it: the transfer fails without enough funds.
-          // A failed read may keep an older amount: it isn't shown.
-          <DetailRow label={m.wallet_confirm_balance_now()}>
-            <span className="text-muted-foreground">
-              {m.wallet_balance_load_failed()}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-primary"
-              aria-label={m.retry()}
-              disabled={balance.refreshing}
-              onClick={balance.refresh}
-            >
-              <RefreshCwIcon
-                className={balance.refreshing ? "animate-spin" : undefined}
-              />
-            </Button>
-          </DetailRow>
-        )}
-        {!balance.failed && balance.amount !== undefined && (
-          <>
+      {(balance.failed || balance.amount !== undefined) && (
+        <DetailList>
+          {balance.failed && (
+            // Paying doesn't need it: the transfer fails without enough funds.
+            // A failed read may keep an older amount: it isn't shown.
             <DetailRow label={m.wallet_confirm_balance_now()}>
-              <span className="tabular-nums">{format(balance.amount)}</span>
+              <span className="text-muted-foreground">
+                {m.wallet_balance_load_failed()}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-primary"
+                aria-label={m.retry()}
+                disabled={balance.refreshing}
+                onClick={balance.refresh}
+              >
+                <RefreshCwIcon
+                  className={balance.refreshing ? "animate-spin" : undefined}
+                />
+              </Button>
             </DetailRow>
-            {/* While paying, the balance may already be debited. */}
-            {!paying && (
-              <DetailRow label={m.wallet_confirm_balance_after()}>
-                {balance.amount >= amount ? (
-                  <span className="font-semibold tabular-nums">
-                    {format(balance.amount - amount)}
-                  </span>
-                ) : (
-                  <span className="text-destructive">
-                    {m.wallet_confirm_balance_short()}
-                  </span>
-                )}
+          )}
+          {!balance.failed && balance.amount !== undefined && (
+            <>
+              <DetailRow label={m.wallet_confirm_balance_now()}>
+                <span className="tabular-nums">{format(balance.amount)}</span>
               </DetailRow>
-            )}
-          </>
-        )}
-        <DetailRow label={m.wallet_confirm_address()}>
-          <span className="font-mono text-sm" title={recipient}>
-            {shortenAddress(recipient, 6)}
-          </span>
-        </DetailRow>
-      </DetailList>
+              {/* While paying, the balance may already be debited. */}
+              {!paying && (
+                <DetailRow label={m.wallet_confirm_balance_after()}>
+                  {balance.amount >= amount ? (
+                    <span className="font-semibold tabular-nums">
+                      {format(balance.amount - amount)}
+                    </span>
+                  ) : (
+                    <span className="text-destructive">
+                      {m.wallet_confirm_balance_short()}
+                    </span>
+                  )}
+                </DetailRow>
+              )}
+            </>
+          )}
+        </DetailList>
+      )}
     </FlowScreen>
   );
 }

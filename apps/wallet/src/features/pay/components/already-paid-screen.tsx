@@ -37,19 +37,21 @@ export function AlreadyPaidScreen({
       actions={
         <>
           <HomeLink>{m.wallet_go_home()}</HomeLink>
-          <a
-            href={getExplorerTransactionUrl(signature)}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonVariants({
-              variant: "ghost",
-              size: "xl",
-              className: "text-primary",
-            })}
-          >
-            {m.wallet_confirm_view_payment()}
-            <ExternalLinkIcon />
-          </a>
+          {import.meta.env.DEV && (
+            <a
+              href={getExplorerTransactionUrl(signature)}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonVariants({
+                variant: "ghost",
+                size: "xl",
+                className: "text-primary",
+              })}
+            >
+              {m.wallet_confirm_view_payment()}
+              <ExternalLinkIcon />
+            </a>
+          )}
         </>
       }
     >
