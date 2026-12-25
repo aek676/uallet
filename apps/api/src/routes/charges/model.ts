@@ -35,17 +35,12 @@ export const ChargesModel = {
   charge,
   listQuery: t.Object({
     from: t.Date(),
-    /**
-     * Every status when absent. `t.UnionEnum` defaults to its first value, so
-     * without `default: undefined` that would list only the pending ones.
-     */
+    // `t.UnionEnum` defaults to its first value: without this, only pending.
     status: t.Optional(t.UnionEnum(STATUSES, { default: undefined })),
-    /** The reference of the last charge already read: the page after it. */
     before: t.Optional(t.String()),
   }),
   list: t.Object({
     charges: t.Array(charge),
-    /** `before` for the next page, when there is one. */
     next: t.Optional(t.String()),
   }),
   totalsQuery: t.Object({ from: t.Date() }),
