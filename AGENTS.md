@@ -43,9 +43,10 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
   Token program. Amounts are `bigint` base units.
 - The DB stores requests, not money. "Paid" is final and wins over
   `cancelled`/`expired`; cancel only pending charges.
-- Payments are built only in `buildPaymentTransaction`; the wallet rebuilds and
-  compares bytes, so `api` and `wallet` change together. Wallet transactions:
-  legacy or v0 (Web3Auth can't sign v1).
+- Payments are built only in `buildPaymentTransaction` (Web3Auth, in use) and
+  `buildSwigPaymentTransaction` (Swig, #52, not used yet); the other side
+  rebuilds and compares bytes, so `api` and `wallet` change together. What
+  Web3Auth signs: legacy or v0, never v1.
 - Merchants: read only via `readMerchantAttestation`, write only with
   `tools/registry`; never from env.
 - A route that costs an RPC call, signature or row declares `rateLimit` keyed by
