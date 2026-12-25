@@ -2,7 +2,13 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    "build": {
+      "cache": false
+    },
     "dev": {
+      "with": ["db"]
+    },
+    "preview": {
       "with": ["db"]
     },
     "db": {
