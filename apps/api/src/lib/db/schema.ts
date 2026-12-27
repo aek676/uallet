@@ -41,7 +41,7 @@ export interface EmailCodesTable {
 }
 
 /**
- * `20261223210519-create-passkeys-and-wallet-creations.sql`. Only the
+ * `20261227235320-create-passkeys-and-wallet-creations.sql`. Only the
  * credential id: never the public key, which is on-chain and leads to the
  * wallet. An account may have several for a moment, while its wallet is being
  * created.
