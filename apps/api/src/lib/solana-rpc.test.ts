@@ -114,6 +114,7 @@ describe("createTransactionSender", () => {
     expect(called("sendTransaction")).toHaveLength(1);
     expect(called("sendTransaction")[0]?.params[1]).toMatchObject({
       encoding: "base64",
+      maxRetries: 0,
       preflightCommitment: "confirmed",
       skipPreflight: false,
     });
@@ -173,7 +174,10 @@ describe("createTransactionSender", () => {
     expect(resends.length).toBeGreaterThan(0);
     for (const resend of resends) {
       expect(resend.params[0]).toBe(first?.params[0]);
-      expect(resend.params[1]).toMatchObject({ skipPreflight: true });
+      expect(resend.params[1]).toMatchObject({
+        maxRetries: 0,
+        skipPreflight: true,
+      });
     }
   });
 

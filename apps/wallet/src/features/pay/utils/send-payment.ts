@@ -100,7 +100,7 @@ export interface SendPaymentInput {
 
 /**
  * How long to wait for `confirmed` before saying we don't know. Kit gives up
- * at the API's `lastValidBlockHeight` (~60 s of blocks), which the fee payer's
+ * at the API's `lastValidBlockHeight` (150 blocks, ~36 s on devnet), which the fee payer's
  * signature doesn't cover: this bounds the wait whatever height the API sent.
  */
 export const CONFIRMATION_TIMEOUT_MS = 120_000;

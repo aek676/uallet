@@ -179,6 +179,8 @@ export function createTransactionSender(
       rpc
         .sendTransaction(wire, {
           encoding: "base64",
+          // We resend below: with its own retries on, the node drops ours.
+          maxRetries: 0n,
           preflightCommitment: "confirmed",
           skipPreflight,
         })
