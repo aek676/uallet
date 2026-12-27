@@ -633,7 +633,9 @@ describe("POST /accounts/wallet", () => {
       create(student.proof, body),
     ]);
 
-    expect(responses.map(({ status }) => status)).toEqual([500, 200]);
+    expect(
+      responses.map(({ status }) => status).toSorted((a, b) => a - b),
+    ).toEqual([200, 500]);
   });
 
   it("doesn't make other accounts wait", async () => {
