@@ -8,7 +8,7 @@ export interface Database {
 }
 
 /**
- * `20261220223741-create-accounts-and-email-codes.sql`. Nothing in it says
+ * `20261227234544-create-accounts-and-email-codes.sql`. Nothing in it says
  * whose an account is or which wallet is theirs without the keys outside the
  * database.
  */
