@@ -203,7 +203,9 @@ Flow and reasoning: [architecture](../../docs/architecture.md#api-sessions).
 
 A student with a passkey wallet logs in by signing with the passkey
 ([`routes/accounts/session-service.ts`](src/routes/accounts/session-service.ts)).
-No app logs in yet (#106). Bytes are base64url without padding.
+The wallet app uses it behind `VITE_PASSKEY_WALLET`
+([its README](../wallet/README.md#logging-in-with-the-passkey)). Bytes are
+base64url without padding.
 
 - `POST /accounts/challenges` → `{ nonce, expiresAt }`: 32 random bytes, usable
   once, for 5 minutes.

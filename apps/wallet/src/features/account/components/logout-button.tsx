@@ -2,22 +2,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useEmbeddedWallet } from "@repo/embedded-wallet/react";
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { useConnectedAccount } from "#/hooks/use-connected-account";
+import { clearAccountCache } from "#/lib/query-client";
 import { m } from "#/paraglide/messages.js";
 
 export function LogoutButton() {
-  const wallet = useEmbeddedWallet();
+  const { logout: endSession } = useConnectedAccount();
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function logout() {
     setLoggingOut(true);
     try {
-      await wallet.logout();
-      queryClient.clear();
+      await endSession();
+      clearAccountCache(queryClient);
     } catch (error) {
       if (import.meta.env.DEV) console.warn("Couldn't log out", error);
       toast.error(m.log_out_failed());

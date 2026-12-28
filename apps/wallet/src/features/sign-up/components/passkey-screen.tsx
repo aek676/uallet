@@ -9,20 +9,17 @@ import {
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
-import { BackLink } from "#/components/flow-screen";
-import {
-  BackButton,
-  Caption,
-  Message,
-  Rows,
-  SignUpLayout,
-} from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
+import { Caption } from "#/components/caption";
+import { BackButton, BackLink } from "#/components/flow-screen";
+import { Message } from "#/components/message";
+import { Rows } from "#/components/rows";
+import { SignUpLayout } from "#/features/sign-up/components/sign-up-layout";
 import type { Dispatch } from "#/features/sign-up/hooks/use-sign-up";
-import { passkeyMessage } from "#/features/sign-up/utils/sign-up-errors";
 import type { WalletScreen } from "#/features/sign-up/utils/sign-up-state";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import { createPasskey, type Passkey } from "#/lib/passkey";
 import { m } from "#/paraglide/messages.js";
+import { passkeyMessage } from "#/utils/passkey-message";
 
 type PasskeyScreenProps = {
   screen: WalletScreen;

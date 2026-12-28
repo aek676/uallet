@@ -3,14 +3,13 @@ import { UserKeyIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { Message } from "#/components/message";
 import { ActivateScreen } from "#/features/sign-up/components/activate-screen";
 import { PasskeyScreen } from "#/features/sign-up/components/passkey-screen";
 import {
-  Message,
   Progress,
   SignUpLayout,
 } from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
 import type { Dispatch } from "#/features/sign-up/hooks/use-sign-up";
 import {
   useWalletPreparation,
@@ -18,6 +17,7 @@ import {
 } from "#/features/sign-up/hooks/use-wallet-preparation";
 import { preparationErrorText } from "#/features/sign-up/utils/sign-up-errors";
 import type { WalletScreen } from "#/features/sign-up/utils/sign-up-state";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import type { Passkey } from "#/lib/passkey";
 import { m } from "#/paraglide/messages.js";
 
@@ -27,6 +27,7 @@ type WalletStepProps = {
   passkey: Passkey | null;
   attempt: number;
   dispatch: Dispatch;
+  onCreated: () => void;
 };
 
 /** Past the code: create the passkey, then activate the wallet. */
@@ -35,6 +36,7 @@ export function WalletStep({
   passkey,
   attempt,
   dispatch,
+  onCreated,
 }: WalletStepProps) {
   const preparation = useWalletPreparation(screen, attempt, dispatch);
 
@@ -50,6 +52,7 @@ export function WalletStep({
       passkey={passkey}
       preparation={preparation.data}
       dispatch={dispatch}
+      onCreated={onCreated}
     />
   );
 }

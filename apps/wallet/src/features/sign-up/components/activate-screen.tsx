@@ -14,20 +14,18 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { Caption } from "#/components/caption";
+import { Message } from "#/components/message";
+import { Rows } from "#/components/rows";
 import { createWallet } from "#/features/sign-up/api/create-wallet";
 import {
-  Caption,
-  Message,
   Progress,
-  Rows,
   SignUpLayout,
 } from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
 import type { Dispatch } from "#/features/sign-up/hooks/use-sign-up";
 import type { WalletPreparation } from "#/features/sign-up/hooks/use-wallet-preparation";
 import {
   creationFailureOf,
-  passkeyMessage,
   retryErrorText,
 } from "#/features/sign-up/utils/sign-up-errors";
 import type { WalletScreen } from "#/features/sign-up/utils/sign-up-state";
@@ -35,14 +33,17 @@ import {
   toWalletBody,
   type WalletBody,
 } from "#/features/sign-up/utils/wallet-body";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import { type Passkey, PasskeyError, signWithPasskey } from "#/lib/passkey";
 import { m } from "#/paraglide/messages.js";
+import { passkeyMessage } from "#/utils/passkey-message";
 
 type ActivateScreenProps = {
   screen: WalletScreen;
   passkey: Passkey;
   preparation: NonNullable<WalletPreparation["data"]>;
   dispatch: Dispatch;
+  onCreated: () => void;
 };
 
 /** The passkey's answer that names the guardian, as the API takes it. */
@@ -66,6 +67,7 @@ export function ActivateScreen({
   passkey,
   preparation,
   dispatch,
+  onCreated,
 }: ActivateScreenProps) {
   const activate = useMutation({
     networkMode: "always",
@@ -73,8 +75,9 @@ export function ActivateScreen({
       const request = await signed;
       dispatch({ type: "signed", body: request });
       try {
-        // The API also sets a session's cookie: unused until the login (#106).
+        // The API also sets the session's cookie: the student is logged in.
         const { address } = await createWallet({ body: request, proof });
+        onCreated();
         dispatch({ type: "created", address });
       } catch (error) {
         const failure = creationFailureOf(error);

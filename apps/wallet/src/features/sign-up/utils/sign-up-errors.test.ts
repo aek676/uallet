@@ -5,12 +5,12 @@ import { ApiError } from "@repo/api-client/errors";
 import {
   checkCodeErrorText,
   creationFailureOf,
-  passkeyMessage,
   retryErrorText,
   sendCodeErrorText,
 } from "#/features/sign-up/utils/sign-up-errors";
 import { PasskeyError } from "#/lib/passkey";
 import { m } from "#/paraglide/messages.js";
+import { passkeyMessage } from "#/utils/passkey-message";
 
 function apiError(status: number, error?: string, retryAfter?: number) {
   return new ApiError("failed", {
@@ -50,10 +50,10 @@ describe("creationFailureOf", () => {
 describe("error texts", () => {
   it("says how long to wait", () => {
     expect(sendCodeErrorText(apiError(429, "rate_limited", 45))).toBe(
-      m.wallet_sign_up_rate_limited_for({ time: "45 seconds" }),
+      m.wallet_rate_limited_for({ time: "45 seconds" }),
     );
     expect(retryErrorText(apiError(429, "rate_limited", 61))).toBe(
-      m.wallet_sign_up_rate_limited_for({ time: "2 minutes" }),
+      m.wallet_rate_limited_for({ time: "2 minutes" }),
     );
   });
 
@@ -73,7 +73,7 @@ describe("error texts", () => {
     expect(checkCodeErrorText(apiError(400, "code_out_of_checks"))).toBe(
       m.wallet_sign_up_code_out_of_checks(),
     );
-    expect(checkCodeErrorText(noResponse)).toBe(m.wallet_sign_up_offline());
+    expect(checkCodeErrorText(noResponse)).toBe(m.wallet_request_offline());
   });
 
   it("doesn't show a closed prompt as an error", () => {

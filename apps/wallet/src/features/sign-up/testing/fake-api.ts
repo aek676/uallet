@@ -1,13 +1,12 @@
 import { address, blockhash } from "@solana/kit";
-import { vi } from "vitest";
-import { cdp } from "vitest/browser";
 import { z } from "zod";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getSwigConfigAddress } from "@repo/payments/swig-payment";
 import { checkSwigWalletCreation } from "@repo/payments/swig-wallet-creation";
 
-import { fromBase64Url } from "#/features/sign-up/utils/base64-url";
+import { json, stubApi } from "#/testing/stub-api";
+import { fromBase64Url } from "#/utils/base64-url";
 
 export const CODE = "123456";
 export const WALLET = address("DuYQKfdunafuUqS7h6gugadrAiprxwtwBZFZLAMk4A99");
@@ -26,18 +25,8 @@ const walletBody = z.object({
   }),
 });
 
-/** A failure to answer with, once: a status and code, or no response. */
-type Failure = { status: number; error: string } | "network";
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 /**
- * The API's accounts routes, with its real check of the passkey's answer. It
+ * The API's sign-up routes, with its real check of the passkey's answer. It
  * stubs `fetch`: `vi.unstubAllGlobals()` afterwards.
  */
 export function fakeApi() {
@@ -47,13 +36,11 @@ export function fakeApi() {
     exists: false,
     /** How long ago `POST /accounts/wallet` sees the signed slot. */
     delaySlots: 10n,
-    /** Answers for the next requests of a route, before the usual one. */
-    failures: {} as Record<string, Failure[]>,
     /** The next wallet is created but its answer is lost. */
     loseAnswer: false,
-    requests: [] as { route: string; body: unknown }[],
     /** Holds `POST /accounts/wallet` until resolved. */
     hold: undefined as Promise<void> | undefined,
+    ...stubApi(answer),
     bodies: () =>
       api.requests.filter(({ route }) => route === "POST /accounts/wallet"),
     codesSent: () =>
@@ -101,84 +88,34 @@ export function fakeApi() {
     return json({ address: WALLET });
   }
 
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const request = new Request(input, init);
-      const path = new URL(request.url).pathname.replace(/^\/api/, "");
-      const route = `${request.method} ${path}`;
-      const body: unknown =
-        request.method === "POST" ? await request.json() : undefined;
-      api.requests.push({ route, body });
-
-      const failure = api.failures[route]?.shift();
-      if (failure === "network") throw new TypeError("Failed to fetch");
-      if (failure) return json({ error: failure.error }, failure.status);
-
-      switch (route) {
-        case "POST /accounts/email-codes":
-          return json({ expiresAt: new Date().toISOString() });
-        case "POST /accounts/email-codes/check":
-          return z.object({ code: z.string() }).parse(body).code === CODE
-            ? json({ token: "proof", expiresAt: new Date().toISOString() })
-            : json({ error: "wrong_code" }, 400);
-        case "GET /accounts/wallet":
-          return api.exists
-            ? json({ error: "wallet_exists" }, 409)
-            : json({
-                config: await getSwigConfigAddress(ID),
-                feePayer: FEE_PAYER,
-                slot: api.slot.toString(),
-              });
-        case "POST /accounts/wallet": {
-          await api.hold;
-          // Repeating the request of a wallet that's there is safe.
-          return create(walletBody.parse(body));
-        }
-        default:
-          return json({ error: "not_found" }, 404);
-      }
-    }),
-  );
+  async function answer(route: string, body: unknown): Promise<Response> {
+    switch (route) {
+      case "POST /accounts/email-codes":
+        return json({ expiresAt: new Date().toISOString() });
+      case "POST /accounts/email-codes/check":
+        return z.object({ code: z.string() }).parse(body).code === CODE
+          ? json({ token: "proof", expiresAt: new Date().toISOString() })
+          : json({ error: "wrong_code" }, 400);
+      case "GET /accounts/wallet":
+        return api.exists
+          ? json({ error: "wallet_exists" }, 409)
+          : json({
+              config: await getSwigConfigAddress(ID),
+              feePayer: FEE_PAYER,
+              slot: api.slot.toString(),
+            });
+      // Creating the wallet opens the session.
+      case "GET /accounts/session":
+        return api.exists
+          ? json({ address: WALLET, email: "ana@inlumine.ual.es" })
+          : json({ error: "invalid_session" }, 401);
+      case "POST /accounts/wallet":
+        await api.hold;
+        // Repeating the request of a wallet that's there is safe.
+        return create(walletBody.parse(body));
+      default:
+        return json({ error: "not_found" }, 404);
+    }
+  }
   return api;
 }
-
-let authenticatorId = "";
-
-/** Chromium's virtual authenticator: a phone's fingerprint reader. */
-export const authenticator: {
-  add(): Promise<void>;
-  remove(): Promise<unknown>;
-  setVerified(isUserVerified: boolean): Promise<unknown>;
-  credentials(): Promise<{ signCount: number }[]>;
-} = {
-  async add() {
-    await cdp().send("WebAuthn.enable");
-    ({ authenticatorId } = await cdp().send(
-      "WebAuthn.addVirtualAuthenticator",
-      {
-        options: {
-          protocol: "ctap2",
-          transport: "internal",
-          hasResidentKey: true,
-          hasUserVerification: true,
-          isUserVerified: true,
-          automaticPresenceSimulation: true,
-        },
-      },
-    ));
-  },
-  remove: () => cdp().send("WebAuthn.disable"),
-  /** `false`: the student closes the prompt. */
-  setVerified: (isUserVerified: boolean) =>
-    cdp().send("WebAuthn.setUserVerified", {
-      authenticatorId,
-      isUserVerified,
-    }),
-  async credentials() {
-    const { credentials } = await cdp().send("WebAuthn.getCredentials", {
-      authenticatorId,
-    });
-    return credentials;
-  },
-};

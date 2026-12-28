@@ -13,7 +13,7 @@ import {
   sendPayment,
 } from "#/features/pay/utils/send-payment";
 import { withSignTiming } from "#/features/pay/utils/timed-signer";
-import { useConnectedAccount } from "#/hooks/use-connected-account";
+import { usePayer } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 import { paymentTimings } from "#/stores/payment-timings";
 import {
@@ -27,7 +27,7 @@ import {
  * happened.
  */
 export function usePayment() {
-  const { signer, api } = useConnectedAccount();
+  const { signer, api } = usePayer();
   const { rpc, rpcSubscriptions } = useClient<SolanaClient>();
 
   // `useAction`'s abort signal isn't forwarded on purpose: once a payment is

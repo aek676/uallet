@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/_tabs/")({
 });
 
 function Home() {
-  const { address, user } = useConnectedAccount();
+  const { address, user, payer } = useConnectedAccount();
   const navigate = Route.useNavigate();
   const firstName = user.name?.split(" ")[0];
 
@@ -44,22 +44,24 @@ function Home() {
         )}
       </section>
       <BalanceCard owner={address} />
-      <section className="flex flex-col gap-2.5">
-        <Button size="xl" nativeButton={false} render={<Link to="/scan" />}>
-          <ScanLineIcon />
-          {m.wallet_pay_scan_qr()}
-        </Button>
-        {import.meta.env.DEV && (
-          <PaymentLinkDialog
-            onLink={(link) =>
-              void navigate({
-                to: "/pay",
-                search: { link: toPaymentLink(link) },
-              })
-            }
-          />
-        )}
-      </section>
+      {payer && (
+        <section className="flex flex-col gap-2.5">
+          <Button size="xl" nativeButton={false} render={<Link to="/scan" />}>
+            <ScanLineIcon />
+            {m.wallet_pay_scan_qr()}
+          </Button>
+          {import.meta.env.DEV && (
+            <PaymentLinkDialog
+              onLink={(link) =>
+                void navigate({
+                  to: "/pay",
+                  search: { link: toPaymentLink(link) },
+                })
+              }
+            />
+          )}
+        </section>
+      )}
       <RecentPayments />
     </>
   );
