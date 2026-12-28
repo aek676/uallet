@@ -1,12 +1,5 @@
-import {
-  AccountRole,
-  type Address,
-  address,
-  type Instruction,
-  isSignerRole,
-  isWritableRole,
-} from "@solana/kit";
-import { SolAccountMeta, SolInstruction, SolPublicKey } from "@swig-wallet/lib";
+import { type Address, type Instruction, isSignerRole } from "@solana/kit";
+import { SolInstruction } from "@swig-wallet/lib";
 
 // Swig's SDK uses Kit 2, whose types don't match ours: every instruction that
 // goes in or out of it is converted here.
@@ -16,17 +9,7 @@ export function toSwigInstruction({
   accounts = [],
   data = new Uint8Array(),
 }: Instruction): SolInstruction {
-  return new SolInstruction({
-    program: new SolPublicKey(programAddress),
-    accounts: accounts.map((account) =>
-      SolAccountMeta.from({
-        pubkey: new SolPublicKey(account.address),
-        isSigner: isSignerRole(account.role),
-        isWritable: isWritableRole(account.role),
-      }),
-    ),
-    data: new Uint8Array(data),
-  });
+  return SolInstruction.from({ programAddress, accounts: [...accounts], data });
 }
 
 /**
@@ -35,31 +18,14 @@ export function toSwigInstruction({
  * is in none of its instructions.
  */
 export function fromSwigInstruction(
-  { program, accounts, data }: SolInstruction,
+  instruction: SolInstruction,
   { payer }: { payer?: Address } = {},
 ): Instruction {
-  return {
-    programAddress: address(program.toBase58()),
-    accounts: accounts.map(({ publicKey, signer, writable }) => {
-      const account = address(publicKey.toBase58());
-      if (signer) {
-        if (account !== payer) {
-          throw new Error(
-            `Unexpected signer in a Swig instruction: ${account}`,
-          );
-        }
-        return {
-          address: account,
-          role: writable
-            ? AccountRole.WRITABLE_SIGNER
-            : AccountRole.READONLY_SIGNER,
-        };
-      }
-      return {
-        address: account,
-        role: writable ? AccountRole.WRITABLE : AccountRole.READONLY,
-      };
-    }),
-    data,
-  };
+  const converted: Instruction = instruction.toKitInstruction();
+  for (const { address, role } of converted.accounts ?? []) {
+    if (isSignerRole(role) && address !== payer) {
+      throw new Error(`Unexpected signer in a Swig instruction: ${address}`);
+    }
+  }
+  return converted;
 }

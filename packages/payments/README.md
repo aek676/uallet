@@ -88,8 +88,8 @@ Good to know:
   byte id chosen when the wallet is created (`getSwigConfigAddress(id)`), so
   whoever knows the id knows both: the API works ids out from a secret.
 - **The SDK is `@swig-wallet/lib`, not `/kit`**: its `signV2Instruction` needs
-  no network. It's built on Kit 2, so `swig-payment.ts` converts its
-  instructions; don't let its types out of that file. Don't use its
+  no network. It's built on Kit 2, so `swig-instruction.ts` converts every
+  instruction that goes in or out of it. Don't use its
   `secp256r1DerToRawSignature`: it fails with the `@noble/curves` it installs.
 - **Size**: 11.6 KB gzipped in the wallet (December 2026), plus about 13 KB of
   `@noble/curves` once Web3Auth, which also brings it, is gone.
