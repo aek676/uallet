@@ -8,9 +8,9 @@ import {
   getTransactionDecoder,
   isTransactionModifyingSigner,
   isTransactionPartialSigner,
-  type ReadonlyUint8Array,
   type TransactionSigner,
   verifySignature,
+  bytesEqual,
 } from "@solana/kit";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
@@ -31,10 +31,6 @@ export class UnexpectedPaymentTransactionError extends Error {
     super(message, options);
     this.name = "UnexpectedPaymentTransactionError";
   }
-}
-
-function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
 /** A block height is a u64 on-chain. */

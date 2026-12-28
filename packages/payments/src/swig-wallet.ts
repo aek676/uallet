@@ -1,8 +1,8 @@
 import {
   type Address,
+  bytesEqual,
   getAddressEncoder,
   type MaybeEncodedAccount,
-  type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
   Actions,
@@ -30,10 +30,6 @@ export function getGuardianActions(): Actions {
     .replaceAuthority({ roleId: PASSKEY_ROLE_ID })
     .replaceAuthority({ roleId: GUARDIAN_ROLE_ID })
     .get();
-}
-
-function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
 function isGuardedBy(swig: Swig, guardian: Address): boolean {

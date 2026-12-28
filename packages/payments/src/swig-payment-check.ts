@@ -2,6 +2,7 @@ import {
   type Address,
   blockhash,
   type BlockhashLifetimeConstraint,
+  bytesEqual,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getU16Decoder,
@@ -150,10 +151,6 @@ function usesFeePayer(messageBytes: ReadonlyUint8Array): boolean {
       instructionAccountIndices.includes(FEE_PAYER_INDEX),
     )
   );
-}
-
-function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
 export interface SwigPaymentRebuildInput extends Pick<

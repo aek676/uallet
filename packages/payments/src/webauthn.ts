@@ -2,11 +2,11 @@ import { p256 } from "@noble/curves/nist.js";
 import {
   addCodecSizePrefix,
   fixDecoderSize,
-  getBase64Decoder,
   getBytesCodec,
   getBytesDecoder,
   getStructCodec,
   getU16Codec,
+  mergeBytes,
   type ReadonlyUint8Array,
 } from "@solana/kit";
 
@@ -133,18 +133,14 @@ export async function getSignedMessage({
     "SHA-256",
     new Uint8Array(clientDataJson),
   );
-  const message = new Uint8Array(authenticatorData.length + SHA256_SIZE);
-  message.set(authenticatorData);
-  message.set(new Uint8Array(hash), authenticatorData.length);
-  return message;
+  return mergeBytes([new Uint8Array(authenticatorData), new Uint8Array(hash)]);
 }
 
 function toBase64Url(bytes: ReadonlyUint8Array): string {
-  return getBase64Decoder()
-    .decode(bytes)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
+  return new Uint8Array(bytes).toBase64({
+    alphabet: "base64url",
+    omitPadding: true,
+  });
 }
 
 function readClientData(json: ReadonlyUint8Array): unknown {

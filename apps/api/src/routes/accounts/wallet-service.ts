@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import { type Address, bytesEqual } from "@solana/kit";
 
 import type { Token } from "@repo/payments/config";
 import { readSwigWallet } from "@repo/payments/swig-wallet";
@@ -173,10 +173,6 @@ const DAY_MS = 24 * 60 * 60_000;
 const readWallet = (account: Awaited<ReturnType<FetchAccount>>) =>
   attempt("parse the wallet", () => readSwigWallet(account));
 
-function sameBytes(a: ArrayLike<number>, b: Uint8Array): boolean {
-  return a.length === b.length && b.every((byte, index) => byte === a[index]);
-}
-
 export type StudentWalletServiceDeps = {
   accounts: Pick<
     AccountsRepository,
@@ -301,7 +297,7 @@ export function createStudentWalletService({
     }
     // The passkey's row stays: the transaction may still land.
     if (landed === null) return notConfirmed;
-    if (!sameBytes(landed.passkey, passkey)) {
+    if (!bytesEqual(landed.passkey, passkey)) {
       await attempt("delete the passkey", () =>
         accounts.deletePasskey(credentialId, number),
       );
@@ -354,7 +350,7 @@ export function createStudentWalletService({
       if (
         !check.ok ||
         !existing.guarded ||
-        !sameBytes(existing.passkey, passkey)
+        !bytesEqual(existing.passkey, passkey)
       ) {
         return { ok: false, error: "wallet_exists" };
       }

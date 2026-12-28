@@ -257,13 +257,7 @@ export type SwigWalletCreationCheck =
   | { ok: false; problem: SwigWalletCreationProblem };
 
 function isPasskey(bytes: ReadonlyUint8Array): boolean {
-  if (bytes.length !== 33) return false;
-  try {
-    p256.Point.fromBytes(new Uint8Array(bytes)).assertValidity();
-    return true;
-  } catch {
-    return false;
-  }
+  return p256.utils.isValidPublicKey(new Uint8Array(bytes), true);
 }
 
 /** Whether Swig's instructions can carry the answer, without cutting it. */
