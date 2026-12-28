@@ -1,6 +1,7 @@
 import {
   type Address,
   blockhash,
+  decompileTransactionMessage,
   getCompiledTransactionMessageDecoder,
   type MaybeEncodedAccount,
   type Transaction,
@@ -19,24 +20,16 @@ const PASSKEY_OFFSET = 16;
 
 /** The wallet a sent creation makes: its account and its passkey. */
 function createdWallet({ messageBytes }: Transaction) {
-  const message = getCompiledTransactionMessageDecoder().decode(messageBytes);
-  if (message.version !== 1) throw new Error("Not a v1 transaction");
-  const instructions = message.instructionPayloads.map((payload, index) => ({
-    program:
-      message.staticAccounts[
-        message.instructionHeaders[index]?.programAccountIndex ?? -1
-      ],
-    accounts: payload.instructionAccountIndices.map(
-      (account) => message.staticAccounts[account],
-    ),
-    data: new Uint8Array(payload.instructionData),
-  }));
-  const config = instructions.find(
-    ({ program }) => program === SWIG_PROGRAM_ADDRESS,
-  )?.accounts[0];
-  const passkey = instructions
-    .find(({ program }) => program === SECP256R1_PROGRAM_ADDRESS)
-    ?.data.slice(PASSKEY_OFFSET, PASSKEY_OFFSET + 33);
+  const { instructions } = decompileTransactionMessage(
+    getCompiledTransactionMessageDecoder().decode(messageBytes),
+  );
+  const find = (program: Address) =>
+    instructions.find(({ programAddress }) => programAddress === program);
+  const config = find(SWIG_PROGRAM_ADDRESS)?.accounts?.[0]?.address;
+  const passkey = find(SECP256R1_PROGRAM_ADDRESS)?.data?.slice(
+    PASSKEY_OFFSET,
+    PASSKEY_OFFSET + 33,
+  );
   if (config === undefined || passkey === undefined) {
     throw new Error("Not a wallet's creation");
   }

@@ -1,6 +1,7 @@
 import {
   address,
   blockhash,
+  decompileTransactionMessage,
   getAddressEncoder,
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
@@ -84,16 +85,13 @@ function messageOf({ messageBytes }: { messageBytes: ReadonlyUint8Array }) {
   if (message.version !== 1) throw new Error("Not a v1 transaction");
   return {
     ...message,
-    instructions: message.instructionPayloads.map((payload, index) => ({
-      program:
-        message.staticAccounts[
-          message.instructionHeaders[index]?.programAccountIndex ?? -1
-        ],
-      accounts: payload.instructionAccountIndices.map(
-        (account) => message.staticAccounts[account],
-      ),
-      data: new Uint8Array(payload.instructionData),
-    })),
+    instructions: decompileTransactionMessage(message).instructions.map(
+      ({ programAddress, accounts = [], data }) => ({
+        program: programAddress,
+        accounts: accounts.map((account) => account.address),
+        data: new Uint8Array(data ?? []),
+      }),
+    ),
   };
 }
 

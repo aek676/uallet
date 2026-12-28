@@ -3,6 +3,7 @@ import {
   blockhash,
   type BlockhashLifetimeConstraint,
   bytesEqual,
+  decompileTransactionMessage,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getU16Decoder,
@@ -138,18 +139,17 @@ function tryRead(bytes: ReadonlyUint8Array) {
   }
 }
 
-const FEE_PAYER_INDEX = 0;
-
-function usesFeePayer(messageBytes: ReadonlyUint8Array): boolean {
-  const message = getCompiledTransactionMessageDecoder().decode(messageBytes);
-  if (message.version !== 1) throw new Error("Not a v1 transaction");
-  return (
-    message.instructionHeaders.some(
-      ({ programAccountIndex }) => programAccountIndex === FEE_PAYER_INDEX,
-    ) ||
-    message.instructionPayloads.some(({ instructionAccountIndices }) =>
-      instructionAccountIndices.includes(FEE_PAYER_INDEX),
-    )
+function usesFeePayer(
+  messageBytes: ReadonlyUint8Array,
+  feePayer: Address,
+): boolean {
+  const { instructions } = decompileTransactionMessage(
+    getCompiledTransactionMessageDecoder().decode(messageBytes),
+  );
+  return instructions.some(
+    ({ programAddress, accounts = [] }) =>
+      programAddress === feePayer ||
+      accounts.some(({ address }) => address === feePayer),
   );
 }
 
@@ -232,7 +232,7 @@ export async function checkSwigPayment(
   if (!bytesEqual(received.messageBytes, messageBytes)) {
     return { ok: false, problem: "not-this-payment" };
   }
-  if (usesFeePayer(messageBytes)) {
+  if (usesFeePayer(messageBytes, expected.feePayer)) {
     return { ok: false, problem: "fee-payer-in-instruction" };
   }
   if (slot > currentSlot) {
