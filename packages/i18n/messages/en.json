@@ -354,5 +354,20 @@
   "wallet_options_lost_phone_text": "The university will help you recover your wallet. Not available yet.",
   "wallet_options_sign_up": "I don't have a wallet yet",
   "wallet_pay_unavailable_title": "You can't pay yet",
-  "wallet_pay_unavailable_description": "Paying with your passkey is coming later."
+  "wallet_pay_unavailable_description": "Paying with your passkey is coming later.",
+  "wallet_delete_account": "Delete account",
+  "wallet_delete_title": "Delete your account",
+  "wallet_delete_intro": "This can't be undone.",
+  "wallet_delete_erased": "Your email and account are erased",
+  "wallet_delete_erased_text": "You lose access to this wallet for good",
+  "wallet_delete_payments": "Your payments stay on Solana",
+  "wallet_delete_payments_text": "They're public and nobody can erase them, but they don't carry your name",
+  "wallet_delete_passkey": "Your passkey stays on your device",
+  "wallet_delete_passkey_text": "Delete it from your password manager",
+  "wallet_delete_balance": "Your balance is {amount}. It has to be zero to delete the account.",
+  "wallet_delete_caption": "We'll ask you to confirm with your passkey.",
+  "wallet_delete_in_progress": "Wait until your account is deleted.",
+  "wallet_delete_done": "Your account has been deleted.",
+  "wallet_delete_other_passkey": "That passkey isn't this wallet's.",
+  "wallet_session_ended": "Your session has ended."
 }

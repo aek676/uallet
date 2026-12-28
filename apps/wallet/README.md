@@ -88,7 +88,9 @@ the route's domain. To pay from the phone, tunnel the
   `src/lib/query-client.ts` turns off retries, refetching and staleness, and
   logout clears the cache.
 - **Passkeys:** `src/lib/passkey.ts` creates a student's passkey and signs with
-  it, or with whichever the student picks, to log in.
+  it, or with whichever the student picks. `src/hooks/use-passkey-request.ts` is
+  what logging in and deleting the account share: the API's nonce, one tap, and
+  the signed body kept to send again.
 - **Sign-up:** `src/features/sign-up`, outside the login gate; see
   [Signing up](#signing-up). Neither it nor the passkey's login imports
   `@repo/embedded-wallet`'s provider, so that one can be deleted.
@@ -97,9 +99,9 @@ the route's domain. To pay from the phone, tunnel the
   for tests, `src/testing` (the virtual authenticator, the `fetch` stub).
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/`, `/history`,
   `/payments/$signature` and `/profile` under the bottom navigation; `/scan` and
-  `/pay?link=…` full screen; `/sign-up` outside the gate. The login gate shows
-  the login screen in place, so a deep link survives logging in. Navigation is
-  blocked while paying.
+  `/pay?link=…` full screen, and `/delete-account`; `/sign-up` outside the gate.
+  The login gate shows the login screen in place, so a deep link survives
+  logging in. Navigation is blocked while paying.
 - **Local state** that must survive reloads goes in a `createSampleStore`
   (`@repo/payments/sample-store`), not a state library.
 - **Languages:** [`@repo/i18n`](../../packages/i18n/README.md), `wallet_`
@@ -153,6 +155,23 @@ cookie.
   student stays in.
 - Balance, history and profile work. There's no "Pay" (no button nor tab), and
   `/scan` and `/pay` say so without asking for the camera.
+
+## Deleting the account
+
+"Delete account", under "Log out" in Profile, opens `/delete-account` (not found
+with the flag off). One button, and the passkey's prompt is the confirmation: it
+signs `uallet:delete:v1:<nonce>`
+([what's erased](../api/README.md#deleting-the-account)).
+
+- **Only with nothing in the wallet.** With money it says how much and offers no
+  button; while the balance loads the button is disabled, and if it can't be
+  read there's a retry. No nonce is asked until it's zero. The API checks it
+  anyway.
+- **The nonce and the signed body** are handled like the
+  [login's](#logging-in-with-the-passkey), and leaving is blocked while the
+  request is on its way.
+- **A 401** logs out saying only that the session ended: it may have, or an
+  answer that was lost may have deleted the account.
 
 ## Paying
 

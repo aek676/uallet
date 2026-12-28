@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
 import { Route as SignUpRouteImport } from "./routes/sign-up";
 import { Route as AuthenticatedTabsRouteImport } from "./routes/_authenticated._tabs";
+import { Route as AuthenticatedDeleteAccountRouteImport } from "./routes/_authenticated.delete-account";
 import { Route as AuthenticatedPayRouteImport } from "./routes/_authenticated.pay";
 import { Route as AuthenticatedScanRouteImport } from "./routes/_authenticated.scan";
 import { Route as AuthenticatedTabsIndexRouteImport } from "./routes/_authenticated._tabs.index";
@@ -32,6 +33,12 @@ const AuthenticatedTabsRoute = AuthenticatedTabsRouteImport.update({
   id: "/_tabs",
   getParentRoute: () => AuthenticatedRoute,
 } as any);
+const AuthenticatedDeleteAccountRoute =
+  AuthenticatedDeleteAccountRouteImport.update({
+    id: "/delete-account",
+    path: "/delete-account",
+    getParentRoute: () => AuthenticatedRoute,
+  } as any);
 const AuthenticatedPayRoute = AuthenticatedPayRouteImport.update({
   id: "/pay",
   path: "/pay",
@@ -69,6 +76,7 @@ const AuthenticatedPaymentsSignatureRoute =
 export interface FileRoutesByFullPath {
   "/": typeof AuthenticatedTabsIndexRoute;
   "/sign-up": typeof SignUpRoute;
+  "/delete-account": typeof AuthenticatedDeleteAccountRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
@@ -78,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof AuthenticatedTabsIndexRoute;
   "/sign-up": typeof SignUpRoute;
+  "/delete-account": typeof AuthenticatedDeleteAccountRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
@@ -89,6 +98,7 @@ export interface FileRoutesById {
   "/_authenticated": typeof AuthenticatedRouteWithChildren;
   "/sign-up": typeof SignUpRoute;
   "/_authenticated/_tabs": typeof AuthenticatedTabsRouteWithChildren;
+  "/_authenticated/delete-account": typeof AuthenticatedDeleteAccountRoute;
   "/_authenticated/pay": typeof AuthenticatedPayRoute;
   "/_authenticated/scan": typeof AuthenticatedScanRoute;
   "/_authenticated/_tabs/history": typeof AuthenticatedTabsHistoryRoute;
@@ -101,6 +111,7 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/sign-up"
+    | "/delete-account"
     | "/pay"
     | "/scan"
     | "/history"
@@ -110,6 +121,7 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/sign-up"
+    | "/delete-account"
     | "/pay"
     | "/scan"
     | "/history"
@@ -120,6 +132,7 @@ export interface FileRouteTypes {
     | "/_authenticated"
     | "/sign-up"
     | "/_authenticated/_tabs"
+    | "/_authenticated/delete-account"
     | "/_authenticated/pay"
     | "/_authenticated/scan"
     | "/_authenticated/_tabs/history"
@@ -154,6 +167,13 @@ declare module "@tanstack/react-router" {
       path: "";
       fullPath: "/";
       preLoaderRoute: typeof AuthenticatedTabsRouteImport;
+      parentRoute: typeof AuthenticatedRoute;
+    };
+    "/_authenticated/delete-account": {
+      id: "/_authenticated/delete-account";
+      path: "/delete-account";
+      fullPath: "/delete-account";
+      preLoaderRoute: typeof AuthenticatedDeleteAccountRouteImport;
       parentRoute: typeof AuthenticatedRoute;
     };
     "/_authenticated/pay": {
@@ -218,6 +238,7 @@ const AuthenticatedTabsRouteWithChildren =
 
 interface AuthenticatedRouteChildren {
   AuthenticatedTabsRoute: typeof AuthenticatedTabsRouteWithChildren;
+  AuthenticatedDeleteAccountRoute: typeof AuthenticatedDeleteAccountRoute;
   AuthenticatedPayRoute: typeof AuthenticatedPayRoute;
   AuthenticatedScanRoute: typeof AuthenticatedScanRoute;
   AuthenticatedPaymentsSignatureRoute: typeof AuthenticatedPaymentsSignatureRoute;
@@ -225,6 +246,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedTabsRoute: AuthenticatedTabsRouteWithChildren,
+  AuthenticatedDeleteAccountRoute: AuthenticatedDeleteAccountRoute,
   AuthenticatedPayRoute: AuthenticatedPayRoute,
   AuthenticatedScanRoute: AuthenticatedScanRoute,
   AuthenticatedPaymentsSignatureRoute: AuthenticatedPaymentsSignatureRoute,

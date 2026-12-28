@@ -2,14 +2,16 @@ import {
   type Address,
   type Base64EncodedDataResponse,
   getBase64Encoder,
+  lamports,
 } from "@solana/kit";
 import { useClient, useTrackedData } from "@solana/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import {
-  decodeTokenAccount,
   getAssociatedTokenAddress,
+  readTokenBalance,
+  type TokenBalance,
 } from "@repo/payments/token-account";
 
 import { useLoadTimeout } from "#/features/balance/hooks/use-load-timeout";
@@ -24,34 +26,24 @@ type AccountInfo = Readonly<{
 }>;
 
 /**
- * Never throws: the Kit store calls the mappers in a subscription callback,
- * where a throw escapes as an uncaught error instead of an `error` status.
+ * The RPC's answer, for `readTokenBalance`. Never throws: the Kit store calls
+ * the mappers in a subscription callback, where a throw escapes as an uncaught
+ * error instead of an `error` status.
  */
-type TokenBalance = { amount: bigint } | { invalid: string };
-
-/**
- * On-chain data is untrusted: check the account belongs to the payment
- * token program, mint and owner before reading its amount.
- */
-function readTokenBalance(
+function toBalance(
   account: AccountInfo | null,
   ata: Address,
   owner: Address,
 ): TokenBalance {
-  if (!account || account.lamports === 0n) {
-    return { amount: 0n };
-  }
-  if (account.owner !== PAYMENT_TOKEN.programAddress) {
-    return { invalid: `Token account ${ata} is owned by ${account.owner}` };
-  }
   try {
-    const decoded = decodeTokenAccount(
-      getBase64Encoder().encode(account.data[0]),
+    return readTokenBalance(
+      account && {
+        data: getBase64Encoder().encode(account.data[0]),
+        lamports: lamports(account.lamports),
+        programAddress: account.owner,
+      },
+      { ata, owner, token: PAYMENT_TOKEN },
     );
-    if (decoded.mint !== PAYMENT_TOKEN.mint || decoded.owner !== owner) {
-      return { invalid: `Token account ${ata} is not ${owner}'s for the mint` };
-    }
-    return { amount: decoded.amount };
   } catch (error) {
     return { invalid: error instanceof Error ? error.message : String(error) };
   }
@@ -88,10 +80,10 @@ export function usePaymentTokenBalance(owner: Address) {
     return {
       initialValueSource: rpc.getAccountInfo(ata, config),
       initialValueMapper: (account: AccountInfo | null) =>
-        readTokenBalance(account, ata, owner),
+        toBalance(account, ata, owner),
       streamSource: rpcSubscriptions.accountNotifications(ata, config),
       streamValueMapper: (account: AccountInfo) =>
-        readTokenBalance(account, ata, owner),
+        toBalance(account, ata, owner),
     };
   }, [rpc, rpcSubscriptions, ata, owner]);
 

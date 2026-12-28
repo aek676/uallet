@@ -354,5 +354,20 @@
   "wallet_options_lost_phone_text": "La universidad te ayudará a recuperar tu wallet. Todavía no está disponible.",
   "wallet_options_sign_up": "Aún no tengo wallet",
   "wallet_pay_unavailable_title": "Todavía no puedes pagar",
-  "wallet_pay_unavailable_description": "Pagar con tu passkey llegará más adelante."
+  "wallet_pay_unavailable_description": "Pagar con tu passkey llegará más adelante.",
+  "wallet_delete_account": "Borrar cuenta",
+  "wallet_delete_title": "Borrar tu cuenta",
+  "wallet_delete_intro": "No se puede deshacer.",
+  "wallet_delete_erased": "Se borran tu correo y tu cuenta",
+  "wallet_delete_erased_text": "Dejas de tener acceso a esta wallet para siempre",
+  "wallet_delete_payments": "Tus pagos siguen en Solana",
+  "wallet_delete_payments_text": "Son públicos y nadie puede borrarlos, pero no llevan tu nombre",
+  "wallet_delete_passkey": "Tu passkey sigue en tu dispositivo",
+  "wallet_delete_passkey_text": "Bórrala desde tu gestor de contraseñas",
+  "wallet_delete_balance": "Tu saldo es de {amount}. Para borrar la cuenta tiene que estar a cero.",
+  "wallet_delete_caption": "Te pediremos que lo confirmes con tu passkey.",
+  "wallet_delete_in_progress": "Espera a que se borre tu cuenta.",
+  "wallet_delete_done": "Tu cuenta se ha borrado.",
+  "wallet_delete_other_passkey": "Esa passkey no es la de esta wallet.",
+  "wallet_session_ended": "Tu sesión ha terminado."
 }

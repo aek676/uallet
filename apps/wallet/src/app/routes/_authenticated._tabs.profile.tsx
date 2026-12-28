@@ -13,6 +13,8 @@ import { SettingsSection } from "@repo/ui/components/settings-section";
 
 import { BrandLink } from "#/components/brand-link";
 import { UserAvatar } from "#/components/user-avatar";
+import { ENV } from "#/config/env";
+import { DeleteAccountLink } from "#/features/account/components/delete-account-link";
 import { LogoutButton } from "#/features/account/components/logout-button";
 import { WalletAddressItem } from "#/features/account/components/wallet-address-item";
 import { MetricsCard } from "#/features/metrics/components/metrics-card";
@@ -73,6 +75,7 @@ function Profile() {
         </SettingsSection>
       )}
       <LogoutButton />
+      {ENV.passkeyWallet && <DeleteAccountLink />}
     </>
   );
 }
