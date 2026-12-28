@@ -78,11 +78,6 @@ export type AccountsRepository = {
     credentialId: Uint8Array,
     account: AccountNumber,
   ): Promise<boolean>;
-  /** Deletes the account's passkeys other than this one. */
-  keepOnlyPasskey(
-    credentialId: Uint8Array,
-    account: AccountNumber,
-  ): Promise<void>;
   /** Deletes the passkey, only if it's this account's. */
   deletePasskey(
     credentialId: Uint8Array,
@@ -274,14 +269,6 @@ export function createAccountsRepository(db: Db): AccountsRepository {
         .where("account_number", "=", account)
         .executeTakeFirst();
       return row !== undefined;
-    },
-
-    async keepOnlyPasskey(credentialId, account) {
-      await db
-        .deleteFrom("passkeys")
-        .where("account_number", "=", account)
-        .where("credential_id", "!=", credentialId)
-        .execute();
     },
 
     async deletePasskey(credentialId, account) {

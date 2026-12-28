@@ -3,14 +3,20 @@
 import "varlock/auto-load";
 import { cron } from "@elysiajs/cron";
 
-import { accounts, app, closeDependencies, feePayer } from "#/app";
-import { EMAIL_CODE_CLEANUP_PATTERN } from "#/config/email-codes";
+import {
+  accounts,
+  app,
+  closeDependencies,
+  feePayer,
+  studentSessions,
+} from "#/app";
+import { EXPIRED_CLEANUP_PATTERN } from "#/config/cleanup";
 import { ENV } from "#/config/env";
 import {
   FEE_PAYER_BALANCE_CHECK_PATTERN,
   FEE_PAYER_LOW_BALANCE,
 } from "#/config/fee-payer";
-import { deleteExpiredEmailCodes } from "#/lib/email/code-cleanup";
+import { deleteExpired } from "#/lib/expired-cleanup";
 import { checkFeePayerBalance } from "#/lib/fee-payer-balance";
 import { log } from "#/lib/logger";
 import { createBalanceSource } from "#/lib/solana-rpc";
@@ -34,12 +40,16 @@ const server = app
   )
   .use(
     cron({
-      name: "delete-expired-email-codes",
-      pattern: EMAIL_CODE_CLEANUP_PATTERN,
+      name: "delete-expired",
+      pattern: EXPIRED_CLEANUP_PATTERN,
       protect: true,
       run: () =>
-        deleteExpiredEmailCodes({
-          deleteExpiredCodes: accounts.deleteExpiredCodes,
+        deleteExpired({
+          deletions: {
+            "email codes": accounts.deleteExpiredCodes,
+            challenges: studentSessions.deleteExpiredChallenges,
+            sessions: studentSessions.deleteExpiredSessions,
+          },
           log,
         }),
     }),

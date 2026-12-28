@@ -1,7 +1,6 @@
 import { type Address, bytesEqual } from "@solana/kit";
 
 import type { Token } from "@repo/payments/config";
-import { readSwigWallet } from "@repo/payments/swig-wallet";
 import {
   checkSwigWalletCreation,
   type SwigWalletCreationProblem,
@@ -13,7 +12,6 @@ import { WALLETS_PER_DAY } from "#/config/wallets";
 import type { AccountNumber } from "#/lib/account-number";
 import { utcDay } from "#/lib/day";
 import { type FeePayer, signAsFeePayer } from "#/lib/fee-payer";
-import type { Session } from "#/lib/session-token";
 import {
   type FetchAccount,
   type GetLatestBlockhash,
@@ -21,10 +19,20 @@ import {
   rpcErrorCode,
   type SendAndConfirm,
 } from "#/lib/solana-rpc";
-import type { StudentSessions } from "#/lib/student-session";
 import type { WalletAddresses } from "#/lib/wallet-address";
+import {
+  readChain,
+  readWallet,
+  type RpcUnavailable,
+} from "#/routes/accounts/chain";
+import { attempt } from "#/routes/accounts/failures";
 import type { AccountsModel } from "#/routes/accounts/model";
+import {
+  decodeBase64Url,
+  parseAssertion,
+} from "#/routes/accounts/passkey-request";
 import type { AccountsRepository } from "#/routes/accounts/repository";
+import type { StudentSessionService } from "#/routes/accounts/session-service";
 
 /** What the app sends to create its wallet, with its bytes decoded. */
 export type WalletRequest = {
@@ -35,14 +43,6 @@ export type WalletRequest = {
   assertion: PasskeyAssertion;
 };
 
-/** Only the canonical encoding: each value has one text. */
-function decodeBase64Url(text: string): Uint8Array | undefined {
-  const bytes = Buffer.from(text, "base64url");
-  return bytes.toString("base64url") === text
-    ? new Uint8Array(bytes)
-    : undefined;
-}
-
 /** `undefined` if some field isn't canonical base64url. Lengths: the model's. */
 export function parseWalletRequest({
   credentialId,
@@ -52,78 +52,16 @@ export function parseWalletRequest({
 }: AccountsModel["walletBody"]): WalletRequest | undefined {
   const id = decodeBase64Url(credentialId);
   const passkey = decodeBase64Url(publicKey);
-  const authenticatorData = decodeBase64Url(assertion.authenticatorData);
-  const clientDataJson = decodeBase64Url(assertion.clientDataJson);
-  const signature = decodeBase64Url(assertion.signature);
-  if (
-    id === undefined ||
-    passkey === undefined ||
-    authenticatorData === undefined ||
-    clientDataJson === undefined ||
-    signature === undefined
-  ) {
+  const answer = parseAssertion(assertion);
+  if (id === undefined || passkey === undefined || answer === undefined) {
     return undefined;
   }
   return {
     credentialId: id,
     passkey,
     slot: BigInt(slot),
-    assertion: { authenticatorData, clientDataJson, signature },
+    assertion: answer,
   };
-}
-
-/**
- * What an unexpected failure becomes: only the operation and the error's code
- * or name. The original (pg's, the RPC's, Swig's) isn't kept, not even as
- * `cause`: it carries parameters and addresses, and the request log prints the
- * error of a 500.
- */
-export class StudentWalletError extends Error {
-  override name = "StudentWalletError";
-  readonly operation: string;
-  // Not `code`: Elysia reads that one.
-  readonly errorCode: string | number | undefined;
-
-  constructor(operation: string, errorCode: string | number | undefined) {
-    super(`Student wallet: ${operation} failed (${errorCode ?? "unknown"})`);
-    this.operation = operation;
-    this.errorCode = errorCode;
-  }
-}
-
-async function attempt<T>(
-  operation: string,
-  call: () => T | Promise<T>,
-): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw new StudentWalletError(operation, rpcErrorCode(error));
-  }
-}
-
-type RpcUnavailable = {
-  ok: false;
-  error: "rpc_unavailable";
-  operation: string;
-  code: string | number | undefined;
-};
-
-/** A read of the chain: its failure is expected, so it's an answer. */
-async function readChain<T>(
-  operation: string,
-  call: () => Promise<T>,
-): Promise<{ ok: true; value: T } | RpcUnavailable> {
-  try {
-    return { ok: true, value: await call() };
-  } catch (error) {
-    return {
-      ok: false,
-      error: "rpc_unavailable",
-      operation,
-      code: rpcErrorCode(error),
-    };
-  }
 }
 
 export type PrepareWalletResult =
@@ -131,7 +69,7 @@ export type PrepareWalletResult =
   | { ok: false; error: "invalid_proof" | "wallet_exists" }
   | RpcUnavailable;
 
-type Opened = { ok: true; session: Session; address: Address };
+type Opened = { ok: true; token: string; address: Address };
 
 /** After the creation is counted: the day's count, for the route to warn. */
 type Counted = { dailyCount: number };
@@ -178,16 +116,12 @@ const PROBLEM_ERRORS = {
 
 const DAY_MS = 24 * 60 * 60_000;
 
-const readWallet = (account: Awaited<ReturnType<FetchAccount>>) =>
-  attempt("parse the wallet", () => readSwigWallet(account));
-
 export type StudentWalletServiceDeps = {
   accounts: Pick<
     AccountsRepository,
     | "findAccount"
     | "savePasskey"
     | "hasPasskey"
-    | "keepOnlyPasskey"
     | "deletePasskey"
     | "countWalletCreation"
   >;
@@ -197,7 +131,7 @@ export type StudentWalletServiceDeps = {
   getLatestBlockhash: GetLatestBlockhash;
   feePayer: FeePayer;
   sendAndConfirm: SendAndConfirm;
-  studentSessions: Pick<StudentSessions, "sign">;
+  studentSessions: Pick<StudentSessionService, "open">;
   token: Pick<Token, "mint" | "decimals" | "programAddress">;
 };
 
@@ -230,18 +164,16 @@ export function createStudentWalletService({
   const readConfig = (config: Address) =>
     readChain("read the wallet", () => fetchAccount(config));
 
-  async function open(
+  async function openSession(
     number: AccountNumber,
     credentialId: Uint8Array,
     address: Address,
-  ): Promise<Opened> {
-    await attempt("keep the passkey", () =>
-      accounts.keepOnlyPasskey(credentialId, number),
-    );
-    const session = await attempt("sign the session", () =>
-      studentSessions.sign(number),
-    );
-    return { ok: true, session, address };
+  ): Promise<Opened | { ok: false; error: "wallet_exists" }> {
+    const sessionToken = await studentSessions.open(number, credentialId);
+    // The passkey's row is gone: the wallet is there, but not for it.
+    return sessionToken === undefined
+      ? { ok: false, error: "wallet_exists" }
+      : { ok: true, token: sessionToken, address };
   }
 
   /** What the app needs to have the passkey sign (`signGuardian`). */
@@ -284,7 +216,7 @@ export function createStudentWalletService({
       };
     }
     const sent = await attempt("send", () => sendAndConfirm(signed));
-    if (sent.ok) return open(number, credentialId, wallet.address);
+    if (sent.ok) return openSession(number, credentialId, wallet.address);
 
     const notConfirmed = {
       ok: false,
@@ -310,7 +242,7 @@ export function createStudentWalletService({
       return { ok: false, error: "wallet_exists" };
     }
     return landed.guarded
-      ? open(number, credentialId, wallet.address)
+      ? openSession(number, credentialId, wallet.address)
       : notConfirmed;
   }
 
@@ -363,7 +295,7 @@ export function createStudentWalletService({
         accounts.hasPasskey(credentialId, number),
       );
       return known
-        ? open(number, credentialId, wallet.address)
+        ? openSession(number, credentialId, wallet.address)
         : { ok: false, error: "wallet_exists" };
     }
     if (!check.ok) return { ok: false, error: PROBLEM_ERRORS[check.problem] };

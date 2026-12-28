@@ -177,11 +177,6 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       return Promise.resolve(passkeys.get(keyOf(credentialId)) === account);
     },
 
-    keepOnlyPasskey(credentialId, account) {
-      removeOtherPasskeys(credentialId, account);
-      return Promise.resolve();
-    },
-
     deletePasskey(credentialId, account) {
       if (passkeys.get(keyOf(credentialId)) === account) {
         removePasskey(keyOf(credentialId));

@@ -73,6 +73,7 @@ export function ActivateScreen({
       const request = await signed;
       dispatch({ type: "signed", body: request });
       try {
+        // The API also sets a session's cookie: unused until the login (#106).
         const { address } = await createWallet({ body: request, proof });
         dispatch({ type: "created", address });
       } catch (error) {

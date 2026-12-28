@@ -21,6 +21,9 @@ export const RATE_LIMITS = {
   emailCodesSent: { burst: 60, refillMs: 1_000, per: "all" },
   emailCodeChecks: { burst: 120, refillMs: 500, per: "all" },
   studentWallet: { burst: 10, refillMs: 6_000, per: "account" },
+  challenges: { burst: 600, refillMs: 100, per: "all" },
+  studentLogin: { burst: 10, refillMs: 6_000, per: "account" },
+  studentSession: { burst: 30, refillMs: 2_000, per: "account" },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

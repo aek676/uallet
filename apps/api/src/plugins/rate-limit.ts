@@ -33,6 +33,9 @@ export function createRateLimiters(
     emailCodesSent: limiter("emailCodesSent"),
     emailCodeChecks: limiter("emailCodeChecks"),
     studentWallet: limiter("studentWallet"),
+    challenges: limiter("challenges"),
+    studentLogin: limiter("studentLogin"),
+    studentSession: limiter("studentSession"),
   };
 }
 
@@ -170,6 +173,18 @@ export function createEmailCodeCheckBudget({
   return () => spend([[emailCodeChecks, "all"]]);
 }
 
+export type LoginBudget = (
+  account: AccountNumber,
+) => { ok: true } | { ok: false; retryAfter: number };
+
+/**
+ * The budget of logins of one account, for the service to spend once it knows
+ * whose the passkey is: there's no verified account before that.
+ */
+export function createLoginBudget({ studentLogin }: RateLimiters): LoginBudget {
+  return (account) => spend([[studentLogin, account]]);
+}
+
 export function rateLimit(limiters: RateLimiters) {
   return new Elysia().use(requestLogging).macro({
     rateLimit: (names: readonly RateLimitName[]) => ({
@@ -188,7 +203,7 @@ export function rateLimit(limiters: RateLimiters) {
             const account = verifiedAccount(context);
             if (account === undefined) {
               throw new Error(
-                `The ${name} rate limit needs a verified account: use it with the emailProof macro`,
+                `The ${name} rate limit needs a verified account: use it with the emailProof or student macro`,
               );
             }
             // Never logged: the warning below only names the limit.

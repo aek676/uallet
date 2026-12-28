@@ -98,11 +98,7 @@ export function fakeApi() {
       api.loseAnswer = false;
       throw new TypeError("Failed to fetch");
     }
-    return json({
-      token: "session-token",
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      address: WALLET,
-    });
+    return json({ address: WALLET });
   }
 
   vi.stubGlobal(

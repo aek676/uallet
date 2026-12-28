@@ -27,6 +27,17 @@ const base64Url = (min: number, max = min) =>
 /** A slot in decimal: at most 19 digits, so it fits in the `u64` signed. */
 const slot = t.String({ pattern: "^(0|[1-9][0-9]{0,18})$" });
 
+// WebAuthn's limit.
+const credentialId = base64Url(1, 1023);
+
+/** A passkey's answer, as `readPasskeyAssertion` gives it. */
+const assertion = t.Object({
+  authenticatorData: base64Url(1, MAX_AUTHENTICATOR_DATA),
+  clientDataJson: base64Url(1, MAX_CLIENT_DATA_JSON),
+  // `r` then `s`, with the low `s`.
+  signature: base64Url(64),
+});
+
 export const AccountsModel = {
   codeBody: t.Object({ email, locale }),
   codeResponse: t.Object({ expiresAt: t.String() }),
@@ -43,23 +54,14 @@ export const AccountsModel = {
   ]),
   rateLimited: errorResponse(["rate_limited"]),
   wallet: t.Object({ config: t.String(), feePayer: t.String(), slot }),
+  assertion,
   walletBody: t.Object({
-    // WebAuthn's limit.
-    credentialId: base64Url(1, 1023),
+    credentialId,
     publicKey: base64Url(33),
     slot,
-    assertion: t.Object({
-      authenticatorData: base64Url(1, MAX_AUTHENTICATOR_DATA),
-      clientDataJson: base64Url(1, MAX_CLIENT_DATA_JSON),
-      // `r` then `s`, with the low `s`.
-      signature: base64Url(64),
-    }),
+    assertion,
   }),
-  walletSession: t.Object({
-    token: t.String(),
-    expiresAt: t.String(),
-    address: t.String(),
-  }),
+  walletCreated: t.Object({ address: t.String() }),
   walletInvalid: errorResponse([
     "invalid_body",
     "invalid_passkey",
@@ -76,6 +78,18 @@ export const AccountsModel = {
     "sponsor_unavailable",
     "not_confirmed",
   ]),
+  challenge: t.Object({ nonce: t.String(), expiresAt: t.String() }),
+  sessionBody: t.Object({ credentialId, nonce: base64Url(32), assertion }),
+  session: t.Object({ address: t.String(), email: t.String() }),
+  sessionClosed: t.Object({ ok: t.Literal(true) }),
+  loginInvalid: errorResponse([
+    "invalid_body",
+    "invalid_signature",
+    "challenge_expired",
+  ]),
+  unknownPasskey: errorResponse(["unknown_passkey"]),
+  noWallet: errorResponse(["no_wallet"]),
+  invalidSession: errorResponse(["invalid_session"]),
 };
 
 export type AccountsModel = {

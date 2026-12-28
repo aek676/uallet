@@ -5,8 +5,13 @@ import type { EmailProofAuth } from "#/plugins/email-proof-auth";
 import { errorResponses } from "#/plugins/error-responses";
 import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
+import type { StudentAuth, StudentCookie } from "#/plugins/student-auth";
 import { AccountsModel } from "#/routes/accounts/model";
 import type { AccountsService } from "#/routes/accounts/service";
+import {
+  parseLoginRequest,
+  type StudentSessionService,
+} from "#/routes/accounts/session-service";
 import {
   parseWalletRequest,
   type StudentWalletService,
@@ -15,19 +20,26 @@ import {
 export type AccountsRoutesDeps = {
   accounts: AccountsService;
   wallets: StudentWalletService;
+  sessions: StudentSessionService;
+  studentCookie: StudentCookie;
+  studentAuth: StudentAuth;
   emailProofAuth: EmailProofAuth;
   rateLimit: RateLimitPlugin;
 };
 
 /**
- * No `rateLimit` for the codes: the service spends their limits (see
- * `createEmailCodeBudget`). Never log the email, the code or the account: the
- * line's time would say when the account was created. Nor anything of a
- * wallet: addresses, keys, credential ids, signatures or the RPC's errors.
+ * No `rateLimit` for the codes or the login: their services spend those limits
+ * (see `createEmailCodeBudget` and `createLoginBudget`). Never log the email,
+ * the code or the account: the line's time would say when the account was
+ * created. Nor anything of a wallet or a session: addresses, keys, credential
+ * ids, nonces, tokens, signatures or the RPC's errors.
  */
 export function accountsRoutes({
   accounts,
   wallets,
+  sessions,
+  studentCookie,
+  studentAuth,
   emailProofAuth,
   rateLimit,
 }: AccountsRoutesDeps) {
@@ -35,6 +47,7 @@ export function accountsRoutes({
     .use(requestLogging)
     .use(errorResponses)
     .use(emailProofAuth)
+    .use(studentAuth)
     .use(rateLimit)
     .post(
       "/email-codes",
@@ -153,7 +166,7 @@ export function accountsRoutes({
     )
     .post(
       "/wallet",
-      async ({ account, body, log, set, status }) => {
+      async ({ account, body, cookie, log, set, status }) => {
         const request = parseWalletRequest(body);
         if (request === undefined) {
           return status(400, { error: "invalid_body" as const });
@@ -207,18 +220,15 @@ export function accountsRoutes({
         }
         // Nothing else: the line's time is that of the creation on-chain.
         log.info("Student session opened");
-        return {
-          token: result.session.token,
-          expiresAt: result.session.expiresAt.toISOString(),
-          address: result.address,
-        };
+        studentCookie.write(cookie, result.token);
+        return { address: result.address };
       },
       {
         emailProof: true,
         rateLimit: ["studentWallet"],
         body: AccountsModel.walletBody,
         response: {
-          200: AccountsModel.walletSession,
+          200: AccountsModel.walletCreated,
           400: AccountsModel.walletInvalid,
           401: AccountsModel.invalidProof,
           409: AccountsModel.walletConflict,
@@ -226,5 +236,98 @@ export function accountsRoutes({
           503: AccountsModel.creationUnavailable,
         },
       },
+    )
+    .post(
+      "/challenges",
+      async () => {
+        const { nonce, expiresAt } = await sessions.newChallenge();
+        return { nonce, expiresAt: expiresAt.toISOString() };
+      },
+      {
+        rateLimit: ["challenges"],
+        response: {
+          200: AccountsModel.challenge,
+          429: AccountsModel.rateLimited,
+        },
+      },
+    )
+    .post(
+      "/session",
+      async ({ body, cookie, log, set, status }) => {
+        const request = parseLoginRequest(body);
+        if (request === undefined) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        const result = await sessions.login(request);
+        if (!result.ok) {
+          switch (result.error) {
+            case "challenge_expired":
+            case "invalid_signature":
+              return status(400, { error: result.error });
+            case "unknown_passkey":
+              return status(404, { error: result.error });
+            case "no_wallet":
+              return status(409, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn({ retryAfter: result.retryAfter }, "Logins limited");
+              return status(429, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { operation: result.operation, code: result.code },
+                "Couldn't read the chain",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+        log.info("Student session opened");
+        studentCookie.write(cookie, result.token);
+        return { address: result.address, email: result.email };
+      },
+      {
+        body: AccountsModel.sessionBody,
+        response: {
+          200: AccountsModel.session,
+          400: AccountsModel.loginInvalid,
+          404: AccountsModel.unknownPasskey,
+          409: AccountsModel.noWallet,
+          429: AccountsModel.rateLimited,
+          503: AccountsModel.walletUnavailable,
+        },
+      },
+    )
+    .get(
+      "/session",
+      async ({ account, cookie, sessionToken, status }) => {
+        // No RPC: the app opens with it, even when the chain can't be read.
+        const student = await sessions.read(account);
+        if (student === undefined) {
+          return status(401, { error: "invalid_session" as const });
+        }
+        await sessions.extend(sessionToken);
+        studentCookie.write(cookie, sessionToken);
+        return student;
+      },
+      {
+        student: true,
+        rateLimit: ["studentSession"],
+        response: {
+          200: AccountsModel.session,
+          401: AccountsModel.invalidSession,
+          429: AccountsModel.rateLimited,
+        },
+      },
+    )
+    .delete(
+      "/session",
+      async ({ cookie }) => {
+        // No session or limit needed: it only deletes a row that exists.
+        const token = studentCookie.read(cookie);
+        if (token !== undefined) await sessions.close(token);
+        studentCookie.clear(cookie);
+        return { ok: true as const };
+      },
+      { response: { 200: AccountsModel.sessionClosed } },
     );
 }

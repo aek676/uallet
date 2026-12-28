@@ -28,6 +28,8 @@ const config = {
   studentWalletSecret: base64url.decode(ENV.STUDENT_WALLET_SECRET),
   smtp: { url: ENV.SMTP_URL, from: ENV.EMAIL_FROM },
   paymentRequestUrl: `${ENV.API_PUBLIC_URL}/pay`,
+  /** Cookies are `Secure` when the API is on HTTPS: not on localhost. */
+  secureCookies: new URL(ENV.API_PUBLIC_URL).protocol === "https:",
 } as const;
 
 export { config as ENV };

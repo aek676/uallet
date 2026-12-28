@@ -328,13 +328,13 @@ export function accountsRepositoryContract(
       ).rejects.toThrow(/foreign key/i);
     });
 
-    it("keeps only one of the account's passkeys, and others' too", async () => {
+    it("keeps only the passkey a session opens with, and others' too", async () => {
       const extra = new Uint8Array(20).fill(8);
       await repository.savePasskey(CREDENTIAL, account);
       await repository.savePasskey(extra, account);
       await repository.savePasskey(OTHER_CREDENTIAL, other);
 
-      await repository.keepOnlyPasskey(CREDENTIAL, account);
+      await repository.openSession(newSession(), account);
 
       // Deleted: free for another account.
       await expect(repository.savePasskey(extra, other)).resolves.toBe(true);
@@ -623,15 +623,6 @@ export function accountsRepositoryContract(
       await repository.openSession(newSession(), account.number);
 
       await repository.deletePasskey(CREDENTIAL, account.number);
-
-      await expect(find()).resolves.toBeUndefined();
-    });
-
-    it("ends the sessions of the passkeys not kept", async () => {
-      await repository.openSession(newSession(), account.number);
-      await repository.savePasskey(OTHER_CREDENTIAL, account.number);
-
-      await repository.keepOnlyPasskey(OTHER_CREDENTIAL, account.number);
 
       await expect(find()).resolves.toBeUndefined();
     });
