@@ -2,16 +2,9 @@ import { p256 } from "@noble/curves/nist.js";
 import { getCreateAssociatedTokenIdempotentInstruction } from "@solana-program/token";
 import {
   type Address,
-  appendTransactionMessageInstructions,
   type BlockhashLifetimeConstraint,
-  compileTransaction,
   createNoopSigner,
-  createTransactionMessage,
-  pipe,
   type ReadonlyUint8Array,
-  setTransactionMessageConfig,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import {
   Actions,
@@ -25,17 +18,18 @@ import { toBaseUnits } from "./amount";
 import { GUARDIAN, SPENDING_LIMIT, type Token } from "./config";
 import { fromSwigInstruction } from "./swig-instruction";
 import {
+  compileSwigTransaction,
   getSwigConfigAddress,
   getSwigWalletAddress,
   PASSKEY_ROLE_ID,
   type SignWithPasskey,
+  toSwigSigningFn,
 } from "./swig-payment";
 import { SWIG_SIGNATURE_MAX_AGE } from "./swig-payment-check";
 import { getGuardianActions } from "./swig-wallet";
 import { getAssociatedTokenAddress } from "./token-account";
 import {
   encodeWebAuthnPayload,
-  getSignedMessage,
   isSignedBy,
   isUserVerified,
   type PasskeyAssertion,
@@ -101,14 +95,7 @@ async function buildGuardianInstructions({
         currentSlot: slot,
         // The first signature of a new wallet.
         odometer: 1,
-        signingFn: async (challenge) => {
-          const assertion = await sign(challenge);
-          return {
-            signature: new Uint8Array(assertion.signature),
-            prefix: encodeWebAuthnPayload(assertion),
-            message: await getSignedMessage(assertion),
-          };
-        },
+        signingFn: toSwigSigningFn(sign),
       },
     );
   return [...(preInstructions ?? []), swigInstruction].map((instruction) =>
@@ -203,22 +190,16 @@ async function build(input: SwigWalletCreationInput) {
     },
   });
 
-  const instructions = [
-    fromSwigInstruction(create.swigInstruction, { payer: feePayer }),
-    tokenAccount,
-    ...addGuardian,
-  ];
-  const transaction = compileTransaction(
-    pipe(
-      createTransactionMessage({ version: 1 }),
-      (message) => setTransactionMessageFeePayer(feePayer, message),
-      (message) =>
-        setTransactionMessageLifetimeUsingBlockhash(input.lifetime, message),
-      (message) =>
-        setTransactionMessageConfig(SWIG_WALLET_CREATION_LIMITS, message),
-      (message) => appendTransactionMessageInstructions(instructions, message),
-    ),
-  );
+  const transaction = compileSwigTransaction({
+    feePayer,
+    lifetime: input.lifetime,
+    limits: SWIG_WALLET_CREATION_LIMITS,
+    instructions: [
+      fromSwigInstruction(create.swigInstruction, { payer: feePayer }),
+      tokenAccount,
+      ...addGuardian,
+    ],
+  });
   return { transaction, challenge };
 }
 

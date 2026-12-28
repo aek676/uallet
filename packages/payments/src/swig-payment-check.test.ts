@@ -1,16 +1,9 @@
 import {
   address,
   blockhash,
-  compileTransaction,
-  createTransactionMessage,
   getTransactionEncoder,
   type Instruction,
-  pipe,
   type ReadonlyUint8Array,
-  setTransactionMessageConfig,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
-  appendTransactionMessageInstructions,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
@@ -26,6 +19,7 @@ import { createReference } from "./reference";
 import {
   buildSwigPaymentInstructions,
   buildSwigPaymentTransaction,
+  compileSwigTransaction,
   SWIG_PAYMENT_LIMITS,
   type SwigPaymentTransactionInput,
 } from "./swig-payment";
@@ -91,17 +85,7 @@ function wireOf(
   { limits = SWIG_PAYMENT_LIMITS, payer = feePayer } = {},
 ): ReadonlyUint8Array {
   return getTransactionEncoder().encode(
-    compileTransaction(
-      pipe(
-        createTransactionMessage({ version: 1 }),
-        (message) => setTransactionMessageFeePayer(payer, message),
-        (message) =>
-          setTransactionMessageLifetimeUsingBlockhash(lifetime, message),
-        (message) => setTransactionMessageConfig(limits, message),
-        (message) =>
-          appendTransactionMessageInstructions(instructions, message),
-      ),
-    ),
+    compileSwigTransaction({ feePayer: payer, lifetime, limits, instructions }),
   );
 }
 

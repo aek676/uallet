@@ -15,7 +15,7 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { Secp256r1Instruction } from "@swig-wallet/lib";
+import { Secp256r1Instruction, type SigningFn } from "@swig-wallet/lib";
 
 import type { Token } from "./config";
 import type { TransferRequest } from "./solana-pay";
@@ -96,6 +96,18 @@ export type SignWithPasskey = (
   challenge: Uint8Array,
 ) => Promise<PasskeyAssertion>;
 
+/** `sign` as Swig's SDK calls it. */
+export function toSwigSigningFn(sign: SignWithPasskey): SigningFn {
+  return async (challenge) => {
+    const assertion = await sign(challenge);
+    return {
+      signature: new Uint8Array(assertion.signature),
+      prefix: encodeWebAuthnPayload(assertion),
+      message: await getSignedMessage(assertion),
+    };
+  };
+}
+
 export interface SwigPaymentInstructionsInput {
   request: TransferRequest;
   wallet: SwigWallet;
@@ -139,19 +151,36 @@ export async function buildSwigPaymentInstructions({
       {
         currentSlot: slot,
         odometer: wallet.counter + 1,
-        signingFn: async (challenge) => {
-          const assertion = await sign(challenge);
-          return {
-            signature: new Uint8Array(assertion.signature),
-            prefix: encodeWebAuthnPayload(assertion),
-            message: await getSignedMessage(assertion),
-          };
-        },
+        signingFn: toSwigSigningFn(sign),
       },
     );
 
   return [...preInstructions, swigInstruction].map((instruction) =>
     fromSwigInstruction(instruction),
+  );
+}
+
+/** A v1 transaction, compiled and unsigned, with the fee payer as its only signer. */
+export function compileSwigTransaction({
+  feePayer,
+  lifetime,
+  limits,
+  instructions,
+}: {
+  feePayer: Address;
+  lifetime: BlockhashLifetimeConstraint;
+  limits: typeof SWIG_PAYMENT_LIMITS;
+  instructions: Instruction[];
+}) {
+  return compileTransaction(
+    pipe(
+      createTransactionMessage({ version: 1 }),
+      (message) => setTransactionMessageFeePayer(feePayer, message),
+      (message) =>
+        setTransactionMessageLifetimeUsingBlockhash(lifetime, message),
+      (message) => setTransactionMessageConfig(limits, message),
+      (message) => appendTransactionMessageInstructions(instructions, message),
+    ),
   );
 }
 
@@ -174,18 +203,12 @@ export async function buildSwigPaymentTransaction({
   lifetime,
   ...input
 }: SwigPaymentTransactionInput) {
-  const instructions = await buildSwigPaymentInstructions(input);
-
-  return compileTransaction(
-    pipe(
-      createTransactionMessage({ version: 1 }),
-      (message) => setTransactionMessageFeePayer(feePayer, message),
-      (message) =>
-        setTransactionMessageLifetimeUsingBlockhash(lifetime, message),
-      (message) => setTransactionMessageConfig(SWIG_PAYMENT_LIMITS, message),
-      (message) => appendTransactionMessageInstructions(instructions, message),
-    ),
-  );
+  return compileSwigTransaction({
+    feePayer,
+    lifetime,
+    limits: SWIG_PAYMENT_LIMITS,
+    instructions: await buildSwigPaymentInstructions(input),
+  });
 }
 
 export type SwigPaymentTransaction = Awaited<
