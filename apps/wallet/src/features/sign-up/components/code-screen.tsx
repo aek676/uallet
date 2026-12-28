@@ -27,6 +27,7 @@ import {
   type CodeScreen as CodeScreenState,
   RESEND_AFTER_MS,
 } from "#/features/sign-up/utils/sign-up-state";
+import { formatCountdown } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { getLocale } from "#/paraglide/runtime.js";
 
@@ -118,11 +119,6 @@ function NewCode({ screen, dispatch }: CodeScreenProps) {
       }
     />
   );
-}
-
-/** `"0:42"`. */
-function countdown(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function TypeCode({
@@ -240,7 +236,7 @@ function TypeCode({
         >
           {send.isPending && <Spinner aria-hidden />}
           {wait > 0
-            ? m.wallet_sign_up_resend_in({ time: countdown(wait) })
+            ? m.wallet_sign_up_resend_in({ time: formatCountdown(wait * 1000) })
             : m.wallet_sign_up_resend()}
         </Button>
         {send.error && (
