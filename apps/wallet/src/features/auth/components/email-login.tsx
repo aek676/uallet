@@ -13,8 +13,8 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { Spinner } from "@repo/ui/components/spinner";
 
-import { universityEmailSchema } from "#/features/auth/utils/university-email";
 import { m } from "#/paraglide/messages.js";
+import { universityEmailSchema } from "#/utils/university-email";
 
 const emailLoginSchema = z.object({ email: universityEmailSchema });
 

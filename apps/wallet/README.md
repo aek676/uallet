@@ -29,6 +29,20 @@ merchant's QR code and pay. Solana devnet. How a payment works:
 Outside `localhost`, serve the API under the wallet's origin or add CORS. A
 static deploy needs the SPA fallback.
 
+### Passkey sign-up
+
+The new flow that will replace Web3Auth (#52): a student without a wallet gets a
+passkey wallet at `/sign-up`. It's off by default (`VITE_PASSKEY_WALLET`,
+removed by #112): off, `/sign-up` is not found and the login screen has no link.
+To turn it on for a run:
+
+```sh
+VITE_PASSKEY_WALLET=true aube run dev
+```
+
+(or set it in `.env.local`). `turbo.json` passes it through to `dev` and
+`preview`; a new way of running needs it there too.
+
 ### Without a camera
 
 In development, Home and the scanner also take a pasted payment link. Builds
@@ -45,7 +59,10 @@ opentunnel route add localhost:5173   # not a bare 5173: Vite may listen only on
 
 Keep the random route name (it keeps the URL private), add its origin to the
 dashboard, and remove it afterwards (`opentunnel route remove <route>`). Vite
-accepts `*.opentunnel.xyz`. To pay from the phone, tunnel the
+accepts `*.opentunnel.xyz`. To try the passkey sign-up, start the server with
+`VITE_PASSKEY_WALLET=true`, add the API (its emails go to Mailpit in
+development) and open `<route>/sign-up`: passkeys need HTTPS, and one belongs to
+the route's domain. To pay from the phone, tunnel the
 [merchant](../merchant/README.md) too, or show its QR on your screen.
 
 ## Code
@@ -57,19 +74,47 @@ accepts `*.opentunnel.xyz`. To pay from the phone, tunnel the
   [`@repo/accounts`](../../packages/accounts/README.md), like the API, and adds
   the texts.
 - **API:** always through `api` from `useConnectedAccount()`
-  ([`@repo/api-client`](../../packages/api-client/README.md)). Queries live in
-  `src/features/pay/api`, one file per operation; `src/lib/query-client.ts`
-  turns off retries, refetching and staleness, and logout clears the cache.
+  ([`@repo/api-client`](../../packages/api-client/README.md)). Requests live in
+  each feature's `api/`, one file per operation, with its hook or query options
+  if it has any; `src/lib/query-client.ts` turns off retries, refetching and
+  staleness, and logout clears the cache.
 - **Passkeys:** `src/lib/passkey.ts` creates a student's passkey and signs with
-  it, for the Swig wallet that replaces Web3Auth (#52). No screen uses it yet.
+  it, for the Swig wallet that replaces Web3Auth (#52).
+- **Sign-up:** `src/features/sign-up`, outside the login gate, without a session
+  (`anonymousApiClient`); see [Signing up](#signing-up). It doesn't import
+  `@repo/embedded-wallet`, so that one can be deleted.
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/`, `/history`,
   `/payments/$signature` and `/profile` under the bottom navigation; `/scan` and
-  `/pay?link=…` full screen. The login gate shows the login screen in place, so
-  a deep link survives the login popup. Navigation is blocked while paying.
+  `/pay?link=…` full screen; `/sign-up` outside the gate. The login gate shows
+  the login screen in place, so a deep link survives the login popup. Navigation
+  is blocked while paying.
 - **Local state** that must survive reloads goes in a `createSampleStore`
   (`@repo/payments/sample-store`), not a state library.
 - **Languages:** [`@repo/i18n`](../../packages/i18n/README.md), `wallet_`
   prefix.
+
+## Signing up
+
+Email, 6-digit code, create the passkey (first tap), activate the wallet (second
+tap: the passkey names the guardian, then `POST /accounts/wallet`; see
+[the flow](../../docs/architecture.md#creating-a-students-wallet)). Two taps
+because Safari may want one per passkey prompt, so what the passkey signs
+(`GET /accounts/wallet`, asked right after the code and refreshed every 2
+minutes) is never fetched after a tap. Ready shows the address; the session
+isn't kept, since nothing takes it yet (#106).
+
+- **One passkey per sign-up**: once an email has one, it's reused, as it may be
+  the only key of a wallet that already landed. Only the API refusing it
+  (`invalid_passkey`, `passkey_in_use`) gets a new one.
+- **One code a minute**: entering the same email again within it goes back to
+  the code already sent, without a request (the API would answer
+  `rate_limited`).
+- **The signed body is kept in memory** and sent again as it is after a lost
+  answer or a 503. `signature_expired` asks for another tap.
+- **A reload** (iOS drops the tab while the email is read) keeps, in
+  `sessionStorage`, the email, when its code was sent and the passkey's
+  credential id and public key. Never the email proof nor the body: past the
+  code, the student asks for a new one. Cleared once the sign-up ends.
 
 ## Paying
 
@@ -119,10 +164,11 @@ catalog to the version `barcode-detector` uses.
 ## Tests
 
 Two Vitest projects in `vite.config.ts`: `unit` (`*.test.ts`, Node) and
-`browser` (`*.browser.test.ts`, headless Chromium via
-[Browser Mode](https://vitest.dev/guide/browser/)). The passkey tests use
-Chromium's virtual authenticator, through `cdp()` from `vitest/browser`: no real
-device or password manager.
+`browser` (`*.browser.test.ts` and component tests, `*.test.tsx`, in English,
+headless Chromium via [Browser Mode](https://vitest.dev/guide/browser/)). The
+passkey tests use Chromium's virtual authenticator, through `cdp()` from
+`vitest/browser`: no real device or password manager. The sign-up's use a fake
+API that checks the passkey's answer as the real one does.
 
 ## Metrics
 

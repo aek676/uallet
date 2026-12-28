@@ -11,6 +11,8 @@ import { m } from "#/paraglide/messages.js";
 type FlowScreenProps = {
   /** Centered in the top bar; omit when the screen has its own heading. */
   title?: string;
+  /** What the top bar's middle holds instead of a title. */
+  center?: ReactNode;
   /** The top bar's left button: `CloseButton` or `BackLink`. */
   leading?: ReactNode;
   /** The screen's buttons, at the bottom. */
@@ -26,6 +28,7 @@ type FlowScreenProps = {
  */
 export function FlowScreen({
   title,
+  center,
   leading,
   actions,
   spacing = "gap-6 pt-4",
@@ -37,11 +40,12 @@ export function FlowScreen({
         variant="plain"
         start={leading}
         center={
-          title && (
+          center ??
+          (title && (
             <h1 className="truncate text-center text-base font-semibold">
               {title}
             </h1>
-          )
+          ))
         }
       />
       <main className={cn("flex flex-1 flex-col", spacing)}>{children}</main>
