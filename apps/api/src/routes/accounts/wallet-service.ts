@@ -11,6 +11,7 @@ import type { PasskeyAssertion } from "@repo/payments/webauthn";
 
 import { WALLETS_PER_DAY } from "#/config/wallets";
 import type { AccountNumber } from "#/lib/account-number";
+import { utcDay } from "#/lib/day";
 import { type FeePayer, signAsFeePayer } from "#/lib/fee-payer";
 import type { Session } from "#/lib/session-token";
 import {
@@ -375,10 +376,7 @@ export function createStudentWalletService({
     // Counted last, right before signing: each one costs the fee payer rent.
     const now = Date.now();
     const dailyCount = await attempt("count the creation", () =>
-      accounts.countWalletCreation(
-        new Date(now).toISOString().slice(0, 10),
-        WALLETS_PER_DAY,
-      ),
+      accounts.countWalletCreation(utcDay(new Date(now)), WALLETS_PER_DAY),
     );
     if (dailyCount === undefined) {
       return {

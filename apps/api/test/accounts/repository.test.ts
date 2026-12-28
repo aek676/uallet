@@ -73,6 +73,21 @@ describe("the accounts tables", () => {
   const walletCreations = (row: Record<string, unknown> = {}) =>
     insert("wallet_creations", { day: "2026-12-20", count: 1, ...row });
 
+  const session = (row: Record<string, unknown> = {}) =>
+    insert("sessions", {
+      token_hash: new Uint8Array(32).fill(3),
+      credential_id: new Uint8Array(20),
+      expires_on: "2026-12-20",
+      ...row,
+    });
+
+  const challenge = (row: Record<string, unknown> = {}) =>
+    insert("challenges", {
+      nonce_hash: new Uint8Array(32).fill(4),
+      expires_at: new Date("2026-12-20T12:05:00Z"),
+      ...row,
+    });
+
   it("takes valid rows", async () => {
     const number = newAccountNumber();
 
@@ -86,6 +101,8 @@ describe("the accounts tables", () => {
       }),
     ).resolves.toBeDefined();
     await expect(walletCreations()).resolves.toBeDefined();
+    await expect(session()).resolves.toBeDefined();
+    await expect(challenge()).resolves.toBeDefined();
   });
 
   it.each([
@@ -113,6 +130,39 @@ describe("the accounts tables", () => {
     await expect(
       db.selectFrom("passkeys").selectAll().execute(),
     ).resolves.toEqual([]);
+  });
+
+  it("deletes an account's sessions with it", async () => {
+    const number = newAccountNumber();
+    await account({ number });
+    await passkey({ account_number: number });
+    await session();
+
+    await db.deleteFrom("accounts").where("number", "=", number).execute();
+
+    await expect(
+      db.selectFrom("sessions").selectAll().execute(),
+    ).resolves.toEqual([]);
+  });
+
+  it.each([31, 33])("refuses a token hash of %i bytes", async (length) => {
+    const number = newAccountNumber();
+    await account({ number });
+    await passkey({ account_number: number });
+
+    await expect(
+      session({ token_hash: new Uint8Array(length) }),
+    ).rejects.toThrow(/violates check constraint/);
+  });
+
+  it("refuses a session for a passkey that doesn't exist", async () => {
+    await expect(session()).rejects.toThrow(/violates foreign key constraint/);
+  });
+
+  it.each([31, 33])("refuses a nonce hash of %i bytes", async (length) => {
+    await expect(
+      challenge({ nonce_hash: new Uint8Array(length) }),
+    ).rejects.toThrow(/violates check constraint/);
   });
 
   it("refuses a day with no wallet creations", async () => {

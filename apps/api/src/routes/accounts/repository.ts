@@ -2,7 +2,11 @@ import type { Selectable } from "kysely";
 
 import { type AccountNumber, isAccountNumber } from "#/lib/account-number";
 import type { Db } from "#/lib/db/index";
-import type { AccountsTable } from "#/lib/db/schema";
+import type {
+  AccountsTable,
+  ChallengesTable,
+  SessionsTable,
+} from "#/lib/db/schema";
 
 export type StoredAccount = Omit<Selectable<AccountsTable>, "number"> & {
   number: AccountNumber;
@@ -16,6 +20,10 @@ export type NewEmailCode = {
 
 /** A code that took one more check: its hash, to compare with the guess. */
 export type SpentCode = { code_hash: Uint8Array; attempts: number };
+
+export type NewSession = Selectable<SessionsTable>;
+
+export type NewChallenge = Selectable<ChallengesTable>;
 
 export type AccountsRepository = {
   /**
@@ -87,6 +95,39 @@ export type AccountsRepository = {
    * already reached: then nothing changes.
    */
   countWalletCreation(day: string, limit: number): Promise<number | undefined>;
+  saveChallenge(challenge: NewChallenge): Promise<void>;
+  /** Whether the challenge is alive at `now`. Doesn't use it up. */
+  hasChallenge(nonceHash: Uint8Array, now: Date): Promise<boolean>;
+  /**
+   * Deletes the challenge if it's alive at `now`, so it works once: of two at
+   * once, one gets `true`.
+   */
+  useChallenge(nonceHash: Uint8Array, now: Date): Promise<boolean>;
+  /** Deletes the challenges expired at `now`: how many. */
+  deleteExpiredChallenges(now: Date): Promise<number>;
+  findAccountByPasskey(
+    credentialId: Uint8Array,
+  ): Promise<StoredAccount | undefined>;
+  /**
+   * Opens a session for the account's passkey, and deletes its other passkeys
+   * with their sessions, all or nothing: two at once take turns, so one passkey
+   * is left. `false` if the passkey is no longer the account's: then nothing
+   * changes.
+   */
+  openSession(session: NewSession, account: AccountNumber): Promise<boolean>;
+  /** Whose session this is, if it still works on `today` (`YYYY-MM-DD`). */
+  findSession(
+    tokenHash: Uint8Array,
+    today: string,
+  ): Promise<AccountNumber | undefined>;
+  /**
+   * Moves the session's last day to `expiresOn` if that's later: at most one
+   * write a day.
+   */
+  extendSession(tokenHash: Uint8Array, expiresOn: string): Promise<void>;
+  closeSession(tokenHash: Uint8Array): Promise<void>;
+  /** Deletes the sessions whose last day is before `today`: how many. */
+  deleteExpiredSessions(today: string): Promise<number>;
 };
 
 /** `pg` reads `bytea` as a `Buffer`: a plain `Uint8Array`, as it was written. */
@@ -94,13 +135,17 @@ function bytes(buffer: Uint8Array): Uint8Array {
   return new Uint8Array(buffer);
 }
 
-function toAccount(row: Selectable<AccountsTable>): StoredAccount {
+function toAccountNumber(number: string): AccountNumber {
   // Postgres gives a `uuid` back lowercase, as `newAccountNumber` wrote it.
-  if (!isAccountNumber(row.number)) {
+  if (!isAccountNumber(number)) {
     throw new Error("An account number isn't a lowercase UUID");
   }
+  return number;
+}
+
+function toAccount(row: Selectable<AccountsTable>): StoredAccount {
   return {
-    number: row.number,
+    number: toAccountNumber(row.number),
     wallet_number: row.wallet_number,
     email_hmac: bytes(row.email_hmac),
     email_encrypted: bytes(row.email_encrypted),
@@ -264,6 +309,115 @@ export function createAccountsRepository(db: Db): AccountsRepository {
         .returning("count")
         .executeTakeFirst();
       return row?.count;
+    },
+
+    async saveChallenge(challenge) {
+      await db.insertInto("challenges").values(challenge).execute();
+    },
+
+    async hasChallenge(nonceHash, now) {
+      const row = await db
+        .selectFrom("challenges")
+        .select("nonce_hash")
+        .where("nonce_hash", "=", nonceHash)
+        .where("expires_at", ">", now)
+        .executeTakeFirst();
+      return row !== undefined;
+    },
+
+    async useChallenge(nonceHash, now) {
+      const { numDeletedRows } = await db
+        .deleteFrom("challenges")
+        .where("nonce_hash", "=", nonceHash)
+        .where("expires_at", ">", now)
+        .executeTakeFirstOrThrow();
+      return numDeletedRows > 0n;
+    },
+
+    async deleteExpiredChallenges(now) {
+      const { numDeletedRows } = await db
+        .deleteFrom("challenges")
+        .where("expires_at", "<=", now)
+        .executeTakeFirstOrThrow();
+      return Number(numDeletedRows);
+    },
+
+    async findAccountByPasskey(credentialId) {
+      const row = await db
+        .selectFrom("passkeys")
+        .innerJoin("accounts", "accounts.number", "passkeys.account_number")
+        .selectAll("accounts")
+        .where("passkeys.credential_id", "=", credentialId)
+        .executeTakeFirst();
+      return row && toAccount(row);
+    },
+
+    openSession(session, account) {
+      return db.transaction().execute(async (trx) => {
+        // Locked first, so two openings of one account take turns instead of
+        // each deleting the other's passkey.
+        await trx
+          .selectFrom("accounts")
+          .select("number")
+          .where("number", "=", account)
+          .forUpdate()
+          .executeTakeFirst();
+        // Locked too: `deletePasskey` doesn't take the account's lock.
+        const passkey = await trx
+          .selectFrom("passkeys")
+          .select("credential_id")
+          .where("credential_id", "=", session.credential_id)
+          .where("account_number", "=", account)
+          .forKeyShare()
+          .executeTakeFirst();
+        if (passkey === undefined) return false;
+        await trx
+          .deleteFrom("passkeys")
+          .where("account_number", "=", account)
+          .where("credential_id", "!=", session.credential_id)
+          .execute();
+        await trx.insertInto("sessions").values(session).execute();
+        return true;
+      });
+    },
+
+    async findSession(tokenHash, today) {
+      const row = await db
+        .selectFrom("sessions")
+        .innerJoin(
+          "passkeys",
+          "passkeys.credential_id",
+          "sessions.credential_id",
+        )
+        .select("passkeys.account_number")
+        .where("sessions.token_hash", "=", tokenHash)
+        .where("sessions.expires_on", ">=", today)
+        .executeTakeFirst();
+      return row && toAccountNumber(row.account_number);
+    },
+
+    async extendSession(tokenHash, expiresOn) {
+      await db
+        .updateTable("sessions")
+        .set({ expires_on: expiresOn })
+        .where("token_hash", "=", tokenHash)
+        .where("expires_on", "<", expiresOn)
+        .execute();
+    },
+
+    async closeSession(tokenHash) {
+      await db
+        .deleteFrom("sessions")
+        .where("token_hash", "=", tokenHash)
+        .execute();
+    },
+
+    async deleteExpiredSessions(today) {
+      const { numDeletedRows } = await db
+        .deleteFrom("sessions")
+        .where("expires_on", "<", today)
+        .executeTakeFirstOrThrow();
+      return Number(numDeletedRows);
     },
   };
 }

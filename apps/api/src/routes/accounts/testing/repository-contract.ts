@@ -4,6 +4,7 @@ import { type AccountNumber, newAccountNumber } from "#/lib/account-number";
 import type {
   AccountsRepository,
   NewEmailCode,
+  NewSession,
   StoredAccount,
 } from "#/routes/accounts/repository";
 
@@ -22,6 +23,11 @@ const CREDENTIAL = new Uint8Array(20).fill(6);
 const OTHER_CREDENTIAL = new Uint8Array(20).fill(7);
 const DAY = "2026-12-20";
 const NEXT_DAY = "2026-12-21";
+const PREVIOUS_DAY = "2026-12-19";
+const NONCE_HASH = new Uint8Array(32).fill(9);
+const OTHER_NONCE_HASH = new Uint8Array(32).fill(10);
+const TOKEN_HASH = new Uint8Array(32).fill(11);
+const OTHER_TOKEN_HASH = new Uint8Array(32).fill(12);
 
 function newCode(overrides: Partial<NewEmailCode> = {}): NewEmailCode {
   return {
@@ -43,6 +49,15 @@ function newAccount(overrides: Partial<StoredAccount> = {}): StoredAccount {
   };
 }
 
+function newSession(overrides: Partial<NewSession> = {}): NewSession {
+  return {
+    token_hash: TOKEN_HASH,
+    credential_id: CREDENTIAL,
+    expires_on: DAY,
+    ...overrides,
+  };
+}
+
 /**
  * What every `AccountsRepository` must do. Called inside a `describe`, with a
  * fresh, empty repository per test.
@@ -55,6 +70,9 @@ export function accountsRepositoryContract(
   beforeEach(async () => {
     ({ repository } = await setup());
   });
+
+  const find = (tokenHash = TOKEN_HASH, today = DAY) =>
+    repository.findSession(tokenHash, today);
 
   describe("email codes", () => {
     it("spends a check of a saved code and gives its hash", async () => {
@@ -388,6 +406,247 @@ export function accountsRepositoryContract(
       await expect(
         repository.countWalletCreation(DAY, 1),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe("challenges", () => {
+    beforeEach(async () => {
+      await repository.saveChallenge({
+        nonce_hash: NONCE_HASH,
+        expires_at: EXPIRES_AT,
+      });
+    });
+
+    it("has a saved challenge without using it up", async () => {
+      await expect(
+        repository.hasChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(true);
+      await expect(
+        repository.useChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(true);
+    });
+
+    it("uses a challenge once", async () => {
+      await expect(
+        repository.useChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(true);
+      await expect(
+        repository.useChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(false);
+      await expect(
+        repository.hasChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(false);
+    });
+
+    it("lets one of two at once use it", async () => {
+      const used = await Promise.all([
+        repository.useChallenge(NONCE_HASH, BEFORE_EXPIRY),
+        repository.useChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ]);
+
+      expect(used.filter(Boolean)).toHaveLength(1);
+    });
+
+    it("neither has nor uses an expired one", async () => {
+      await expect(
+        repository.hasChallenge(NONCE_HASH, EXPIRES_AT),
+      ).resolves.toBe(false);
+      await expect(
+        repository.useChallenge(NONCE_HASH, EXPIRES_AT),
+      ).resolves.toBe(false);
+    });
+
+    it("has no challenge that wasn't saved", async () => {
+      await expect(
+        repository.hasChallenge(OTHER_NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(false);
+      await expect(
+        repository.useChallenge(OTHER_NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(false);
+    });
+
+    it("deletes only the expired ones", async () => {
+      await repository.saveChallenge({
+        nonce_hash: OTHER_NONCE_HASH,
+        expires_at: new Date("2026-12-20T12:20:00.000Z"),
+      });
+
+      await expect(
+        repository.deleteExpiredChallenges(EXPIRES_AT),
+      ).resolves.toBe(1);
+      // Asked before it expired: gone, not just expired.
+      await expect(
+        repository.hasChallenge(NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(false);
+      await expect(
+        repository.hasChallenge(OTHER_NONCE_HASH, BEFORE_EXPIRY),
+      ).resolves.toBe(true);
+    });
+  });
+
+  describe("sessions", () => {
+    let account: StoredAccount;
+    let other: StoredAccount;
+
+    beforeEach(async () => {
+      account = newAccount();
+      other = newAccount({ email_hmac: OTHER_EMAIL });
+      await repository.findOrCreateAccount(account);
+      await repository.findOrCreateAccount(other);
+      await repository.savePasskey(CREDENTIAL, account.number);
+    });
+
+    it("finds an account by its passkey", async () => {
+      await expect(
+        repository.findAccountByPasskey(CREDENTIAL),
+      ).resolves.toEqual(account);
+      await expect(
+        repository.findAccountByPasskey(OTHER_CREDENTIAL),
+      ).resolves.toBeUndefined();
+    });
+
+    it("finds an open session until and including its last day", async () => {
+      await expect(
+        repository.openSession(newSession(), account.number),
+      ).resolves.toBe(true);
+
+      await expect(find(TOKEN_HASH, PREVIOUS_DAY)).resolves.toBe(
+        account.number,
+      );
+      await expect(find(TOKEN_HASH, DAY)).resolves.toBe(account.number);
+      await expect(find(TOKEN_HASH, NEXT_DAY)).resolves.toBeUndefined();
+      await expect(find(OTHER_TOKEN_HASH)).resolves.toBeUndefined();
+    });
+
+    it("moves a session's last day later, never earlier", async () => {
+      await repository.openSession(newSession(), account.number);
+
+      await repository.extendSession(TOKEN_HASH, NEXT_DAY);
+      await repository.extendSession(TOKEN_HASH, PREVIOUS_DAY);
+
+      await expect(find(TOKEN_HASH, NEXT_DAY)).resolves.toBe(account.number);
+    });
+
+    it("keeps several sessions of a passkey, and closes only one", async () => {
+      await repository.openSession(newSession(), account.number);
+      await repository.openSession(
+        newSession({ token_hash: OTHER_TOKEN_HASH }),
+        account.number,
+      );
+
+      await repository.closeSession(TOKEN_HASH);
+
+      await expect(find()).resolves.toBeUndefined();
+      await expect(find(OTHER_TOKEN_HASH)).resolves.toBe(account.number);
+    });
+
+    it("ends the account's other passkeys and their sessions on opening", async () => {
+      const extra = new Uint8Array(20).fill(8);
+      const extraToken = new Uint8Array(32).fill(13);
+      await repository.openSession(newSession(), account.number);
+      await repository.savePasskey(OTHER_CREDENTIAL, other.number);
+      await repository.openSession(
+        newSession({
+          token_hash: OTHER_TOKEN_HASH,
+          credential_id: OTHER_CREDENTIAL,
+        }),
+        other.number,
+      );
+      await repository.savePasskey(extra, account.number);
+
+      await repository.openSession(
+        newSession({ token_hash: extraToken, credential_id: extra }),
+        account.number,
+      );
+
+      await expect(find()).resolves.toBeUndefined();
+      await expect(
+        repository.hasPasskey(CREDENTIAL, account.number),
+      ).resolves.toBe(false);
+      await expect(find(extraToken)).resolves.toBe(account.number);
+      await expect(find(OTHER_TOKEN_HASH)).resolves.toBe(other.number);
+      await expect(
+        repository.hasPasskey(OTHER_CREDENTIAL, other.number),
+      ).resolves.toBe(true);
+    });
+
+    it.each([
+      ["that is gone", new Uint8Array(20).fill(8)],
+      ["of another account", OTHER_CREDENTIAL],
+    ])(
+      "opens nothing, and changes nothing, with a passkey %s",
+      async (_, credentialId) => {
+        await repository.savePasskey(OTHER_CREDENTIAL, other.number);
+        await repository.openSession(newSession(), account.number);
+
+        await expect(
+          repository.openSession(
+            newSession({
+              token_hash: OTHER_TOKEN_HASH,
+              credential_id: credentialId,
+            }),
+            account.number,
+          ),
+        ).resolves.toBe(false);
+
+        await expect(find(OTHER_TOKEN_HASH)).resolves.toBeUndefined();
+        await expect(find()).resolves.toBe(account.number);
+        await expect(
+          repository.hasPasskey(OTHER_CREDENTIAL, other.number),
+        ).resolves.toBe(true);
+      },
+    );
+
+    it("ends with one passkey when two open at once", async () => {
+      await repository.savePasskey(OTHER_CREDENTIAL, account.number);
+
+      const opened = await Promise.all([
+        repository.openSession(newSession(), account.number),
+        repository.openSession(
+          newSession({
+            token_hash: OTHER_TOKEN_HASH,
+            credential_id: OTHER_CREDENTIAL,
+          }),
+          account.number,
+        ),
+      ]);
+
+      expect(opened.filter(Boolean)).toHaveLength(1);
+      const left = await Promise.all([
+        repository.hasPasskey(CREDENTIAL, account.number),
+        repository.hasPasskey(OTHER_CREDENTIAL, account.number),
+      ]);
+      expect(left).toEqual(opened);
+    });
+
+    it("ends a passkey's sessions when it's deleted", async () => {
+      await repository.openSession(newSession(), account.number);
+
+      await repository.deletePasskey(CREDENTIAL, account.number);
+
+      await expect(find()).resolves.toBeUndefined();
+    });
+
+    it("ends the sessions of the passkeys not kept", async () => {
+      await repository.openSession(newSession(), account.number);
+      await repository.savePasskey(OTHER_CREDENTIAL, account.number);
+
+      await repository.keepOnlyPasskey(OTHER_CREDENTIAL, account.number);
+
+      await expect(find()).resolves.toBeUndefined();
+    });
+
+    it("deletes only the sessions past their last day", async () => {
+      await repository.openSession(newSession(), account.number);
+      await repository.openSession(
+        newSession({ token_hash: OTHER_TOKEN_HASH, expires_on: NEXT_DAY }),
+        account.number,
+      );
+
+      await expect(repository.deleteExpiredSessions(NEXT_DAY)).resolves.toBe(1);
+      // Asked on its last day: gone, not just expired.
+      await expect(find()).resolves.toBeUndefined();
+      await expect(find(OTHER_TOKEN_HASH)).resolves.toBe(account.number);
     });
   });
 }
