@@ -108,14 +108,21 @@ type RpcUnavailable = {
   code: string | number | undefined;
 };
 
-function rpcUnavailable(error: unknown): RpcUnavailable {
-  if (!(error instanceof StudentWalletError)) throw error;
-  return {
-    ok: false,
-    error: "rpc_unavailable",
-    operation: error.operation,
-    code: error.errorCode,
-  };
+/** A read of the chain: its failure is expected, so it's an answer. */
+async function readChain<T>(
+  operation: string,
+  call: () => Promise<T>,
+): Promise<{ ok: true; value: T } | RpcUnavailable> {
+  try {
+    return { ok: true, value: await call() };
+  } catch (error) {
+    return {
+      ok: false,
+      error: "rpc_unavailable",
+      operation,
+      code: rpcErrorCode(error),
+    };
+  }
 }
 
 export type PrepareWalletResult =
@@ -220,7 +227,7 @@ export function createStudentWalletService({
   }
 
   const readConfig = (config: Address) =>
-    attempt("read the wallet", () => fetchAccount(config));
+    readChain("read the wallet", () => fetchAccount(config));
 
   async function open(
     number: AccountNumber,
@@ -241,24 +248,20 @@ export function createStudentWalletService({
     const wallet = await findWallet(number);
     if (wallet === undefined) return { ok: false, error: "invalid_proof" };
 
-    let chain;
-    try {
-      chain = await Promise.all([
-        readConfig(wallet.config),
-        attempt("read the slot", () => getSlot()),
-      ]);
-    } catch (error) {
-      return rpcUnavailable(error);
-    }
-    const [account, slot] = chain;
-    if ((await readWallet(account)) !== null) {
+    const [account, slot] = await Promise.all([
+      readConfig(wallet.config),
+      readChain("read the slot", () => getSlot()),
+    ]);
+    if (!account.ok) return account;
+    if (!slot.ok) return slot;
+    if ((await readWallet(account.value)) !== null) {
       return { ok: false, error: "wallet_exists" };
     }
     return {
       ok: true,
       config: wallet.config,
       feePayer: feePayer.address,
-      slot,
+      slot: slot.value,
     };
   }
 
@@ -289,9 +292,11 @@ export function createStudentWalletService({
       code: sent.code,
     } as const;
     // Another request's creation may have landed, or this one after all.
+    const account = await readConfig(wallet.config);
+    if (!account.ok) return notConfirmed;
     let landed;
     try {
-      landed = await readWallet(await readConfig(wallet.config));
+      landed = await readWallet(account.value);
     } catch {
       return notConfirmed;
     }
@@ -315,17 +320,14 @@ export function createStudentWalletService({
     const wallet = await findWallet(number);
     if (wallet === undefined) return { ok: false, error: "invalid_proof" };
 
-    let chain;
-    try {
-      chain = await Promise.all([
-        readConfig(wallet.config),
-        attempt("read the slot", () => getSlot()),
-        attempt("read the blockhash", () => getLatestBlockhash()),
-      ]);
-    } catch (error) {
-      return rpcUnavailable(error);
-    }
-    const [account, currentSlot, lifetime] = chain;
+    const [account, currentSlot, lifetime] = await Promise.all([
+      readConfig(wallet.config),
+      readChain("read the slot", () => getSlot()),
+      readChain("read the blockhash", () => getLatestBlockhash()),
+    ]);
+    if (!account.ok) return account;
+    if (!currentSlot.ok) return currentSlot;
+    if (!lifetime.ok) return lifetime;
 
     const { credentialId, passkey, slot, assertion } = request;
     const check = await attempt("check the creation", () =>
@@ -336,12 +338,12 @@ export function createStudentWalletService({
         slot,
         assertion,
         token,
-        lifetime,
-        currentSlot,
+        lifetime: lifetime.value,
+        currentSlot: currentSlot.value,
       }),
     );
 
-    const existing = await readWallet(account);
+    const existing = await readWallet(account.value);
     if (existing !== null) {
       // Repeating the request after a lost answer is safe. But the signature
       // that created the wallet is public on-chain, so whoever controls the
