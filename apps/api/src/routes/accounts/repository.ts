@@ -66,6 +66,11 @@ export type AccountsRepository = {
   findAccountByEmail(emailHmac: Uint8Array): Promise<StoredAccount | undefined>;
   findAccount(number: AccountNumber): Promise<StoredAccount | undefined>;
   /**
+   * Deletes the account and its email's pending code, all or nothing. Its
+   * passkeys and their sessions go with it. `false` if it was already gone.
+   */
+  deleteAccount(number: AccountNumber): Promise<boolean>;
+  /**
    * Stores the account's passkey. `true` if stored or already this account's,
    * `false` if it's another account's: it never moves.
    */
@@ -240,6 +245,22 @@ export function createAccountsRepository(db: Db): AccountsRepository {
         .where("number", "=", number)
         .executeTakeFirst();
       return row && toAccount(row);
+    },
+
+    deleteAccount(number) {
+      return db.transaction().execute(async (trx) => {
+        const deleted = await trx
+          .deleteFrom("accounts")
+          .where("number", "=", number)
+          .returning("email_hmac")
+          .executeTakeFirst();
+        if (deleted === undefined) return false;
+        await trx
+          .deleteFrom("email_codes")
+          .where("email_hmac", "=", bytes(deleted.email_hmac))
+          .execute();
+        return true;
+      });
     },
 
     async savePasskey(credentialId, account) {

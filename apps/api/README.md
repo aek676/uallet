@@ -246,8 +246,50 @@ read the token. The API must be served under the wallet's own origin, as Vite's
 - **Ending one:** logging out ends only that session. Logging in or creating the
   wallet with another passkey ends all the sessions of the account's other
   passkeys. Deleting a passkey's row, or its account, ends that passkey's.
-- **A session never moves money:** only `GET /accounts/session` takes it, and a
-  Swig payment needs the passkey's signature.
+- **A session never moves money:** `GET /accounts/session` and
+  [deleting the account](#deleting-the-account), which also needs the passkey,
+  are all that take it, and a Swig payment needs the passkey's signature.
+
+### Deleting the account
+
+A student deletes their account with a session **and** their passkey, only with
+nothing in the wallet
+([`routes/accounts/deletion-service.ts`](src/routes/accounts/deletion-service.ts)).
+
+- `POST /accounts/deletion`
+  `{ nonce, assertion: { authenticatorData, clientDataJson, signature } }` →
+  `{ ok: true }` and clears the cookie. A `POST`, as proxies may drop the body
+  of a `DELETE`. No credential id: the key is the one the wallet has on-chain.
+  The nonce is from `POST /accounts/challenges`, and the passkey signs
+  `uallet:delete:v1:<nonce>` (`deleteAccountChallenge`), so a login's signature
+  deletes nothing, nor this one logs in.
+- In the order checked: 400 `invalid_body`; 401 `invalid_session` (no session);
+  429 `rate_limited`; 400 `challenge_expired`; 401 `invalid_session` (the
+  account is gone); 503 `rpc_unavailable`; 409 `no_wallet`; 400
+  `invalid_signature` (not the wallet's passkey, or without fingerprint, face or
+  PIN); 503 `rpc_unavailable` or 409 `balance_not_zero`.
+- **The balance** is `PAYMENT_TOKEN`'s in the wallet's associated token account,
+  at `confirmed`, read after the signature so it's as late as possible. No
+  account is zero; one that isn't the wallet's token account is a 500, never
+  zero. The challenge is used up only after it, so after a 503 or a 409 the same
+  signature works.
+- **Erased**, in one transaction: the account (the encrypted email, its HMAC and
+  number), its passkey's row, every session and the email's pending code. No
+  other table says whose anything is: charges name no payer. An email proof
+  still alive opens nothing, and signing up again with the same email gives
+  another account, so another wallet.
+- **Stays:** the wallet and its payments, on Solana, and the passkey, on the
+  student's device.
+
+Known limits:
+
+- Money that arrives between the balance read and the deletion stays in a wallet
+  with no account, out of reach.
+- Only `PAYMENT_TOKEN` is checked: other tokens, or SOL sent by hand, are lost.
+- Deleting and signing up again costs the fee payer a new wallet each time,
+  bounded by the email code limits and the daily cap of wallets.
+- A student who never finished the sign-up can't log in, so can't delete their
+  (encrypted) email.
 
 ## Payments and charges
 
@@ -318,6 +360,7 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
 - `POST /accounts/challenges` has one bucket for everybody (`challenges`), and
   `GET /accounts/session` one per account (`studentSession`).
   `DELETE /accounts/session` has none: it only deletes a row.
+  `POST /accounts/deletion` has one per account (`accountDeletion`).
 - **Email codes are also spent in the service**: there's no verified address
   before the code, so it spends their buckets once the email is valid
   (`createEmailCodeBudget`): one code a minute and 5 an hour per email (keyed by

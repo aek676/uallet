@@ -9,5 +9,7 @@ Account rules the API and the wallet share. No UI, no network, no texts.
   API uses it as is and answers `invalid_email`; the wallet's form passes its
   texts as functions, so they follow the language.
 - `passkey-challenge`: `loginChallenge(nonce)`, the bytes a passkey signs to log
-  in (`uallet:login:v1:<nonce>`). The app builds them from the API's nonce, and
-  they can't pass for a payment's challenge.
+  in (`uallet:login:v1:<nonce>`), and `deleteAccountChallenge(nonce)`, those it
+  signs to delete the account (`uallet:delete:v1:<nonce>`). The app builds them
+  from the API's nonce; neither passes for the other, nor for a payment's
+  challenge.

@@ -259,6 +259,11 @@ sequenceDiagram
   A-->>W: { address, email } and the session cookie
 ```
 
+- **Deleting the account** takes the session and the passkey's signature of
+  another text (`deleteAccountChallenge`), and only with a zero balance: the
+  account and its email are erased, what's on Solana stays
+  ([api README](../apps/api/README.md#deleting-the-account)).
+
 The session isn't a signed token but a random one in an `HttpOnly` cookie,
 stored hashed, so it can be ended. It never moves money. What the passkey signs,
 the cookie and how a session ends: the

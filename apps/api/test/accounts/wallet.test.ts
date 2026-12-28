@@ -40,6 +40,7 @@ import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
 import { createAccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
+import { unusedDeletion } from "#/routes/accounts/testing/unused-wallet-deps";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 import { createMigratedTestDatabase } from "#test/database";
 import { lastCodeTo } from "#test/mailpit";
@@ -142,6 +143,7 @@ describe("from the email to the wallet", () => {
         token: PAYMENT_TOKEN,
       }),
       sessions,
+      deletion: unusedDeletion,
       studentCookie,
       studentAuth: studentAuth(studentCookie, sessions.findSession),
       emailProofAuth: emailProofAuth(proofs),

@@ -35,6 +35,7 @@ import { accountsRoutes } from "#/routes/accounts/index";
 import type { AccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
+import { unusedDeletion } from "#/routes/accounts/testing/unused-wallet-deps";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 
 const NOW = new Date("2026-12-20T12:00:00Z");
@@ -113,6 +114,7 @@ async function setup({
       token: PAYMENT_TOKEN,
     }),
     sessions,
+    deletion: unusedDeletion,
     studentCookie,
     studentAuth: studentAuth(studentCookie, sessions.findSession),
     emailProofAuth: emailProofAuth(proofs),

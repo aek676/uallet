@@ -6,6 +6,10 @@ import { errorResponses } from "#/plugins/error-responses";
 import type { RateLimitPlugin } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import type { StudentAuth, StudentCookie } from "#/plugins/student-auth";
+import {
+  type AccountDeletionService,
+  parseDeletionRequest,
+} from "#/routes/accounts/deletion-service";
 import { AccountsModel } from "#/routes/accounts/model";
 import type { AccountsService } from "#/routes/accounts/service";
 import {
@@ -21,6 +25,7 @@ export type AccountsRoutesDeps = {
   accounts: AccountsService;
   wallets: StudentWalletService;
   sessions: StudentSessionService;
+  deletion: AccountDeletionService;
   studentCookie: StudentCookie;
   studentAuth: StudentAuth;
   emailProofAuth: EmailProofAuth;
@@ -38,6 +43,7 @@ export function accountsRoutes({
   accounts,
   wallets,
   sessions,
+  deletion,
   studentCookie,
   studentAuth,
   emailProofAuth,
@@ -329,5 +335,52 @@ export function accountsRoutes({
         return { ok: true as const };
       },
       { response: { 200: AccountsModel.sessionClosed } },
+    )
+    .post(
+      // A POST, not a `DELETE` with a body, which proxies may drop.
+      "/deletion",
+      async ({ account, body, cookie, log, status }) => {
+        const request = parseDeletionRequest(body);
+        if (request === undefined) {
+          return status(400, { error: "invalid_body" as const });
+        }
+
+        const result = await deletion.deleteAccount(account, request);
+        if (!result.ok) {
+          switch (result.error) {
+            case "challenge_expired":
+            case "invalid_signature":
+              return status(400, { error: result.error });
+            case "invalid_session":
+              return status(401, { error: result.error });
+            case "no_wallet":
+            case "balance_not_zero":
+              return status(409, { error: result.error });
+            case "rpc_unavailable":
+              log.warn(
+                { operation: result.operation, code: result.code },
+                "Couldn't read the chain",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+        // Nothing else: nothing that says whose it was.
+        log.info("Account deleted");
+        studentCookie.clear(cookie);
+        return { ok: true as const };
+      },
+      {
+        student: true,
+        rateLimit: ["accountDeletion"],
+        body: AccountsModel.deletionBody,
+        response: {
+          200: AccountsModel.deleted,
+          400: AccountsModel.deletionInvalid,
+          401: AccountsModel.invalidSession,
+          409: AccountsModel.deletionConflict,
+          429: AccountsModel.rateLimited,
+          503: AccountsModel.walletUnavailable,
+        },
+      },
     );
 }

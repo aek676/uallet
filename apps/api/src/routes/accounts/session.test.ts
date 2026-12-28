@@ -33,7 +33,10 @@ import { accountsRoutes } from "#/routes/accounts/index";
 import type { AccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
-import { unusedWallets } from "#/routes/accounts/testing/unused-wallet-deps";
+import {
+  unusedDeletion,
+  unusedWallets,
+} from "#/routes/accounts/testing/unused-wallet-deps";
 
 const NOW = new Date("2026-12-20T12:00:00Z");
 const EMAIL = "ana@inlumine.ual.es";
@@ -120,6 +123,7 @@ async function setup({
     accounts: {} as AccountsService,
     wallets: unusedWallets,
     sessions,
+    deletion: unusedDeletion,
     studentCookie,
     studentAuth: studentAuth(studentCookie, sessions.findSession),
     emailProofAuth: emailProofAuth(createEmailProofs(KEY)),

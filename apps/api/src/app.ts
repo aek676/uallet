@@ -36,6 +36,7 @@ import {
   createStudentCookie,
   studentAuth as createStudentAuth,
 } from "#/plugins/student-auth";
+import { createAccountDeletionService } from "#/routes/accounts/deletion-service";
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
 import { createAccountsService } from "#/routes/accounts/service";
@@ -127,6 +128,12 @@ export const app = new Elysia()
       accounts,
       wallets: studentWallets,
       sessions: studentSessions,
+      deletion: createAccountDeletionService({
+        accounts: accountsRepository,
+        walletAddresses,
+        fetchAccount,
+        token: PAYMENT_TOKEN,
+      }),
       studentCookie,
       studentAuth: createStudentAuth(
         studentCookie,
