@@ -141,10 +141,10 @@ today's: the wallet builds and signs first, and the API checks, signs and sends
 
 ## Creating a student's wallet
 
-Built in the API, but no app uses it yet (#52). A student who has typed their
-email's code gets a passkey wallet, guarded by the university, in one step.
-Routes and numbers: the
-[api README](../apps/api/README.md#creating-a-students-wallet).
+The wallet's [sign-up](../apps/wallet/README.md#signing-up) uses it, behind a
+setting that is off by default (#52). A student who has typed their email's code
+gets a passkey wallet, guarded by the university, in one step. Routes and
+numbers: the [api README](../apps/api/README.md#creating-a-students-wallet).
 
 ```mermaid
 sequenceDiagram
