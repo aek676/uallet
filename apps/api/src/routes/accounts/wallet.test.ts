@@ -283,6 +283,8 @@ async function refused(
   return response;
 }
 
+const zeros = (length: number) => base64Url(new Uint8Array(length));
+
 const changed = async (
   { student }: Awaited<ReturnType<typeof setup>>,
   change: (body: Awaited<ReturnType<typeof bodyFor>>) => object,
@@ -351,13 +353,29 @@ describe("POST /accounts/wallet", () => {
       ["the other alphabet", () => ({ credentialId: "a+b/" })],
       ["a credential id too long", () => ({ credentialId: "A".repeat(1366) })],
       ["an empty credential id", () => ({ credentialId: "" })],
-      ["a short public key", () => ({ publicKey: "AAAA" })],
+      ["a public key too short", () => ({ publicKey: zeros(32) })],
+      ["a public key too long", () => ({ publicKey: zeros(34) })],
       ["a slot that isn't decimal", () => ({ slot: "0x10" })],
       ["a slot beyond a u64", () => ({ slot: "9".repeat(20) })],
       ["no assertion", () => ({ assertion: undefined })],
     ])("invalid_body: %s", async (_name, change) => {
       await expect(
         refused((context) => changed(context, change)),
+      ).resolves.toEqual(failure(400, "invalid_body"));
+    });
+
+    it.each([
+      ["authenticator data too long", { authenticatorData: zeros(196) }],
+      ["client data too long", { clientDataJson: zeros(1025) }],
+      ["a signature too short", { signature: zeros(63) }],
+      ["a signature too long", { signature: zeros(65) }],
+    ])("invalid_body: %s", async (_name, field) => {
+      await expect(
+        refused((context) =>
+          changed(context, ({ assertion }) => ({
+            assertion: { ...assertion, ...field },
+          })),
+        ),
       ).resolves.toEqual(failure(400, "invalid_body"));
     });
 

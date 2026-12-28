@@ -55,8 +55,8 @@ export function readPasskeyAssertion(
 const RAW_CLIENT_DATA_JSON = 2;
 
 // The program's limits, in bytes.
-const MAX_AUTHENTICATOR_DATA = 195;
-const MAX_CLIENT_DATA_JSON = 1024;
+export const MAX_AUTHENTICATOR_DATA = 195;
+export const MAX_CLIENT_DATA_JSON = 1024;
 
 const webAuthnPayloadCodec = getStructCodec([
   ["kind", getU16Codec()],

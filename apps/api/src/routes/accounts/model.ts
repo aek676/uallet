@@ -1,6 +1,10 @@
 import { t, type UnwrapSchema } from "elysia";
 
 import { LOCALES } from "@repo/i18n/locales";
+import {
+  MAX_AUTHENTICATOR_DATA,
+  MAX_CLIENT_DATA_JSON,
+} from "@repo/payments/webauthn";
 
 import { errorResponse } from "#/plugins/error-responses";
 
@@ -9,9 +13,13 @@ const email = t.String({ maxLength: 254 });
 
 const locale = t.UnionEnum(LOCALES, { default: undefined });
 
-/** Base64url without padding, of at most `max` characters. */
-const base64Url = (min: number, max: number) =>
-  t.String({ minLength: min, maxLength: max, pattern: "^[A-Za-z0-9_-]+$" });
+/** Base64url without padding, of `min` to `max` bytes. */
+const base64Url = (min: number, max = min) =>
+  t.String({
+    minLength: Math.ceil((min * 4) / 3),
+    maxLength: Math.ceil((max * 4) / 3),
+    pattern: "^[A-Za-z0-9_-]+$",
+  });
 
 /** A slot in decimal: at most 19 digits, so it fits in the `u64` signed. */
 const slot = t.String({ pattern: "^(0|[1-9][0-9]{0,18})$" });
@@ -33,17 +41,15 @@ export const AccountsModel = {
   rateLimited: errorResponse(["rate_limited"]),
   wallet: t.Object({ config: t.String(), feePayer: t.String(), slot }),
   walletBody: t.Object({
-    // 1 to 1023 bytes.
-    credentialId: base64Url(2, 1364),
-    // 33 bytes.
-    publicKey: base64Url(44, 44),
+    // WebAuthn's limit.
+    credentialId: base64Url(1, 1023),
+    publicKey: base64Url(33),
     slot,
     assertion: t.Object({
-      // Swig's limits: at most 195 and 1024 bytes.
-      authenticatorData: base64Url(2, 260),
-      clientDataJson: base64Url(2, 1366),
-      // 64 bytes: `r` then `s`, with the low `s`.
-      signature: base64Url(86, 86),
+      authenticatorData: base64Url(1, MAX_AUTHENTICATOR_DATA),
+      clientDataJson: base64Url(1, MAX_CLIENT_DATA_JSON),
+      // `r` then `s`, with the low `s`.
+      signature: base64Url(64),
     }),
   }),
   walletSession: t.Object({
