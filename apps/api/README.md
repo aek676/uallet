@@ -330,6 +330,9 @@ export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> 
 }, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse, 402: PaymentModel.insufficientFunds } })
 ```
 
+- Unexpected failures are thrown. The `errorResponses` plugin answers them 500
+  `internal_error`, because Elysia would send the error's message; the request
+  log keeps the error.
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
   `src/app.ts` passes the real ones, tests their own.
 - A job is a `cron` (`@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`:

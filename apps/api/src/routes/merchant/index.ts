@@ -1,6 +1,8 @@
 import { Elysia } from "elysia";
 
+import { errorResponses } from "#/plugins/error-responses";
 import type { MerchantAuth } from "#/plugins/merchant-auth";
+import { requestLogging } from "#/plugins/request-logging";
 import { MerchantModel } from "#/routes/merchant/model";
 
 export type MerchantRoutesDeps = {
@@ -9,6 +11,8 @@ export type MerchantRoutesDeps = {
 
 export function merchantRoutes({ merchantAuth }: MerchantRoutesDeps) {
   return new Elysia({ prefix: "/merchant" })
+    .use(requestLogging)
+    .use(errorResponses)
     .use(merchantAuth)
     .get(
       "/me",

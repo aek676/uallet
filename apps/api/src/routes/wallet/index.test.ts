@@ -1,6 +1,7 @@
 import { address } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { log } from "#/lib/logger";
 import { createSessionTokens, type SessionTokens } from "#/lib/session-token";
 import { sessionAuth } from "#/plugins/session-auth";
 import { walletRoutes } from "#/routes/wallet/index";
@@ -14,6 +15,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -88,5 +90,24 @@ describe("GET /wallet/me", () => {
     const signer = createSessionTokens({ key: setup.key, kind: "merchant" });
 
     expect(await getMe(setup, { signer })).toEqual(unauthorized);
+  });
+
+  it("doesn't answer with an unexpected error's message, but logs it", async () => {
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const setup = makeApp();
+    const cause = new Error("a secret");
+    vi.spyOn(setup.sessions, "verify").mockRejectedValueOnce(cause);
+
+    expect(await getMe(setup)).toEqual({
+      status: 500,
+      body: { error: "internal_error" },
+    });
+    // The request's line is logged after the response.
+    await vi.waitFor(() => {
+      expect(error).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 500, err: cause }),
+        "Request failed",
+      );
+    });
   });
 });
