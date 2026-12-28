@@ -1,5 +1,9 @@
 import { useId, useState } from "react";
 
+import {
+  EMAIL_CODE_LENGTH,
+  EMAIL_CODE_RESEND_MS,
+} from "@repo/accounts/email-code";
 import { isApiError } from "@repo/api-client/errors";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -23,15 +27,10 @@ import {
   checkCodeErrorText,
   sendCodeErrorText,
 } from "#/features/sign-up/utils/sign-up-errors";
-import {
-  type CodeScreen as CodeScreenState,
-  RESEND_AFTER_MS,
-} from "#/features/sign-up/utils/sign-up-state";
+import type { CodeScreen as CodeScreenState } from "#/features/sign-up/utils/sign-up-state";
 import { formatCountdown } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { getLocale } from "#/paraglide/runtime.js";
-
-const CODE_LENGTH = 6;
 
 type CodeScreenProps = {
   screen: CodeScreenState;
@@ -133,7 +132,7 @@ function TypeCode({
   const hintId = `${id}-hint`;
   const [code, setCode] = useState("");
   const send = useSendCode(dispatch);
-  const wait = useSecondsUntil(codeSentAt + RESEND_AFTER_MS);
+  const wait = useSecondsUntil(codeSentAt + EMAIL_CODE_RESEND_MS);
   const check = useCheckEmailCode({
     onSuccess: ({ token }) => dispatch({ type: "code-accepted", proof: token }),
     // A wrong code is typed again; on anything else it may be the right one.
@@ -144,7 +143,7 @@ function TypeCode({
   useFocusOnMount("main input");
 
   function submit(typed: string) {
-    if (typed.length !== CODE_LENGTH || check.isPending) return;
+    if (typed.length !== EMAIL_CODE_LENGTH || check.isPending) return;
     send.reset();
     check.mutate({ email, code: typed });
   }
@@ -169,7 +168,7 @@ function TypeCode({
           type="submit"
           form={formId}
           size="xl"
-          disabled={code.length !== CODE_LENGTH || check.isPending}
+          disabled={code.length !== EMAIL_CODE_LENGTH || check.isPending}
         >
           {check.isPending && <Spinner aria-hidden />}
           {m.continue()}
@@ -189,7 +188,7 @@ function TypeCode({
         </label>
         <InputOTP
           id={codeId}
-          maxLength={CODE_LENGTH}
+          maxLength={EMAIL_CODE_LENGTH}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="^[0-9]*$"
@@ -206,7 +205,7 @@ function TypeCode({
           aria-describedby={error ? errorId : hintId}
         >
           <InputOTPGroup>
-            {Array.from({ length: CODE_LENGTH }, (_, index) => (
+            {Array.from({ length: EMAIL_CODE_LENGTH }, (_, index) => (
               <InputOTPSlot
                 key={index}
                 index={index}

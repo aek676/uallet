@@ -1,9 +1,10 @@
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
+import { EMAIL_CODE_RESEND_MS } from "@repo/accounts/email-code";
+
 import {
   passkeyOf,
-  RESEND_AFTER_MS,
   type SignUpEvent,
   signUpReducer,
   type SignUpState,
@@ -138,13 +139,13 @@ describe("signUpReducer", () => {
     const reuse = (email: string, now: number) =>
       run([{ type: "code-reused", email, now }], back);
 
-    expect(reuse(EMAIL, RESEND_AFTER_MS).screen).toEqual({
+    expect(reuse(EMAIL, EMAIL_CODE_RESEND_MS).screen).toEqual({
       step: "code",
       email: EMAIL,
       codeSentAt: 1,
       notice: null,
     });
-    expect(reuse(EMAIL, 1 + RESEND_AFTER_MS)).toBe(back);
+    expect(reuse(EMAIL, 1 + EMAIL_CODE_RESEND_MS)).toBe(back);
     expect(reuse(OTHER, 2)).toBe(back);
   });
 

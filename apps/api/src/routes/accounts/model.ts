@@ -1,5 +1,6 @@
 import { t, type UnwrapSchema } from "elysia";
 
+import { EMAIL_CODE_LENGTH } from "@repo/accounts/email-code";
 import { LOCALES } from "@repo/i18n/locales";
 import {
   MAX_AUTHENTICATOR_DATA,
@@ -10,6 +11,8 @@ import { errorResponse } from "#/plugins/error-responses";
 
 /** RFC 5321's longest address: the service checks the rest. */
 const email = t.String({ maxLength: 254 });
+
+const code = t.String({ pattern: `^[0-9]{${EMAIL_CODE_LENGTH}}$` });
 
 const locale = t.UnionEnum(LOCALES, { default: undefined });
 
@@ -29,7 +32,7 @@ export const AccountsModel = {
   codeResponse: t.Object({ expiresAt: t.String() }),
   codeInvalid: errorResponse(["invalid_body", "invalid_email"]),
   codeUnavailable: errorResponse(["email_unavailable"]),
-  checkBody: t.Object({ email, code: t.String({ pattern: "^[0-9]{6}$" }) }),
+  checkBody: t.Object({ email, code }),
   checkResponse: t.Object({ token: t.String(), expiresAt: t.String() }),
   checkInvalid: errorResponse([
     "invalid_body",

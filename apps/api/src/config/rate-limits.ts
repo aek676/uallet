@@ -1,3 +1,5 @@
+import { EMAIL_CODE_RESEND_MS } from "@repo/accounts/email-code";
+
 import type { RateLimit } from "#/lib/rate-limit";
 
 export type RateLimitRule = RateLimit & {
@@ -14,7 +16,7 @@ export const RATE_LIMITS = {
   buildsPerCharge: { burst: 20, refillMs: 30_000, per: "charge" },
   charges: { burst: 30, refillMs: 2_000, per: "address" },
   sponsoredPayments: { burst: 60, refillMs: 1_000, per: "all" },
-  emailCodeResend: { burst: 1, refillMs: 60_000, per: "email" },
+  emailCodeResend: { burst: 1, refillMs: EMAIL_CODE_RESEND_MS, per: "email" },
   emailCodesPerEmail: { burst: 5, refillMs: 12 * 60_000, per: "email" },
   emailCodesSent: { burst: 60, refillMs: 1_000, per: "all" },
   emailCodeChecks: { burst: 120, refillMs: 500, per: "all" },

@@ -1,11 +1,10 @@
 import type { Address } from "@solana/kit";
 
+import { EMAIL_CODE_RESEND_MS } from "@repo/accounts/email-code";
+
 import type { CreationFailure } from "#/features/sign-up/utils/sign-up-errors";
 import type { WalletBody } from "#/features/sign-up/utils/wallet-body";
 import type { Passkey } from "#/lib/passkey";
-
-/** The API sends one code a minute per email. */
-export const RESEND_AFTER_MS = 60_000;
 
 /** The last code sent and not used yet. In memory only. */
 export type SentCode = { email: string; at: number };
@@ -19,7 +18,7 @@ export function sentRecently(
   email: string,
   now: number,
 ): sent is SentCode {
-  return sent?.email === email && now - sent.at < RESEND_AFTER_MS;
+  return sent?.email === email && now - sent.at < EMAIL_CODE_RESEND_MS;
 }
 
 /** A passkey of this sign-up, tied to the email it was created for. */
