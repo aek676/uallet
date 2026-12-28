@@ -5,6 +5,7 @@ import {
   decodeWebAuthnPayload,
   encodeWebAuthnPayload,
   readPasskeyAssertion,
+  readPasskeyPublicKey,
 } from "./webauthn";
 
 const authenticatorData = new Uint8Array(37).fill(7);
@@ -33,6 +34,49 @@ describe("readPasskeyAssertion", () => {
       clientDataJson,
       signature: low.toBytes("compact"),
     });
+  });
+});
+
+async function exportKey(algorithm: EcKeyGenParams) {
+  const { publicKey } = await crypto.subtle.generateKey(algorithm, true, [
+    "sign",
+    "verify",
+  ]);
+  return {
+    spki: await crypto.subtle.exportKey("spki", publicKey),
+    point: new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)),
+  };
+}
+
+describe("readPasskeyPublicKey", () => {
+  it("compresses a P-256 key", async () => {
+    const { spki, point } = await exportKey({
+      name: "ECDSA",
+      namedCurve: "P-256",
+    });
+
+    expect(readPasskeyPublicKey({ getPublicKey: () => spki })).toEqual(
+      p256.Point.fromBytes(point).toBytes(true),
+    );
+  });
+
+  it("refuses a key of another curve", async () => {
+    const { spki } = await exportKey({ name: "ECDSA", namedCurve: "P-384" });
+
+    expect(readPasskeyPublicKey({ getPublicKey: () => spki })).toBeUndefined();
+  });
+
+  it("refuses a point that isn't on the curve", async () => {
+    const { spki } = await exportKey({ name: "ECDSA", namedCurve: "P-256" });
+    const broken = new Uint8Array(spki).fill(1, 30);
+
+    expect(
+      readPasskeyPublicKey({ getPublicKey: () => broken.buffer }),
+    ).toBeUndefined();
+  });
+
+  it("refuses a key the browser can't read", () => {
+    expect(readPasskeyPublicKey({ getPublicKey: () => null })).toBeUndefined();
   });
 });
 
