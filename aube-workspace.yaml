@@ -138,6 +138,9 @@ packageExtensions:
   "@tanstack/react-router-devtools":
     peerDependencies:
       "@types/react": "*"
+  input-otp:
+    peerDependencies:
+      "@types/react": "*"
 
 # Reviewed install scripts that aren't needed.
 allowBuilds:

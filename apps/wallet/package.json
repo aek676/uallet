@@ -63,6 +63,7 @@
     "tsrs": "catalog:lint",
     "typescript": "catalog:build",
     "vite": "catalog:build",
-    "vitest": "catalog:test"
+    "vitest": "catalog:test",
+    "vitest-browser-react": "catalog:test"
   }
 }
