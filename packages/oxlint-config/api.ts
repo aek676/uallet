@@ -145,7 +145,7 @@ const NO_ELYSIA_VALUES: Pattern = {
   regex: "^(elysia|@elysiajs/[^/]+|@elysia/[^/]+)(/|$)",
   allowTypeImports: true,
   message:
-    "Services and src/lib don't depend on HTTP: return errors as values and map them to `status()` in the route.",
+    "Only a feature's index.ts and model.ts, and src/plugins, depend on HTTP: return errors as values and map them to `status()` in the route.",
 };
 const NO_INLINE_SCHEMAS: Pattern = {
   regex: "^elysia$",
@@ -212,20 +212,18 @@ export function apiBoundaries(configUrl: string): OxlintConfig {
           ),
         ];
         return [
+          // Only the routes and their schemas depend on Elysia.
           {
             files: [`src/routes/${feature}/**`],
-            rules: restrict(featurePatterns),
+            rules: restrict([...featurePatterns, NO_ELYSIA_VALUES]),
           },
           {
             files: [`src/routes/${feature}/index.ts`],
             rules: restrict([...featurePatterns, NO_INLINE_SCHEMAS]),
           },
           {
-            files: [
-              `src/routes/${feature}/service.ts`,
-              `src/routes/${feature}/repository.ts`,
-            ],
-            rules: restrict([...featurePatterns, NO_ELYSIA_VALUES]),
+            files: [`src/routes/${feature}/model.ts`],
+            rules: restrict(featurePatterns),
           },
         ];
       }),
