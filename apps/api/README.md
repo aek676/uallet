@@ -175,9 +175,8 @@ sends. If it isn't confirmed, it reads the chain once more before answering.
   `~/.config/uallet/guardian-devnet.json`, which the API never reads and #109
   will use.
 - **Logs** never carry anything that leads to a student: no address, key,
-  credential id or signature, nor the RPC's or Postgres' errors. An unexpected
-  failure is rethrown as a `StudentWalletError` with only the operation and the
-  error's code or name.
+  credential id or signature, nor the RPC's or Postgres' messages. An unexpected
+  failure is just thrown: `log` leaves those out of [every error](#code).
 
 ## Sessions
 
@@ -246,8 +245,50 @@ read the token. The API must be served under the wallet's own origin, as Vite's
 - **Ending one:** logging out ends only that session. Logging in or creating the
   wallet with another passkey ends all the sessions of the account's other
   passkeys. Deleting a passkey's row, or its account, ends that passkey's.
-- **A session never moves money:** only `GET /accounts/session` takes it, and a
-  Swig payment needs the passkey's signature.
+- **A session never moves money:** `GET /accounts/session` and
+  [deleting the account](#deleting-the-account), which also needs the passkey,
+  are all that take it, and a Swig payment needs the passkey's signature.
+
+### Deleting the account
+
+A student deletes their account with a session **and** their passkey, only with
+nothing in the wallet
+([`routes/accounts/deletion-service.ts`](src/routes/accounts/deletion-service.ts)).
+
+- `POST /accounts/deletion`
+  `{ nonce, assertion: { authenticatorData, clientDataJson, signature } }` →
+  `{ ok: true }` and clears the cookie. A `POST`, as proxies may drop the body
+  of a `DELETE`. No credential id: the key is the one the wallet has on-chain.
+  The nonce is from `POST /accounts/challenges`, and the passkey signs
+  `uallet:delete:v1:<nonce>` (`deleteAccountChallenge`), so a login's signature
+  deletes nothing, nor this one logs in.
+- In the order checked: 400 `invalid_body`; 401 `invalid_session` (no session);
+  429 `rate_limited`; 400 `challenge_expired`; 401 `invalid_session` (the
+  account is gone); 503 `rpc_unavailable`; 409 `no_wallet`; 400
+  `invalid_signature` (not the wallet's passkey, or without fingerprint, face or
+  PIN); 503 `rpc_unavailable` or 409 `balance_not_zero`.
+- **The balance** is `PAYMENT_TOKEN`'s in the wallet's associated token account,
+  at `confirmed`, read after the signature so it's as late as possible. No
+  account is zero; one that isn't the wallet's token account is a 500, never
+  zero. The challenge is used up only after it, so after a 503 or a 409 the same
+  signature works.
+- **Erased**, in one transaction: the account (the encrypted email, its HMAC and
+  number), its passkey's row, every session and the email's pending code. No
+  other table says whose anything is: charges name no payer. An email proof
+  still alive opens nothing, and signing up again with the same email gives
+  another account, so another wallet.
+- **Stays:** the wallet and its payments, on Solana, and the passkey, on the
+  student's device.
+
+Known limits:
+
+- Money that arrives between the balance read and the deletion stays in a wallet
+  with no account, out of reach.
+- Only `PAYMENT_TOKEN` is checked: other tokens, or SOL sent by hand, are lost.
+- Deleting and signing up again costs the fee payer a new wallet each time,
+  bounded by the email code limits and the daily cap of wallets.
+- A student who never finished the sign-up can't log in, so can't delete their
+  (encrypted) email.
 
 ## Payments and charges
 
@@ -318,6 +359,7 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
 - `POST /accounts/challenges` has one bucket for everybody (`challenges`), and
   `GET /accounts/session` one per account (`studentSession`).
   `DELETE /accounts/session` has none: it only deletes a row.
+  `POST /accounts/deletion` has one per account (`accountDeletion`).
 - **Email codes are also spent in the service**: there's no verified address
   before the code, so it spends their buckets once the email is valid
   (`createEmailCodeBudget`): one code a minute and 5 an hour per email (keyed by
@@ -377,6 +419,14 @@ Layers and boundaries are enforced by
 [`@repo/oxlint-config/api`](../../packages/oxlint-config/README.md):
 `src/routes/<name>/{index,model,service,repository}.ts`, shared
 `config`/`lib`/`plugins`, composed in `src/app.ts`, started in `src/index.ts`.
+When a feature's service grows too big, split it in the same folder into one
+`<use-case>-service.ts` each, as in `routes/accounts`, with a test file per use
+case. Helpers that several of them share go in the feature's own `lib/`, and
+move to `src/lib` when another feature needs them. A part becomes a feature
+inside the feature only when it has its own tables, repository and routes, and
+shares no transaction with the rest. Only `index.ts` and `model.ts` import
+Elysia.
+
 Services return expected failures as values and the route maps them to
 `status()`:
 
@@ -415,9 +465,10 @@ export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> 
   [`elysiajs` skill](../../.agents/skills/elysiajs) describes 2.0.
 - Log with `log` from `#/lib/logger` ([pino](https://getpino.io)) or `ctx.log`
   (carries `reqId`), data first, message second, errors under `err`; never
-  `console`, never secrets. `log` serializes errors with `serializeError`
-  because pino's throws on frozen errors such as `SolanaError`
-  ([pinojs/pino-std-serializers#216](https://github.com/pinojs/pino-std-serializers/pull/216)).
+  `console`, never secrets. `log` writes only an error's type, name, code, RPC
+  HTTP status and stack frames, and its causes' (`serializeError`): never its
+  message or other properties, which can carry a row's values or addresses. What
+  a message would say and is safe goes in the data or in the log's own message.
 - Strict lint: warnings and unused disable comments fail. Disable a rule only on
   the line, naming it and why
   (`// oxlint-disable-next-line no-await-in-loop -- each transfer needs the previous blockhash`).

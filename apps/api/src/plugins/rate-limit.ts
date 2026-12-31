@@ -36,6 +36,7 @@ export function createRateLimiters(
     challenges: limiter("challenges"),
     studentLogin: limiter("studentLogin"),
     studentSession: limiter("studentSession"),
+    accountDeletion: limiter("accountDeletion"),
   };
 }
 

@@ -161,6 +161,20 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       return Promise.resolve(account && copyAccount(account));
     },
 
+    deleteAccount(number) {
+      const entry = [...accounts].find(
+        ([, stored]) => stored.number === number,
+      );
+      if (entry === undefined) return Promise.resolve(false);
+      const [emailKey] = entry;
+      accounts.delete(emailKey);
+      codes.delete(emailKey);
+      for (const [key, owner] of passkeys) {
+        if (owner === number) removePasskey(key);
+      }
+      return Promise.resolve(true);
+    },
+
     savePasskey(credentialId, account) {
       const owner = passkeys.get(keyOf(credentialId));
       if (owner !== undefined) return Promise.resolve(owner === account);

@@ -5,7 +5,6 @@ import { studentEmailSchema } from "@repo/accounts/student-email";
 import type { Locale } from "@repo/i18n/locales";
 
 import { newAccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import { codeEmail } from "#/lib/email/code-email";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
 import type { EmailProof, EmailProofs } from "#/lib/email/proof";
@@ -51,7 +50,7 @@ export function generateCode(): string {
     .padStart(EMAIL_CODE_LENGTH, "0");
 }
 
-export type AccountsServiceDeps = {
+export type EmailCodeServiceDeps = {
   accounts: AccountsRepository;
   emailCrypto: EmailCrypto;
   emailSender: EmailSender;
@@ -61,7 +60,7 @@ export type AccountsServiceDeps = {
   generateCode?: () => string;
 };
 
-export function createAccountsService({
+export function createEmailCodeService({
   accounts,
   emailCrypto,
   emailSender,
@@ -69,7 +68,7 @@ export function createAccountsService({
   codeBudget,
   checkBudget,
   generateCode: newCode = generateCode,
-}: AccountsServiceDeps) {
+}: EmailCodeServiceDeps) {
   /**
    * Replaces any earlier code. Answers the same whether the email has an
    * account or not, so nobody can find out who has one.
@@ -169,8 +168,7 @@ export function createAccountsService({
       wallet_number: 1,
       email_hmac: emailHmac,
       email_encrypted: emailCrypto.encryptEmail(email, emailHmac),
-      // The day, never the time.
-      created_on: utcDay(new Date()),
+      created_on: Temporal.Now.plainDateISO("UTC").toString(),
     });
     return {
       ok: true,
@@ -186,4 +184,4 @@ export function createAccountsService({
   };
 }
 
-export type AccountsService = ReturnType<typeof createAccountsService>;
+export type EmailCodeService = ReturnType<typeof createEmailCodeService>;

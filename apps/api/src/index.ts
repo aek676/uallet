@@ -4,9 +4,9 @@ import "varlock/auto-load";
 import { cron } from "@elysiajs/cron";
 
 import {
-  accounts,
   app,
   closeDependencies,
+  emailCodes,
   feePayer,
   studentSessions,
 } from "#/app";
@@ -46,7 +46,7 @@ const server = app
       run: () =>
         deleteExpired({
           deletions: {
-            "email codes": accounts.deleteExpiredCodes,
+            "email codes": emailCodes.deleteExpiredCodes,
             challenges: studentSessions.deleteExpiredChallenges,
             sessions: studentSessions.deleteExpiredSessions,
           },

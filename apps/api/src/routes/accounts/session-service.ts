@@ -1,6 +1,7 @@
 import type { Address } from "@solana/kit";
 
 import { loginChallenge } from "@repo/accounts/passkey-challenge";
+import { readSwigWallet } from "@repo/payments/swig-wallet";
 import {
   isSignedBy,
   isUserVerified,
@@ -9,31 +10,23 @@ import {
 
 import { SESSION_DAYS } from "#/config/sessions";
 import type { AccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import type { EmailCrypto } from "#/lib/email/crypto";
 import { hashSecretToken, newSecretToken } from "#/lib/secret-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
 import type { WalletAddresses } from "#/lib/wallet-address";
 import type { LoginBudget } from "#/plugins/rate-limit";
-import {
-  readChain,
-  readWallet,
-  type RpcUnavailable,
-} from "#/routes/accounts/chain";
-import { attempt } from "#/routes/accounts/failures";
-import type { AccountsModel } from "#/routes/accounts/model";
+import { readChain, type RpcUnavailable } from "#/routes/accounts/lib/chain";
 import {
   decodeBase64Url,
   parseAssertion,
-} from "#/routes/accounts/passkey-request";
+} from "#/routes/accounts/lib/passkey-request";
+import type { AccountsModel } from "#/routes/accounts/model";
 import type {
   AccountsRepository,
   StoredAccount,
 } from "#/routes/accounts/repository";
 
 export const CHALLENGE_TTL_MS = 5 * 60_000;
-
-const DAY_MS = 24 * 60 * 60_000;
 
 /** What the app sends to log in, with its bytes decoded. */
 export type LoginRequest = {
@@ -72,8 +65,10 @@ export type LoginResult =
   | { ok: false; error: "rate_limited"; retryAfter: number }
   | RpcUnavailable;
 
+const today = () => Temporal.Now.plainDateISO("UTC");
+
 /** The last day a session used now works. */
-const lastDay = () => utcDay(new Date(Date.now() + SESSION_DAYS * DAY_MS));
+const lastDay = () => today().add({ days: SESSION_DAYS }).toString();
 
 export type StudentSessionServiceDeps = {
   accounts: Pick<
@@ -98,7 +93,7 @@ export type StudentSessionServiceDeps = {
 
 /**
  * Students' sessions, opened with their passkey. Like the wallet's service, it
- * logs nothing and anything unexpected throws a `StudentWalletError`.
+ * logs nothing and anything unexpected is thrown.
  */
 export function createStudentSessionService({
   accounts,
@@ -108,21 +103,15 @@ export function createStudentSessionService({
   loginBudget,
 }: StudentSessionServiceDeps) {
   const findWallet = ({ number, wallet_number }: StoredAccount) =>
-    attempt("work out the wallet", () =>
-      walletAddresses(number, wallet_number),
-    );
+    walletAddresses(number, wallet_number);
 
   const readEmail = ({ email_encrypted, email_hmac }: StoredAccount) =>
-    attempt("decrypt the email", () =>
-      emailCrypto.decryptEmail(email_encrypted, email_hmac),
-    );
+    emailCrypto.decryptEmail(email_encrypted, email_hmac);
 
   async function newChallenge() {
     const { token: nonce, hash } = newSecretToken();
     const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
-    await attempt("save the challenge", () =>
-      accounts.saveChallenge({ nonce_hash: hash, expires_at: expiresAt }),
-    );
+    await accounts.saveChallenge({ nonce_hash: hash, expires_at: expiresAt });
     return { nonce, expiresAt };
   }
 
@@ -135,15 +124,13 @@ export function createStudentSessionService({
     credentialId: Uint8Array,
   ): Promise<string | undefined> {
     const { token, hash } = newSecretToken();
-    const opened = await attempt("open the session", () =>
-      accounts.openSession(
-        {
-          token_hash: hash,
-          credential_id: credentialId,
-          expires_on: lastDay(),
-        },
-        account,
-      ),
+    const opened = await accounts.openSession(
+      {
+        token_hash: hash,
+        credential_id: credentialId,
+        expires_on: lastDay(),
+      },
+      account,
     );
     return opened ? token : undefined;
   }
@@ -159,14 +146,10 @@ export function createStudentSessionService({
     assertion,
   }: LoginRequest): Promise<LoginResult> {
     const nonceHash = hashSecretToken(nonce);
-    const alive = await attempt("find the challenge", () =>
-      accounts.hasChallenge(nonceHash, new Date()),
-    );
+    const alive = await accounts.hasChallenge(nonceHash, new Date());
     if (!alive) return { ok: false, error: "challenge_expired" };
 
-    const account = await attempt("find the passkey", () =>
-      accounts.findAccountByPasskey(credentialId),
-    );
+    const account = await accounts.findAccountByPasskey(credentialId);
     if (account === undefined) return { ok: false, error: "unknown_passkey" };
     const budget = loginBudget(account.number);
     if (!budget.ok) {
@@ -182,21 +165,21 @@ export function createStudentSessionService({
       fetchAccount(config),
     );
     if (!onChain.ok) return onChain;
-    const wallet = await readWallet(onChain.value);
+    const wallet = readSwigWallet(onChain.value);
     if (wallet === null) return { ok: false, error: "no_wallet" };
 
-    const signed = await attempt("check the signature", () =>
-      isSignedBy(wallet.passkey, loginChallenge(nonce), assertion),
+    const signed = await isSignedBy(
+      wallet.passkey,
+      loginChallenge(nonce),
+      assertion,
     );
     if (!signed || !isUserVerified(assertion)) {
       return { ok: false, error: "invalid_signature" };
     }
-    const email = await readEmail(account);
+    const email = readEmail(account);
 
     // Another login with the same challenge may have used it first.
-    const used = await attempt("use the challenge", () =>
-      accounts.useChallenge(nonceHash, new Date()),
-    );
+    const used = await accounts.useChallenge(nonceHash, new Date());
     if (!used) return { ok: false, error: "challenge_expired" };
     const token = await open(account.number, credentialId);
     return token === undefined
@@ -210,40 +193,26 @@ export function createStudentSessionService({
     open,
 
     findSession: (token: string) =>
-      attempt("find the session", () =>
-        accounts.findSession(hashSecretToken(token), utcDay(new Date())),
-      ),
+      accounts.findSession(hashSecretToken(token), today().toString()),
 
     /** `undefined` if the account is gone. Never reads the chain. */
     async read(number: AccountNumber): Promise<Student | undefined> {
-      const account = await attempt("find account", () =>
-        accounts.findAccount(number),
-      );
+      const account = await accounts.findAccount(number);
       if (account === undefined) return undefined;
       const { address } = await findWallet(account);
-      return { address, email: await readEmail(account) };
+      return { address, email: readEmail(account) };
     },
 
     /** Counts its days again from today. */
     extend: (token: string) =>
-      attempt("extend the session", () =>
-        accounts.extendSession(hashSecretToken(token), lastDay()),
-      ),
+      accounts.extendSession(hashSecretToken(token), lastDay()),
 
-    close: (token: string) =>
-      attempt("close the session", () =>
-        accounts.closeSession(hashSecretToken(token)),
-      ),
+    close: (token: string) => accounts.closeSession(hashSecretToken(token)),
 
-    deleteExpiredChallenges: () =>
-      attempt("delete expired challenges", () =>
-        accounts.deleteExpiredChallenges(new Date()),
-      ),
+    deleteExpiredChallenges: () => accounts.deleteExpiredChallenges(new Date()),
 
     deleteExpiredSessions: () =>
-      attempt("delete expired sessions", () =>
-        accounts.deleteExpiredSessions(utcDay(new Date())),
-      ),
+      accounts.deleteExpiredSessions(today().toString()),
   };
 }
 

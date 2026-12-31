@@ -255,6 +255,74 @@ export function accountsRepositoryContract(
     });
   });
 
+  describe("deleting an account", () => {
+    let account: StoredAccount;
+    let other: StoredAccount;
+
+    beforeEach(async () => {
+      account = newAccount();
+      other = newAccount({ email_hmac: OTHER_EMAIL });
+      await repository.findOrCreateAccount(account);
+      await repository.findOrCreateAccount(other);
+      await repository.savePasskey(CREDENTIAL, account.number);
+      await repository.savePasskey(OTHER_CREDENTIAL, other.number);
+      await repository.openSession(newSession(), account.number);
+      await repository.openSession(
+        newSession({
+          token_hash: OTHER_TOKEN_HASH,
+          credential_id: OTHER_CREDENTIAL,
+        }),
+        other.number,
+      );
+      await repository.saveCode(newCode());
+      await repository.saveCode(newCode({ email_hmac: OTHER_EMAIL }));
+    });
+
+    it("leaves nothing of it, and the others' as it was", async () => {
+      await expect(repository.deleteAccount(account.number)).resolves.toBe(
+        true,
+      );
+
+      await expect(
+        repository.findAccount(account.number),
+      ).resolves.toBeUndefined();
+      await expect(
+        repository.findAccountByEmail(EMAIL),
+      ).resolves.toBeUndefined();
+      await expect(
+        repository.findAccountByPasskey(CREDENTIAL),
+      ).resolves.toBeUndefined();
+      await expect(find()).resolves.toBeUndefined();
+      await expect(repository.useCode(EMAIL, HASH)).resolves.toBe(false);
+
+      await expect(repository.findAccount(other.number)).resolves.toEqual(
+        other,
+      );
+      await expect(find(OTHER_TOKEN_HASH)).resolves.toBe(other.number);
+      await expect(repository.useCode(OTHER_EMAIL, HASH)).resolves.toBe(true);
+    });
+
+    it("says it was already gone", async () => {
+      await repository.deleteAccount(account.number);
+
+      await expect(repository.deleteAccount(account.number)).resolves.toBe(
+        false,
+      );
+      await expect(repository.deleteAccount(newAccountNumber())).resolves.toBe(
+        false,
+      );
+    });
+
+    it("deletes it once of two at once", async () => {
+      const deleted = await Promise.all([
+        repository.deleteAccount(account.number),
+        repository.deleteAccount(account.number),
+      ]);
+
+      expect(deleted.filter(Boolean)).toHaveLength(1);
+    });
+  });
+
   describe("passkeys", () => {
     // The repository reads no passkeys: saving one for another account says
     // whether it's still there (`false`) or free (`true`).

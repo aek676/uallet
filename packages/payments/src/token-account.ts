@@ -1,6 +1,7 @@
 import {
   type Address,
   address,
+  type EncodedAccount,
   getAddressDecoder,
   getAddressEncoder,
   getProgramDerivedAddress,
@@ -64,4 +65,43 @@ export function decodeTokenAccount(data: ReadonlyUint8Array): TokenAccount {
     );
   }
   return tokenAccountDecoder.decode(data);
+}
+
+export type TokenBalance = { amount: bigint } | { invalid: string };
+
+/**
+ * The balance in what should be `owner`'s associated token account for
+ * `token`, at `ata`: zero if there's no account. On-chain data is untrusted, so
+ * the account's program, mint and owner are checked before reading the amount.
+ * Never throws: an account that fails a check is `invalid`, never zero.
+ */
+export function readTokenBalance(
+  account: Pick<EncodedAccount, "data" | "lamports" | "programAddress"> | null,
+  {
+    ata,
+    owner,
+    token,
+  }: {
+    ata: Address;
+    owner: Address;
+    token: Pick<Token, "mint" | "programAddress">;
+  },
+): TokenBalance {
+  if (!account || account.lamports === 0n) {
+    return { amount: 0n };
+  }
+  if (account.programAddress !== token.programAddress) {
+    return {
+      invalid: `Token account ${ata} is owned by ${account.programAddress}`,
+    };
+  }
+  try {
+    const decoded = decodeTokenAccount(account.data);
+    if (decoded.mint !== token.mint || decoded.owner !== owner) {
+      return { invalid: `Token account ${ata} is not ${owner}'s for the mint` };
+    }
+    return { amount: decoded.amount };
+  } catch (error) {
+    return { invalid: error instanceof Error ? error.message : String(error) };
+  }
 }

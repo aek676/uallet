@@ -1,6 +1,7 @@
 import { type Address, bytesEqual } from "@solana/kit";
 
 import type { Token } from "@repo/payments/config";
+import { readSwigWallet } from "@repo/payments/swig-wallet";
 import {
   checkSwigWalletCreation,
   type SwigWalletCreationProblem,
@@ -10,7 +11,6 @@ import type { PasskeyAssertion } from "@repo/payments/webauthn";
 
 import { WALLETS_PER_DAY } from "#/config/wallets";
 import type { AccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import { type FeePayer, signAsFeePayer } from "#/lib/fee-payer";
 import {
   type FetchAccount,
@@ -20,17 +20,12 @@ import {
   type SendAndConfirm,
 } from "#/lib/solana-rpc";
 import type { WalletAddresses } from "#/lib/wallet-address";
-import {
-  readChain,
-  readWallet,
-  type RpcUnavailable,
-} from "#/routes/accounts/chain";
-import { attempt } from "#/routes/accounts/failures";
-import type { AccountsModel } from "#/routes/accounts/model";
+import { readChain, type RpcUnavailable } from "#/routes/accounts/lib/chain";
 import {
   decodeBase64Url,
   parseAssertion,
-} from "#/routes/accounts/passkey-request";
+} from "#/routes/accounts/lib/passkey-request";
+import type { AccountsModel } from "#/routes/accounts/model";
 import type { AccountsRepository } from "#/routes/accounts/repository";
 import type { StudentSessionService } from "#/routes/accounts/session-service";
 
@@ -114,8 +109,6 @@ const PROBLEM_ERRORS = {
   expired: "signature_expired",
 } as const satisfies Record<SwigWalletCreationProblem, string>;
 
-const DAY_MS = 24 * 60 * 60_000;
-
 export type StudentWalletServiceDeps = {
   accounts: Pick<
     AccountsRepository,
@@ -138,7 +131,7 @@ export type StudentWalletServiceDeps = {
 /**
  * Creates a student's wallet in one transaction, and opens their session.
  * It logs nothing: the routes log what each result carries, which never leads
- * to the student. Anything unexpected throws a `StudentWalletError`.
+ * to the student. Anything unexpected is thrown.
  */
 export function createStudentWalletService({
   accounts,
@@ -152,13 +145,9 @@ export function createStudentWalletService({
   token,
 }: StudentWalletServiceDeps) {
   async function findWallet(number: AccountNumber) {
-    const account = await attempt("find account", () =>
-      accounts.findAccount(number),
-    );
+    const account = await accounts.findAccount(number);
     if (account === undefined) return undefined;
-    return attempt("work out the wallet", () =>
-      walletAddresses(number, account.wallet_number),
-    );
+    return walletAddresses(number, account.wallet_number);
   }
 
   const readConfig = (config: Address) =>
@@ -187,7 +176,7 @@ export function createStudentWalletService({
     ]);
     if (!account.ok) return account;
     if (!slot.ok) return slot;
-    if ((await readWallet(account.value)) !== null) {
+    if (readSwigWallet(account.value) !== null) {
       return { ok: false, error: "wallet_exists" };
     }
     return {
@@ -215,7 +204,7 @@ export function createStudentWalletService({
         code: rpcErrorCode(error),
       };
     }
-    const sent = await attempt("send", () => sendAndConfirm(signed));
+    const sent = await sendAndConfirm(signed);
     if (sent.ok) return openSession(number, credentialId, wallet.address);
 
     const notConfirmed = {
@@ -229,16 +218,14 @@ export function createStudentWalletService({
     if (!account.ok) return notConfirmed;
     let landed;
     try {
-      landed = await readWallet(account.value);
+      landed = readSwigWallet(account.value);
     } catch {
       return notConfirmed;
     }
     // The passkey's row stays: the transaction may still land.
     if (landed === null) return notConfirmed;
     if (!bytesEqual(landed.passkey, passkey)) {
-      await attempt("delete the passkey", () =>
-        accounts.deletePasskey(credentialId, number),
-      );
+      await accounts.deletePasskey(credentialId, number);
       return { ok: false, error: "wallet_exists" };
     }
     return landed.guarded
@@ -263,20 +250,18 @@ export function createStudentWalletService({
     if (!lifetime.ok) return lifetime;
 
     const { credentialId, passkey, slot, assertion } = request;
-    const check = await attempt("check the creation", () =>
-      checkSwigWalletCreation({
-        id: wallet.id,
-        feePayer: feePayer.address,
-        passkey,
-        slot,
-        assertion,
-        token,
-        lifetime: lifetime.value,
-        currentSlot: currentSlot.value,
-      }),
-    );
+    const check = await checkSwigWalletCreation({
+      id: wallet.id,
+      feePayer: feePayer.address,
+      passkey,
+      slot,
+      assertion,
+      token,
+      lifetime: lifetime.value,
+      currentSlot: currentSlot.value,
+    });
 
-    const existing = await readWallet(account.value);
+    const existing = readSwigWallet(account.value);
     if (existing !== null) {
       // Repeating the request after a lost answer is safe. But the signature
       // that created the wallet is public on-chain, so whoever controls the
@@ -291,31 +276,30 @@ export function createStudentWalletService({
       }
       // The signature doesn't cover the credential id: a replay with another
       // one would replace the student's. The real one was saved before sending.
-      const known = await attempt("find the passkey", () =>
-        accounts.hasPasskey(credentialId, number),
-      );
+      const known = await accounts.hasPasskey(credentialId, number);
       return known
         ? openSession(number, credentialId, wallet.address)
         : { ok: false, error: "wallet_exists" };
     }
     if (!check.ok) return { ok: false, error: PROBLEM_ERRORS[check.problem] };
     // Saved before anything is sent, so a wallet that lands has its credential.
-    const saved = await attempt("save the passkey", () =>
-      accounts.savePasskey(credentialId, number),
-    );
+    const saved = await accounts.savePasskey(credentialId, number);
     if (!saved) return { ok: false, error: "passkey_in_use" };
 
     // Counted last, right before signing: each one costs the fee payer rent.
-    const now = Date.now();
-    const dailyCount = await attempt("count the creation", () =>
-      accounts.countWalletCreation(utcDay(new Date(now)), WALLETS_PER_DAY),
+    const now = Temporal.Now.zonedDateTimeISO("UTC");
+    const dailyCount = await accounts.countWalletCreation(
+      now.toPlainDate().toString(),
+      WALLETS_PER_DAY,
     );
     if (dailyCount === undefined) {
       return {
         ok: false,
         error: "daily_limit_reached",
         // Until the next UTC day.
-        retryAfter: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000),
+        retryAfter: Math.ceil(
+          now.until(now.startOfDay().add({ days: 1 })).total("seconds"),
+        ),
       };
     }
     const result = await send(number, wallet, request, check.transaction);

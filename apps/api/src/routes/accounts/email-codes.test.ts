@@ -5,15 +5,16 @@ import type { RateLimitName } from "#/config/rate-limits";
 import { createEmailCrypto } from "#/lib/email/crypto";
 import { createEmailProofs } from "#/lib/email/proof";
 import { createEmailOutbox } from "#/lib/email/testing/outbox";
+import { log } from "#/lib/logger";
 import type { RateLimit } from "#/lib/rate-limit";
-import { spyOnRequestLogs } from "#/lib/testing/log-spy";
+import { loggedText, spyOnRequestLogs } from "#/lib/testing/log-spy";
 import {
   createEmailCodeBudget,
   createEmailCodeCheckBudget,
   createRateLimiters,
 } from "#/plugins/rate-limit";
+import { createEmailCodeService } from "#/routes/accounts/email-code-service";
 import { accountsRoutes } from "#/routes/accounts/index";
-import { createAccountsService } from "#/routes/accounts/service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
 import { unusedWalletDeps } from "#/routes/accounts/testing/unused-wallet-deps";
 
@@ -44,7 +45,7 @@ function setup({
   const outbox = createEmailOutbox();
   const proofs = createEmailProofs(new Uint8Array(32).fill(7));
   const limiters = createRateLimiters(limits);
-  const service = createAccountsService({
+  const service = createEmailCodeService({
     accounts: repository,
     emailCrypto: createEmailCrypto({
       encryptionKey: new Uint8Array(32).fill(1),
@@ -65,7 +66,7 @@ function setup({
         }),
   });
   const app = accountsRoutes({
-    accounts: service,
+    emailCodes: service,
     ...unusedWalletDeps(proofs, limiters),
   });
 
@@ -114,14 +115,6 @@ function tokenOf(body: object): string {
 }
 
 /** Everything logged in the test, as text. */
-function loggedText(): string {
-  return JSON.stringify([
-    logs.info.mock.calls,
-    logs.warn.mock.calls,
-    logs.error.mock.calls,
-  ]);
-}
-
 describe("POST /accounts/email-codes", () => {
   it("sends a six-digit code that expires in 10 minutes", async () => {
     const { requestCode, outbox, lastCode } = setup();
@@ -275,7 +268,7 @@ describe("POST /accounts/email-codes", () => {
       { code: "ECONNECTION", responseCode: undefined },
       "Couldn't send an email code",
     );
-    expect(loggedText()).not.toContain("ana");
+    expect(loggedText(logs)).not.toContain("ana");
   });
 });
 
@@ -443,11 +436,23 @@ describe("POST /accounts/email-codes/check", () => {
     await requestCode();
     await checkCode(wrongCode());
     const code = lastCode();
+    // `logs` misses the request's line, which `log` itself writes.
+    const requestError = vi.spyOn(log, "error");
+    vi.spyOn(repository, "useCode").mockRejectedValueOnce(
+      new Error(`Key (ana@ual.es) ${code}`),
+    );
+    await checkCode(code);
+    await vi.waitFor(() => {
+      expect(requestError).toHaveBeenCalledOnce();
+    });
     await checkCode(code);
 
-    const logged = loggedText();
+    const logged =
+      loggedText(logs) + loggedText({ ...logs, error: requestError });
     const [account] = repository.accounts.values();
-    expect(logged).not.toContain("ana");
+    expect(logged).toContain("Request failed");
+    // As a word: the stack's paths may have it inside another.
+    expect(logged).not.toMatch(/\bana\b/);
     expect(logged).not.toContain(code);
     expect(logged).not.toContain(account?.number);
     expect(logs.info).toHaveBeenCalledWith("Email code accepted");

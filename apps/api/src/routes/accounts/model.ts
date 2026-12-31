@@ -82,6 +82,14 @@ export const AccountsModel = {
   sessionBody: t.Object({ credentialId, nonce: base64Url(32), assertion }),
   session: t.Object({ address: t.String(), email: t.String() }),
   sessionClosed: t.Object({ ok: t.Literal(true) }),
+  deletionBody: t.Object({ nonce: base64Url(32), assertion }),
+  deleted: t.Object({ ok: t.Literal(true) }),
+  deletionInvalid: errorResponse([
+    "invalid_body",
+    "invalid_signature",
+    "challenge_expired",
+  ]),
+  deletionConflict: errorResponse(["no_wallet", "balance_not_zero"]),
   loginInvalid: errorResponse([
     "invalid_body",
     "invalid_signature",

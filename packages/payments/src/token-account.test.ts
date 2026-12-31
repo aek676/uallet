@@ -1,10 +1,16 @@
-import { address, getAddressEncoder, getU64Encoder } from "@solana/kit";
+import {
+  address,
+  getAddressEncoder,
+  getU64Encoder,
+  lamports,
+} from "@solana/kit";
 import { describe, expect, it } from "vitest";
 
 import { EURC, TOKEN_2022_PROGRAM_ADDRESS } from "./config";
 import {
   decodeTokenAccount,
   getAssociatedTokenAddress,
+  readTokenBalance,
   TOKEN_ACCOUNT_SIZE,
 } from "./token-account";
 
@@ -57,5 +63,38 @@ describe("decodeTokenAccount", () => {
 
   it("rejects data too short to be a token account", () => {
     expect(() => decodeTokenAccount(new Uint8Array(72))).toThrow(RangeError);
+  });
+});
+
+describe("readTokenBalance", () => {
+  const ata = address("8WfRZkAYCh4sUbD6kF5BheFEUgnmQg5W6X7of86SZ6zd");
+  const read = (account: Parameters<typeof readTokenBalance>[0]) =>
+    readTokenBalance(account, { ata, owner: OWNER, token: EURC });
+  const account = {
+    data: tokenAccountData(5n),
+    lamports: lamports(1n),
+    programAddress: EURC.programAddress,
+  };
+
+  it("reads the amount", () => {
+    expect(read(account)).toEqual({ amount: 5n });
+  });
+
+  it.each([
+    ["no account", null],
+    ["a closed one", { ...account, lamports: lamports(0n) }],
+  ])("is zero with %s", (_, missing) => {
+    expect(read(missing)).toEqual({ amount: 0n });
+  });
+
+  it.each([
+    [
+      "another program's",
+      { ...account, programAddress: TOKEN_2022_PROGRAM_ADDRESS },
+    ],
+    ["too short", { ...account, data: new Uint8Array(72) }],
+    ["another mint's", { ...account, data: new Uint8Array(165) }],
+  ])("is invalid, never zero, with %s", (_, other) => {
+    expect(read(other)).toEqual({ invalid: expect.any(String) as unknown });
   });
 });

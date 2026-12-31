@@ -1,7 +1,4 @@
-import { readSwigWallet } from "@repo/payments/swig-wallet";
-
-import { type FetchAccount, rpcErrorCode } from "#/lib/solana-rpc";
-import { attempt } from "#/routes/accounts/failures";
+import { rpcErrorCode } from "#/lib/solana-rpc";
 
 export type RpcUnavailable = {
   ok: false;
@@ -26,6 +23,3 @@ export async function readChain<T>(
     };
   }
 }
-
-export const readWallet = (account: Awaited<ReturnType<FetchAccount>>) =>
-  attempt("parse the wallet", () => readSwigWallet(account));
