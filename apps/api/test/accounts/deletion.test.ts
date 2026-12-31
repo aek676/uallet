@@ -33,9 +33,9 @@ import {
 } from "#/plugins/rate-limit";
 import { createStudentCookie, studentAuth } from "#/plugins/student-auth";
 import { createAccountDeletionService } from "#/routes/accounts/deletion-service";
+import { createEmailCodeService } from "#/routes/accounts/email-code-service";
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
-import { createAccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 import { createMigratedTestDatabase } from "#test/database";
@@ -87,7 +87,7 @@ describe("deleting the account", () => {
     });
     const studentCookie = createStudentCookie({ secure: false });
     const app = accountsRoutes({
-      accounts: createAccountsService({
+      emailCodes: createEmailCodeService({
         accounts: repository,
         emailCrypto,
         emailSender: sender,

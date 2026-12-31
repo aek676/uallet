@@ -18,10 +18,10 @@ import {
   readChain,
   readWallet,
   type RpcUnavailable,
-} from "#/routes/accounts/chain";
-import { attempt, StudentWalletError } from "#/routes/accounts/failures";
+} from "#/routes/accounts/lib/chain";
+import { attempt, StudentWalletError } from "#/routes/accounts/lib/failures";
+import { parseAssertion } from "#/routes/accounts/lib/passkey-request";
 import type { AccountsModel } from "#/routes/accounts/model";
-import { parseAssertion } from "#/routes/accounts/passkey-request";
 import type { AccountsRepository } from "#/routes/accounts/repository";
 
 /** What the app sends to delete the account, with its bytes decoded. */

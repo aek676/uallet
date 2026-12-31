@@ -23,13 +23,13 @@ import {
   readChain,
   readWallet,
   type RpcUnavailable,
-} from "#/routes/accounts/chain";
-import { attempt } from "#/routes/accounts/failures";
-import type { AccountsModel } from "#/routes/accounts/model";
+} from "#/routes/accounts/lib/chain";
+import { attempt } from "#/routes/accounts/lib/failures";
 import {
   decodeBase64Url,
   parseAssertion,
-} from "#/routes/accounts/passkey-request";
+} from "#/routes/accounts/lib/passkey-request";
+import type { AccountsModel } from "#/routes/accounts/model";
 import type { AccountsRepository } from "#/routes/accounts/repository";
 import type { StudentSessionService } from "#/routes/accounts/session-service";
 

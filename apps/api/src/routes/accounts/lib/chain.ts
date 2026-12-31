@@ -1,7 +1,7 @@
 import { readSwigWallet } from "@repo/payments/swig-wallet";
 
 import { type FetchAccount, rpcErrorCode } from "#/lib/solana-rpc";
-import { attempt } from "#/routes/accounts/failures";
+import { attempt } from "#/routes/accounts/lib/failures";
 
 export type RpcUnavailable = {
   ok: false;

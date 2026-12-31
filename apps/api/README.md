@@ -420,6 +420,14 @@ Layers and boundaries are enforced by
 [`@repo/oxlint-config/api`](../../packages/oxlint-config/README.md):
 `src/routes/<name>/{index,model,service,repository}.ts`, shared
 `config`/`lib`/`plugins`, composed in `src/app.ts`, started in `src/index.ts`.
+When a feature's service grows too big, split it in the same folder into one
+`<use-case>-service.ts` each, as in `routes/accounts`, with a test file per use
+case. Helpers that several of them share go in the feature's own `lib/`, and
+move to `src/lib` when another feature needs them. A part becomes a feature
+inside the feature only when it has its own tables, repository and routes, and
+shares no transaction with the rest. Only `index.ts` and `model.ts` import
+Elysia.
+
 Services return expected failures as values and the route maps them to
 `status()`:
 

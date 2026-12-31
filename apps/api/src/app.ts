@@ -37,9 +37,9 @@ import {
   studentAuth as createStudentAuth,
 } from "#/plugins/student-auth";
 import { createAccountDeletionService } from "#/routes/accounts/deletion-service";
+import { createEmailCodeService } from "#/routes/accounts/email-code-service";
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
-import { createAccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 import { authRoutes } from "#/routes/auth/index";
@@ -91,7 +91,7 @@ const emailSender = createSmtpSender(ENV.smtp);
 const accountsRepository = createAccountsRepository(db);
 const emailProofs = createEmailProofs(ENV.sessionKey);
 const emailCrypto = createEmailCrypto(ENV.emailKeys);
-export const accounts = createAccountsService({
+export const emailCodes = createEmailCodeService({
   accounts: accountsRepository,
   emailCrypto,
   emailSender,
@@ -125,7 +125,7 @@ export const app = new Elysia()
   .use(health)
   .use(
     accountsRoutes({
-      accounts,
+      emailCodes,
       wallets: studentWallets,
       sessions: studentSessions,
       deletion: createAccountDeletionService({

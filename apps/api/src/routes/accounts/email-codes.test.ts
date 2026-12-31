@@ -12,8 +12,8 @@ import {
   createEmailCodeCheckBudget,
   createRateLimiters,
 } from "#/plugins/rate-limit";
+import { createEmailCodeService } from "#/routes/accounts/email-code-service";
 import { accountsRoutes } from "#/routes/accounts/index";
-import { createAccountsService } from "#/routes/accounts/service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
 import { unusedWalletDeps } from "#/routes/accounts/testing/unused-wallet-deps";
 
@@ -44,7 +44,7 @@ function setup({
   const outbox = createEmailOutbox();
   const proofs = createEmailProofs(new Uint8Array(32).fill(7));
   const limiters = createRateLimiters(limits);
-  const service = createAccountsService({
+  const service = createEmailCodeService({
     accounts: repository,
     emailCrypto: createEmailCrypto({
       encryptionKey: new Uint8Array(32).fill(1),
@@ -65,7 +65,7 @@ function setup({
         }),
   });
   const app = accountsRoutes({
-    accounts: service,
+    emailCodes: service,
     ...unusedWalletDeps(proofs, limiters),
   });
 

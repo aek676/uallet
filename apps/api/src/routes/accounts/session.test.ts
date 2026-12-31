@@ -29,8 +29,8 @@ import {
   rateLimit,
 } from "#/plugins/rate-limit";
 import { createStudentCookie, studentAuth } from "#/plugins/student-auth";
+import type { EmailCodeService } from "#/routes/accounts/email-code-service";
 import { accountsRoutes } from "#/routes/accounts/index";
-import type { AccountsService } from "#/routes/accounts/service";
 import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
 import {
@@ -120,7 +120,7 @@ async function setup({
   const app = accountsRoutes({
     // Neither the email codes' routes nor the wallet's are called.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- unused
-    accounts: {} as AccountsService,
+    emailCodes: {} as EmailCodeService,
     wallets: unusedWallets,
     sessions,
     deletion: unusedDeletion,

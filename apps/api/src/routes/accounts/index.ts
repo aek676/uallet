@@ -10,8 +10,8 @@ import {
   type AccountDeletionService,
   parseDeletionRequest,
 } from "#/routes/accounts/deletion-service";
+import type { EmailCodeService } from "#/routes/accounts/email-code-service";
 import { AccountsModel } from "#/routes/accounts/model";
-import type { AccountsService } from "#/routes/accounts/service";
 import {
   parseLoginRequest,
   type StudentSessionService,
@@ -22,7 +22,7 @@ import {
 } from "#/routes/accounts/wallet-service";
 
 export type AccountsRoutesDeps = {
-  accounts: AccountsService;
+  emailCodes: EmailCodeService;
   wallets: StudentWalletService;
   sessions: StudentSessionService;
   deletion: AccountDeletionService;
@@ -40,7 +40,7 @@ export type AccountsRoutesDeps = {
  * ids, nonces, tokens, signatures or the RPC's errors.
  */
 export function accountsRoutes({
-  accounts,
+  emailCodes,
   wallets,
   sessions,
   deletion,
@@ -58,7 +58,7 @@ export function accountsRoutes({
     .post(
       "/email-codes",
       async ({ body, log, set, status }) => {
-        const result = await accounts.requestCode(body.email, body.locale);
+        const result = await emailCodes.requestCode(body.email, body.locale);
         if (!result.ok) {
           switch (result.error) {
             case "invalid_email":
@@ -97,7 +97,7 @@ export function accountsRoutes({
     .post(
       "/email-codes/check",
       async ({ body, log, set, status }) => {
-        const result = await accounts.checkCode(body.email, body.code);
+        const result = await emailCodes.checkCode(body.email, body.code);
         if (!result.ok) {
           switch (result.error) {
             case "invalid_email":
