@@ -1,0 +1,32 @@
+[
+  {
+    "passkey": "an iPhone's iCloud Keychain",
+    "config": "9Dosog93XcbjrrRuwtGx8FFXprLMVnyXjtXauUohyMvu",
+    "publicKey": "A8g6XLYcJpquZAsmgXKTR8NTxNIMZ0jHMYXgDx+ffDIj",
+    "signedSlot": 534832824,
+    "reference": ["Be46C7RUy2vrroNpfkPnjP6KH5Xgo2QLqHaHKjqVccpy"],
+    "feePayer": "AvkV1jC3HSFLCiPN5iWEjcq5bRcZ72Ni2LQsoPLciCTH",
+    "blockhash": "SURFNETxSAFEHASHxxxxxxxxxxxxxxxxxxx1f1a44c6",
+    "response": {
+      "authenticatorData": "L90xhX95yj/fcXM98mR/LJ/Fln200mefSHq+dBndMOodAAAAAA==",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOUJqSFNWekh3bF9TejlSQWRTUzhFQ2w3U2FjS3QxWEdidDZBWlQ0aHFQdyIsIm9yaWdpbiI6Imh0dHBzOi8vNDgwMTc2ZmJmNWMwYmY0My56d2k1cW83ZWcyaWwub3BlbnR1bm5lbC54eXoiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "signature": "MEUCIHIc8+5W6YXQ86ThOVz7V4s6RaMCMv5Ru+a2zGrantoDAiEAtQ5JDogdtMZi1fEt1Kne46pNymuIwrNz/vXHBAvJEN0="
+    },
+    "message": "gQEABwwAAAAGhoWdOMgKlyFIGEFpF+C/j8oVfkZPmMz9D4uMEsHLZwIMk34hrt7jaXNhRqXt+zGmxY7CfQAROtVadu2a/T/a43hKPV+42IrE3tmZZDvB1hZQPsiuMT+b8ymoNUc79d76EFbD7ZIuchl4vEEcloNtec/PTM+Tl4lEHrs85jzOQEVJeiV3yX5yF+G//2k40UsxttK0sg4HdtLwmBYxQGbWjMbyWp5+vO/K7IiguGopd6XDLs+qJ93PJ/OZvo1+K3WrpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAnhLaPrDdn7pzWQJ08BSIwzKU9PHCJ9ykJDF1Fz04o4L8kxorWM0j2y2R0pbZZQWgb4CUIIP4Qeioh/E4rAMENwaSDewv6nG1tyOBTXQtqQMcg+df23ldVo51R4AgAAAADQzpQuHnxQbiGN8NffHFL6/cNSnkjWdNHbJMdbVMzL4Gp9UXGHvRZjXa1ARV/cLAwSTGjyFWdaXbustfCAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpUMMAAAAAIAAIALYACQn9AAEAMQD//xAA//9xAEUA//8DyDpcthwmmq5kCyaBcpNHw1PE0gxnSMcxheAPH598MiNyHPPuVumF0POk4Tlc+1eLOkWjAjL+Ubvmtsxq2p7aA0rxtvB34ks6nSoO0itWIRwSmTBCHlTrEPTEA77wmhR0L90xhX95yj/fcXM98mR/LJ/Fln200mefSHq+dBndMOodAAAAAAU6IO1GXqvz3NIkdqUd7IXyscrG6fBZ+2CQ3SmoBDVrAwQFCgsCBwEGCwAUAAAAAAABBAUFBgcBCAoADBAnAAAAAAAABrjm4B8AAAAAAQAAAAMAAAAAAgAlAC/dMYV/eco/33FzPfJkfyyfxZZ9tNJnn0h6vnQZ3TDqHQAAAAClAHsidHlwZSI6IndlYmF1dGhuLmdldCIsImNoYWxsZW5nZSI6IjlCakhTVnpId2xfU3o5UkFkU1M4RUNsN1NhY0t0MVhHYnQ2QVpUNGhxUHciLCJvcmlnaW4iOiJodHRwczovLzQ4MDE3NmZiZjVjMGJmNDMuendpNXFvN2VnMmlsLm9wZW50dW5uZWwueHl6IiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ=="
+  },
+  {
+    "passkey": "Bitwarden on an iPhone",
+    "config": "GvhnQqorV9UokFcoe4t51NMqfPWfixZ7bXyMHjKs6xbY",
+    "publicKey": "A11kQPAxI/C/TzlawBcX2n8fUftV3U9G8pp8SOHeLaJ3",
+    "signedSlot": 534832910,
+    "reference": ["Cy4NdMTo5MZf4t6euywehzuCfvx5cDkffwAsJ7zKdhpT"],
+    "feePayer": "AvkV1jC3HSFLCiPN5iWEjcq5bRcZ72Ni2LQsoPLciCTH",
+    "blockhash": "SURFNETxSAFEHASHxxxxxxxxxxxxxxxxxxx1f1a456x",
+    "response": {
+      "authenticatorData": "L90xhX95yj/fcXM98mR/LJ/Fln200mefSHq+dBndMOodAAAAAA==",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQnpYWEd2VmZZYndrcndjcVJncmtKeEwyd3pIdUJlNkxXRVBLM0lFQUxobyIsIm9yaWdpbiI6Imh0dHBzOi8vNDgwMTc2ZmJmNWMwYmY0My56d2k1cW83ZWcyaWwub3BlbnR1bm5lbC54eXoiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "signature": "MEYCIQCkFymeZPxvYfN0RbuapfksVjPEA4hlfTMiMhzj67qb9wIhAOFNFLq9Kj6DZ6XOK+Y4fN2cIoTcEty8IHgye0FQnE7e"
+    },
+    "message": "gQEABwwAAAAGhoWdOMgKlyFIGEFpF+C/j8oVfkZPmMz9D4uMEsHR8QIMk34hrt7jaXNhRqXt+zGmxY7CfQAROtVadu2a/T/a43hKPV+42IrE3tmZZDvB1hZQPsiuMT+b8ymoNUc79d76EFzu6lUBjiG1hMCTskZI9JpE8Te0sWtlwn1AaQarR6Izq+tecDCtLKE64nB93lSqZj+wB7RMNRhaLvjfMrMBo2/soTNAkvN76xY8k7DGD3FuOBx35skGhgx47wCwYhaqNwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsczlLSqVqty+IUMA+jSs72QA5DCbr04tRf5okIZnncD8kxorWM0j2y2R0pbZZQWgb4CUIIP4Qeioh/E4rAMENwaSDewv6nG1tyOBTXQtqQMcg+df23ldVo51R4AgAAAADQzpQuHnxQbiGN8NffHFL6/cNSnkjWdNHbJMdbVMzL4Gp9UXGHvRZjXa1ARV/cLAwSTGjyFWdaXbustfCAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpUMMAAAAAIAAIALYACQn9AAEAMQD//xAA//9xAEUA//8DXWRA8DEj8L9POVrAFxfafx9R+1XdT0bymnxI4d4tonekFymeZPxvYfN0RbuapfksVjPEA4hlfTMiMhzj67qb9x6y60RC1cF9mFox1BnHgyIgxHXRlDriZHuHT4GrxtZzL90xhX95yj/fcXM98mR/LJ/Fln200mefSHq+dBndMOodAAAAAMMbZQ78JeKq1Hae15Kjog27B5Yxmz6HfZP+diXjTUspBAIFCgsDBwEGCwAUAAAAAAABBAUFBgcBCAoADBAnAAAAAAAABg7n4B8AAAAAAQAAAAMAAAAAAgAlAC/dMYV/eco/33FzPfJkfyyfxZZ9tNJnn0h6vnQZ3TDqHQAAAAClAHsidHlwZSI6IndlYmF1dGhuLmdldCIsImNoYWxsZW5nZSI6IkJ6WFhHdlZmWWJ3a3J3Y3FSZ3JrSnhMMnd6SHVCZTZMV0VQSzNJRUFMaG8iLCJvcmlnaW4iOiJodHRwczovLzQ4MDE3NmZiZjVjMGJmNDMuendpNXFvN2VnMmlsLm9wZW50dW5uZWwueHl6IiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ=="
+  }
+]

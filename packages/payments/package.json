@@ -14,9 +14,11 @@
     "test:ui": "vitest --ui --watch"
   },
   "dependencies": {
+    "@noble/curves": "catalog:solana",
     "@solana-program/token": "catalog:solana",
     "@solana/attestation": "catalog:solana",
     "@solana/kit": "catalog:solana",
+    "@swig-wallet/lib": "catalog:solana",
     "zod": "catalog:forms"
   },
   "devDependencies": {
