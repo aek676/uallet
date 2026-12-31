@@ -1,0 +1,98 @@
+import { Elysia } from "elysia";
+
+import { errorResponses } from "#/plugins/error-responses";
+import { requestLogging } from "#/plugins/request-logging";
+import { AccountsModel } from "#/routes/accounts/model";
+import type { AccountsService } from "#/routes/accounts/service";
+
+export type AccountsRoutesDeps = { accounts: AccountsService };
+
+/**
+ * No `rateLimit`: the service spends the limits (see `createEmailCodeBudget`).
+ * Never log the email, the code or the account: the line's time would say when
+ * the account was created.
+ */
+export function accountsRoutes({ accounts }: AccountsRoutesDeps) {
+  return new Elysia({ prefix: "/accounts" })
+    .use(requestLogging)
+    .use(errorResponses)
+    .post(
+      "/email-codes",
+      async ({ body, log, set, status }) => {
+        const result = await accounts.requestCode(body.email, body.locale);
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_email":
+              return status(400, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                { retryAfter: result.retryAfter },
+                "Email codes limited",
+              );
+              return status(429, { error: result.error });
+            case "email_unavailable":
+              log.error(
+                {
+                  code: result.cause.code,
+                  responseCode: result.cause.responseCode,
+                },
+                "Couldn't send an email code",
+              );
+              return status(503, { error: result.error });
+          }
+        }
+        log.info("Email code sent");
+        return { expiresAt: result.expiresAt.toISOString() };
+      },
+      {
+        body: AccountsModel.codeBody,
+        response: {
+          200: AccountsModel.codeResponse,
+          400: AccountsModel.codeInvalid,
+          429: AccountsModel.rateLimited,
+          503: AccountsModel.codeUnavailable,
+        },
+      },
+    )
+    .post(
+      "/email-codes/check",
+      async ({ body, log, set, status }) => {
+        const result = await accounts.checkCode(body.email, body.code);
+        if (!result.ok) {
+          switch (result.error) {
+            case "invalid_email":
+            case "code_expired":
+              return status(400, { error: result.error });
+            case "rate_limited":
+              set.headers["retry-after"] = String(result.retryAfter);
+              log.warn(
+                { retryAfter: result.retryAfter },
+                "Code checks limited",
+              );
+              return status(429, { error: result.error });
+            case "wrong_code":
+              log.info("Wrong email code");
+              return status(400, { error: result.error });
+            case "code_out_of_checks":
+              log.info("Email code out of checks");
+              return status(400, { error: result.error });
+          }
+        }
+        // Not whether it created the account: the line's time would say when.
+        log.info("Email code accepted");
+        return {
+          token: result.proof.token,
+          expiresAt: result.proof.expiresAt.toISOString(),
+        };
+      },
+      {
+        body: AccountsModel.checkBody,
+        response: {
+          200: AccountsModel.checkResponse,
+          400: AccountsModel.checkInvalid,
+          429: AccountsModel.rateLimited,
+        },
+      },
+    );
+}

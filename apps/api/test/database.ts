@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { inject, onTestFinished } from "vitest";
 
 import { createDatabase, type Db } from "#/lib/db/index";
+import { migrateToLatest } from "#/lib/db/migrations";
 
 export async function createTestDatabase(): Promise<Db> {
   const url = new URL(inject("databaseUrl"));
@@ -22,6 +23,16 @@ export async function createTestDatabase(): Promise<Db> {
     await db.destroy();
     await dropDatabase(name);
   });
+  return db;
+}
+
+/** A new database with every migration applied. */
+export async function createMigratedTestDatabase(): Promise<Db> {
+  const db = await createTestDatabase();
+  const { error } = await migrateToLatest(db);
+  if (error !== undefined) {
+    throw new Error("Couldn't migrate the test database", { cause: error });
+  }
   return db;
 }
 

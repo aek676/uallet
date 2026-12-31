@@ -5,6 +5,9 @@ import { PAYMENT_TOKEN } from "@repo/payments/config";
 
 import { ENV } from "#/config/env";
 import { createDatabase } from "#/lib/db/index";
+import { createEmailCrypto } from "#/lib/email/crypto";
+import { createEmailProofs } from "#/lib/email/proof";
+import { createSmtpSender } from "#/lib/email/sender";
 import { createKeypairFeePayer } from "#/lib/fee-payer";
 import { createMerchantLookup } from "#/lib/merchant-lookup";
 import { createSessionTokens } from "#/lib/session-token";
@@ -16,12 +19,17 @@ import {
 import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createChargeBudget,
+  createEmailCodeBudget,
+  createEmailCodeCheckBudget,
   createRateLimiters,
   createSponsorBudget,
   rateLimit as createRateLimit,
 } from "#/plugins/rate-limit";
 import { requestLogging } from "#/plugins/request-logging";
 import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
+import { accountsRoutes } from "#/routes/accounts/index";
+import { createAccountsRepository } from "#/routes/accounts/repository";
+import { createAccountsService } from "#/routes/accounts/service";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
 import { chargesRoutes } from "#/routes/charges/index";
@@ -68,9 +76,20 @@ const chargesService = createChargesService({
   getTransaction,
 });
 
+const emailSender = createSmtpSender(ENV.smtp);
+export const accounts = createAccountsService({
+  accounts: createAccountsRepository(db),
+  emailCrypto: createEmailCrypto(ENV.emailKeys),
+  emailSender,
+  emailProofs: createEmailProofs(ENV.sessionKey),
+  codeBudget: createEmailCodeBudget(limiters),
+  checkBudget: createEmailCodeCheckBudget(limiters),
+});
+
 export const app = new Elysia()
   .use(requestLogging)
   .use(health)
+  .use(accountsRoutes({ accounts }))
   .use(
     authRoutes({
       verifyIdToken: createIdTokenVerifier({
@@ -112,6 +131,7 @@ export const app = new Elysia()
   );
 
 export async function closeDependencies(): Promise<void> {
+  emailSender.close();
   await db.destroy();
 }
 
