@@ -7,6 +7,8 @@ import {
 
 import { intlLocale } from "#/lib/i18n";
 
+export { formatCountdown } from "@repo/payments/format";
+
 export function formatEuros(units: bigint, decimals: number): string {
   return formatEurosIn(units, decimals, intlLocale());
 }

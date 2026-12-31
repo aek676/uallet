@@ -73,6 +73,13 @@ export function formatDuration(ms: number, locale: string): string {
     : `${seconds(locale).format(rounded / 1000)} s`;
 }
 
+/** `580_000` ms -> `"9:40"`: what's left, counting up to the next second. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  return `${minutes}:${String(total % 60).padStart(2, "0")}`;
+}
+
 const dateTime = perLocale(
   (locale) =>
     new Intl.DateTimeFormat(locale, {

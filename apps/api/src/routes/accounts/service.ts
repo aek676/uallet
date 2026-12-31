@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 
+import { EMAIL_CODE_LENGTH } from "@repo/accounts/email-code";
 import { studentEmailSchema } from "@repo/accounts/student-email";
 import type { Locale } from "@repo/i18n/locales";
 
@@ -42,9 +43,11 @@ export type CheckCodeResult =
   | { ok: false; error: "code_expired" }
   | { ok: false; error: "code_out_of_checks" };
 
-/** Six digits, from a CSPRNG: a million possible codes. */
+/** `EMAIL_CODE_LENGTH` digits, from a CSPRNG. */
 export function generateCode(): string {
-  return randomInt(0, 1_000_000).toString().padStart(6, "0");
+  return randomInt(0, 10 ** EMAIL_CODE_LENGTH)
+    .toString()
+    .padStart(EMAIL_CODE_LENGTH, "0");
 }
 
 /** Today in UTC, `YYYY-MM-DD`: an account keeps the day, never the time. */

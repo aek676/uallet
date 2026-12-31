@@ -83,8 +83,9 @@ with the apps and Postgres.
 ## Accounts and email codes
 
 The first step of signing up, changing phones and recovering a wallet (#52): the
-student proves they read their university email. No app calls it yet. The second
-is [creating the wallet](#creating-a-students-wallet).
+student proves they read their university email. The wallet's
+[sign-up](../wallet/README.md#signing-up) calls it, behind a setting. The second
+step is [creating the wallet](#creating-a-students-wallet).
 
 - `POST /accounts/email-codes` `{ email, locale }` sends a 6-digit code that
   expires in 10 minutes and replaces any earlier one. Only `@inlumine.ual.es`
@@ -127,9 +128,9 @@ account is (the keys live outside it):
 
 ## Creating a student's wallet
 
-The step after the email code. No app calls it yet. Why it works this way:
-[architecture](../../docs/architecture.md#creating-a-students-wallet). Both
-routes take the email proof (`Authorization: Bearer`, never a session: 401
+The step after the email code, also called by the wallet's sign-up. Why it works
+this way: [architecture](../../docs/architecture.md#creating-a-students-wallet).
+Both routes take the email proof (`Authorization: Bearer`, never a session: 401
 `invalid_proof`) and are limited per account. Bytes are base64url without
 padding, and the slot a decimal string.
 

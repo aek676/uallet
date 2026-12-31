@@ -10,8 +10,7 @@ import { CopyButton } from "@repo/ui/components/copy-button";
 import { PaymentStatus } from "#/features/charge/components/payment-status";
 import { useRemainingMs } from "#/features/charge/hooks/use-remaining-ms";
 import type { Charge } from "#/features/charge/utils/charge";
-import { formatCountdown } from "#/features/charge/utils/countdown";
-import { formatEuros } from "#/lib/format";
+import { formatCountdown, formatEuros } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 
 type ChargeQrProps = {

@@ -37,13 +37,13 @@
       "cache": false
     },
     "dev": {
-      "env": ["APP_ENV"],
+      "env": ["APP_ENV", "VITE_PASSKEY_WALLET"],
       "cache": false,
       "persistent": true
     },
     "preview": {
       "dependsOn": ["build"],
-      "env": ["APP_ENV"],
+      "env": ["APP_ENV", "VITE_PASSKEY_WALLET"],
       "cache": false,
       "persistent": true
     },

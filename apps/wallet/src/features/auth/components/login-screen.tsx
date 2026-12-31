@@ -1,8 +1,12 @@
+import { Link } from "@tanstack/react-router";
+
+import { Button } from "@repo/ui/components/button";
 import { Card, CardContent } from "@repo/ui/components/card";
 import { FieldSeparator } from "@repo/ui/components/field";
 import { LanguageToggle } from "@repo/ui/components/language-toggle";
 
 import campusPayment from "#/assets/campus-payment.webp";
+import { ENV } from "#/config/env";
 import { EmailLogin } from "#/features/auth/components/email-login";
 import { GoogleLogin } from "#/features/auth/components/google-login";
 import { useLogin } from "#/features/auth/hooks/use-login";
@@ -45,6 +49,16 @@ export function LoginScreen() {
             />
           </CardContent>
         </Card>
+        {ENV.passkeyWallet && (
+          <Button
+            variant="outline"
+            size="xl"
+            nativeButton={false}
+            render={<Link to="/sign-up" />}
+          >
+            {m.wallet_sign_up_link()}
+          </Button>
+        )}
       </main>
       <footer className="flex justify-center pt-8">
         <LanguageToggle

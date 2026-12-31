@@ -49,7 +49,8 @@ export default defineConfig({
         test: {
           name: "browser",
           api: { port: 23313 },
-          include: ["src/**/*.browser.test.ts"],
+          include: ["src/**/*.browser.test.ts", "src/**/*.test.tsx"],
+          setupFiles: ["./src/testing/browser-setup.ts"],
           browser: {
             enabled: true,
             headless: true,

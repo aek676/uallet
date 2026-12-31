@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatCountdown,
   formatDateTime,
   formatDuration,
   formatEuros,
@@ -53,6 +54,20 @@ describe("formatDuration", () => {
   ])("formats %s ms as %s and %s", (ms, en, es) => {
     expect(formatDuration(ms, EN)).toBe(en);
     expect(formatDuration(ms, ES)).toBe(es);
+  });
+});
+
+describe("formatCountdown", () => {
+  it.each([
+    [580_000, "9:40"],
+    [600_000, "10:00"],
+    [59_001, "1:00"],
+    [5000, "0:05"],
+    [1, "0:01"],
+    [0, "0:00"],
+    [-1000, "0:00"],
+  ])("formats %d ms as %j", (ms, text) => {
+    expect(formatCountdown(ms)).toBe(text);
   });
 });
 

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as AuthenticatedRouteImport } from "./routes/_authenticated";
+import { Route as SignUpRouteImport } from "./routes/sign-up";
 import { Route as AuthenticatedTabsRouteImport } from "./routes/_authenticated._tabs";
 import { Route as AuthenticatedPayRouteImport } from "./routes/_authenticated.pay";
 import { Route as AuthenticatedScanRouteImport } from "./routes/_authenticated.scan";
@@ -20,6 +21,11 @@ import { Route as AuthenticatedPaymentsSignatureRouteImport } from "./routes/_au
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: "/_authenticated",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const SignUpRoute = SignUpRouteImport.update({
+  id: "/sign-up",
+  path: "/sign-up",
   getParentRoute: () => rootRouteImport,
 } as any);
 const AuthenticatedTabsRoute = AuthenticatedTabsRouteImport.update({
@@ -62,6 +68,7 @@ const AuthenticatedPaymentsSignatureRoute =
 
 export interface FileRoutesByFullPath {
   "/": typeof AuthenticatedTabsIndexRoute;
+  "/sign-up": typeof SignUpRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
@@ -70,6 +77,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof AuthenticatedTabsIndexRoute;
+  "/sign-up": typeof SignUpRoute;
   "/pay": typeof AuthenticatedPayRoute;
   "/scan": typeof AuthenticatedScanRoute;
   "/history": typeof AuthenticatedTabsHistoryRoute;
@@ -79,6 +87,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/_authenticated": typeof AuthenticatedRouteWithChildren;
+  "/sign-up": typeof SignUpRoute;
   "/_authenticated/_tabs": typeof AuthenticatedTabsRouteWithChildren;
   "/_authenticated/pay": typeof AuthenticatedPayRoute;
   "/_authenticated/scan": typeof AuthenticatedScanRoute;
@@ -90,12 +99,26 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
-    "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
+    | "/"
+    | "/sign-up"
+    | "/pay"
+    | "/scan"
+    | "/history"
+    | "/profile"
+    | "/payments/$signature";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/pay" | "/scan" | "/history" | "/profile" | "/payments/$signature";
+  to:
+    | "/"
+    | "/sign-up"
+    | "/pay"
+    | "/scan"
+    | "/history"
+    | "/profile"
+    | "/payments/$signature";
   id:
     | "__root__"
     | "/_authenticated"
+    | "/sign-up"
     | "/_authenticated/_tabs"
     | "/_authenticated/pay"
     | "/_authenticated/scan"
@@ -107,6 +130,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren;
+  SignUpRoute: typeof SignUpRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -116,6 +140,13 @@ declare module "@tanstack/react-router" {
       path: "";
       fullPath: "/";
       preLoaderRoute: typeof AuthenticatedRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/sign-up": {
+      id: "/sign-up";
+      path: "/sign-up";
+      fullPath: "/sign-up";
+      preLoaderRoute: typeof SignUpRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/_authenticated/_tabs": {
@@ -205,6 +236,7 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  SignUpRoute: SignUpRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
