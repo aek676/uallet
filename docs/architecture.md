@@ -139,6 +139,42 @@ today's: the wallet builds and signs first, and the API checks, signs and sends
   another field can't pay.
 - `validatePayment` takes these payments without changes.
 
+## Creating a student's wallet
+
+Built in the API, but no app uses it yet (#52). A student who has typed their
+email's code gets a passkey wallet, guarded by the university, in one step.
+Routes and numbers: the
+[api README](../apps/api/README.md#creating-a-students-wallet).
+
+```mermaid
+sequenceDiagram
+  participant W as Wallet app
+  participant A as API
+  participant DB as Postgres
+  participant R as Solana RPC
+  W->>A: GET /accounts/wallet (email proof)
+  A->>R: the wallet's account, slot
+  A-->>W: { config, feePayer, slot }
+  W->>W: create the passkey, sign the guardian (signGuardian)
+  W->>A: POST /accounts/wallet { credentialId, publicKey, slot, assertion }
+  A->>R: the wallet's account, slot, blockhash
+  A->>A: check the passkey's answer (checkSwigWalletCreation)
+  A->>DB: save the passkey, count the day's creation
+  A->>A: sign as fee payer
+  A->>R: send v1 tx, wait for confirmed
+  A-->>W: { token, expiresAt, address }
+```
+
+- **One transaction, not one to create and another to name the guardian.** No
+  wallet is ever left without a guardian, there's nothing to resume on-chain,
+  and no SOL is spent until the passkey has signed.
+- **The app works out what the passkey signs.** A challenge from the API could
+  be anything, such as a payment.
+- **The guardian's address is a constant shared with the app**, not something
+  the API says: the passkey signs it, so a compromised API can't put its own key
+  there. What the passkey may spend isn't signed: the fee payer alone decides
+  it.
+
 ## API sessions
 
 The wallet proves who the user is with the MetaMask Embedded Wallets (Web3Auth)
@@ -302,10 +338,11 @@ Details and numbers: the _Known issues_ sections of the
   account don't change. What changes beyond it is the payment flow: sponsoring
   (the API must still be able to rebuild the transaction) and its shape (v1 may
   become possible). `validatePayment` already copes with smart-wallet shapes.
-  Its first piece is in the API, unused by the apps: accounts opened with a code
-  sent to the university email, which store neither the email in clear nor the
-  wallet's address
-  ([`apps/api`](../apps/api/README.md#accounts-and-email-codes)).
+  Its first pieces are in the API, unused by the apps: accounts opened with a
+  code sent to the university email, which store neither the email in clear nor
+  the wallet's address
+  ([`apps/api`](../apps/api/README.md#accounts-and-email-codes)), and
+  [their wallets](#creating-a-students-wallet).
 - **Fee payer key.** The university already pays the fees; the fee payer's key
   moves to a KMS (#54).
 - **Mainnet.** A dedicated RPC and a priority-fee decision (none on devnet). If

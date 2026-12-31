@@ -73,3 +73,21 @@ export const MERCHANT_REGISTRY: MerchantRegistry = {
   credential: address("9vSq9z7RyXEuLwj69yNNFrpXeASebhxe8w1PQw1ucMBh"),
   schema: address("6VR4Nz3bVbrwqdjg6PqFyxsx6fKKiYTXAoeq6xrqaqGB"),
 };
+
+/**
+ * The university's key in every passkey wallet: its role can replace the
+ * passkey of a student who lost it, and its own key, and nothing else. The
+ * wallet signs this address when it's created, so it's here and never comes
+ * from the API. A development key: production's will be in a KMS (#54).
+ */
+export const GUARDIAN = address("4KiyyaPz6RzCcDUQ57oNzd3Xxwfwz7KoPAmVr4ShZtUW");
+
+/**
+ * What a passkey wallet can spend: 100.00, the largest charge, every 216,000
+ * slots (about 24 h). It's stored in each wallet when it's created, so changing
+ * it here only reaches new ones.
+ */
+export const SPENDING_LIMIT = {
+  amount: "100",
+  windowSlots: 216_000n,
+} as const;

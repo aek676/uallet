@@ -6,6 +6,7 @@ import {
   getBytesDecoder,
   getStructCodec,
   getU16Codec,
+  mergeBytes,
   type ReadonlyUint8Array,
 } from "@solana/kit";
 
@@ -54,8 +55,8 @@ export function readPasskeyAssertion(
 const RAW_CLIENT_DATA_JSON = 2;
 
 // The program's limits, in bytes.
-const MAX_AUTHENTICATOR_DATA = 195;
-const MAX_CLIENT_DATA_JSON = 1024;
+export const MAX_AUTHENTICATOR_DATA = 195;
+export const MAX_CLIENT_DATA_JSON = 1024;
 
 const webAuthnPayloadCodec = getStructCodec([
   ["kind", getU16Codec()],
@@ -132,10 +133,53 @@ export async function getSignedMessage({
     "SHA-256",
     new Uint8Array(clientDataJson),
   );
-  const message = new Uint8Array(authenticatorData.length + SHA256_SIZE);
-  message.set(authenticatorData);
-  message.set(new Uint8Array(hash), authenticatorData.length);
-  return message;
+  return mergeBytes([new Uint8Array(authenticatorData), new Uint8Array(hash)]);
+}
+
+function toBase64Url(bytes: ReadonlyUint8Array): string {
+  return new Uint8Array(bytes).toBase64({
+    alphabet: "base64url",
+    omitPadding: true,
+  });
+}
+
+function readClientData(json: ReadonlyUint8Array): unknown {
+  try {
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(json)),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `passkey` signed `challenge` with this assertion. The origin isn't
+ * checked: the browser only lets our domain use the passkey, and Swig doesn't
+ * look at it either.
+ */
+export async function isSignedBy(
+  passkey: ReadonlyUint8Array,
+  challenge: ReadonlyUint8Array,
+  assertion: PasskeyAssertion,
+): Promise<boolean> {
+  const clientData = readClientData(assertion.clientDataJson);
+  if (
+    typeof clientData !== "object" ||
+    clientData === null ||
+    !("type" in clientData) ||
+    clientData.type !== "webauthn.get" ||
+    !("challenge" in clientData) ||
+    clientData.challenge !== toBase64Url(challenge)
+  ) {
+    return false;
+  }
+  return p256.verify(
+    new Uint8Array(assertion.signature),
+    await getSignedMessage(assertion),
+    new Uint8Array(passkey),
+    { lowS: true },
+  );
 }
 
 // secp256r1 instruction: one signature's offsets (16 bytes), the compressed

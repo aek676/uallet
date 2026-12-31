@@ -1,13 +1,14 @@
 import {
   assertIsTransactionWithinSizeLimit,
   createKeyPairSignerFromBytes,
+  type Transaction,
   type TransactionPartialSigner,
+  type TransactionWithinSizeLimit,
+  type TransactionWithLifetime,
 } from "@solana/kit";
 
-import type { PaymentTransaction } from "@repo/payments/transfer";
-
 /**
- * Signs payments as their fee payer. Injected, so a KMS signer (#54) can
+ * Signs transactions as their fee payer. Injected, so a KMS signer (#54) can
  * replace the keypair. Its key has authority only over its own SOL.
  */
 export type FeePayer = TransactionPartialSigner;
@@ -16,10 +17,10 @@ export function createKeypairFeePayer(bytes: Uint8Array): Promise<FeePayer> {
   return createKeyPairSignerFromBytes(bytes);
 }
 
-export async function signAsFeePayer(
-  feePayer: FeePayer,
-  transaction: PaymentTransaction,
-): Promise<PaymentTransaction> {
+/** The size limit checked is the version's: 4096 bytes for v1. */
+export async function signAsFeePayer<
+  T extends Transaction & TransactionWithLifetime,
+>(feePayer: FeePayer, transaction: T): Promise<T & TransactionWithinSizeLimit> {
   assertIsTransactionWithinSizeLimit(transaction);
   const [signatures] = await feePayer.signTransactions([transaction]);
   if (signatures?.[feePayer.address] === undefined) {

@@ -4,8 +4,9 @@ Shared payment logic for the apps and the API. No UI and no network calls.
 
 - `config`: `PAYMENT_TOKEN` (EURC for now, later the campus Token-2022 token:
   use it, never `EURC`, and never assume the classic Token program),
-  `MERCHANT_REGISTRY` and `SOLANA_NETWORK` (Wallet Standard `chain`, display
-  `name`, Explorer `cluster` via `explorer`).
+  `MERCHANT_REGISTRY`, `SOLANA_NETWORK` (Wallet Standard `chain`, display
+  `name`, Explorer `cluster` via `explorer`), and a passkey wallet's `GUARDIAN`
+  and `SPENDING_LIMIT`.
 - `merchant-registry`: derive an attestation's address, validate it
   (`readMerchantAttestation`: owner, type, credential, schema, nonce, expiry,
   name; on-chain data is untrusted) and plan its writes
@@ -27,7 +28,29 @@ Shared payment logic for the apps and the API. No UI and no network calls.
   it changes both.
 - `swig-payment`, `swig-payment-check`, `webauthn`: payments from a Swig wallet
   with a passkey (below). Nothing uses them yet.
+- `swig-wallet`, `swig-wallet-creation`: read and create a student's Swig wallet
+  (below).
 - `validate-payment`: checks a finalized payment by balance changes.
+
+## A student's Swig wallet
+
+Its only key is a passkey (role 0: manage the roles, and pay with the token up
+to `SPENDING_LIMIT`), and the university is its guardian (role 1: replace either
+role's key, nothing else). One v1 transaction, paid and signed only by the API's
+fee payer, does it all: Swig's `CreateV1`, the wallet's token account, the check
+of the passkey's signature and `AddAuthorityV1` for the guardian.
+
+- The app calls `signGuardian`, which works out what the passkey signs. The API
+  calls `checkSwigWalletCreation` with its answer, and signs what it returns.
+- **The signature covers the guardian, not role 0's actions**: `CreateV1` isn't
+  signed by the passkey, so the fee payer alone decides them.
+- `readSwigWallet` reads it from its account; `guarded` is false if the guardian
+  is missing, is another or can do anything else. It only looks at role 1.
+- Test helper: `testing/swig-wallet-account`, a wallet's account for a fake
+  chain.
+- The SDK's `authority.odometer()` is the next counter, not the last one.
+- Don't add roles with the SDK's `getAddAuthorityInstructions`: it gives
+  `ProgramAll` to a role without a program permission.
 
 ## Payments from a Swig wallet
 
@@ -65,8 +88,8 @@ Good to know:
   byte id chosen when the wallet is created (`getSwigConfigAddress(id)`), so
   whoever knows the id knows both: the API works ids out from a secret.
 - **The SDK is `@swig-wallet/lib`, not `/kit`**: its `signV2Instruction` needs
-  no network. It's built on Kit 2, so `swig-payment.ts` converts its
-  instructions; don't let its types out of that file. Don't use its
+  no network. It's built on Kit 2, so `swig-instruction.ts` converts every
+  instruction that goes in or out of it. Don't use its
   `secp256r1DerToRawSignature`: it fails with the `@noble/curves` it installs.
 - **Size**: 11.6 KB gzipped in the wallet (December 2026), plus about 13 KB of
   `@noble/curves` once Web3Auth, which also brings it, is gone.

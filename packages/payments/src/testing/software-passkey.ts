@@ -1,5 +1,5 @@
 import { p256 } from "@noble/curves/nist.js";
-import { getBase64Decoder, type ReadonlyUint8Array } from "@solana/kit";
+import type { ReadonlyUint8Array } from "@solana/kit";
 
 import type { SignWithPasskey } from "@repo/payments/swig-payment";
 import { readPasskeyAssertion } from "@repo/payments/webauthn";
@@ -41,11 +41,10 @@ export function createSoftwarePasskey(
       const clientDataJSON = encoder.encode(
         JSON.stringify({
           type: "webauthn.get",
-          challenge: getBase64Decoder()
-            .decode(challenge)
-            .replaceAll("+", "-")
-            .replaceAll("/", "_")
-            .replaceAll("=", ""),
+          challenge: challenge.toBase64({
+            alphabet: "base64url",
+            omitPadding: true,
+          }),
           origin: "http://localhost:5173",
           crossOrigin: false,
           ...clientData,

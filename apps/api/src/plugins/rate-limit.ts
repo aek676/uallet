@@ -2,6 +2,7 @@ import { type Address, isAddress } from "@solana/kit";
 import { Elysia } from "elysia";
 
 import { RATE_LIMITS, type RateLimitName } from "#/config/rate-limits";
+import { type AccountNumber, isAccountNumber } from "#/lib/account-number";
 import {
   createRateLimiter,
   type RateLimit,
@@ -31,6 +32,7 @@ export function createRateLimiters(
     emailCodesPerEmail: limiter("emailCodesPerEmail"),
     emailCodesSent: limiter("emailCodesSent"),
     emailCodeChecks: limiter("emailCodeChecks"),
+    studentWallet: limiter("studentWallet"),
   };
 }
 
@@ -39,6 +41,14 @@ function verifiedAddress(context: object): Address | undefined {
   const { address } = context;
   return typeof address === "string" && isAddress(address)
     ? address
+    : undefined;
+}
+
+function verifiedAccount(context: object): AccountNumber | undefined {
+  if (!("account" in context)) return undefined;
+  const { account } = context;
+  return typeof account === "string" && isAccountNumber(account)
+    ? account
     : undefined;
 }
 
@@ -174,6 +184,15 @@ export function rateLimit(limiters: RateLimiters) {
               );
             }
             key = address;
+          } else if (RATE_LIMITS[name].per === "account") {
+            const account = verifiedAccount(context);
+            if (account === undefined) {
+              throw new Error(
+                `The ${name} rate limit needs a verified account: use it with the emailProof macro`,
+              );
+            }
+            // Never logged: the warning below only names the limit.
+            key = account;
           } else if (RATE_LIMITS[name].per === "email") {
             throw new Error(
               `The ${name} rate limit is keyed by email: spend it in the service, with createEmailCodeBudget`,

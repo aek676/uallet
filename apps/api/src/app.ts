@@ -15,7 +15,12 @@ import {
   createAccountSource,
   createFinalizedTransactionSource,
   createLatestBlockhashSource,
+  createSlotSource,
+  createTransactionSender,
 } from "#/lib/solana-rpc";
+import { createStudentSessions } from "#/lib/student-session";
+import { createWalletAddresses } from "#/lib/wallet-address";
+import { emailProofAuth } from "#/plugins/email-proof-auth";
 import { merchantAuth as createMerchantAuth } from "#/plugins/merchant-auth";
 import {
   createChargeBudget,
@@ -30,6 +35,7 @@ import { sessionAuth as createSessionAuth } from "#/plugins/session-auth";
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
 import { createAccountsService } from "#/routes/accounts/service";
+import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 import { authRoutes } from "#/routes/auth/index";
 import { createIdTokenVerifier } from "#/routes/auth/service";
 import { chargesRoutes } from "#/routes/charges/index";
@@ -54,9 +60,8 @@ const limiters = createRateLimiters();
 const rateLimit = createRateLimit(limiters);
 const chargeBudget = createChargeBudget(limiters);
 const sponsorBudget = createSponsorBudget(limiters);
-const findMerchant = createMerchantLookup({
-  fetchAccount: createAccountSource(ENV.solanaRpcUrl),
-});
+const fetchAccount = createAccountSource(ENV.solanaRpcUrl);
+const findMerchant = createMerchantLookup({ fetchAccount });
 
 const merchantAuth = createMerchantAuth({
   sessions: merchantSessions,
@@ -77,19 +82,39 @@ const chargesService = createChargesService({
 });
 
 const emailSender = createSmtpSender(ENV.smtp);
+const accountsRepository = createAccountsRepository(db);
+const emailProofs = createEmailProofs(ENV.sessionKey);
 export const accounts = createAccountsService({
-  accounts: createAccountsRepository(db),
+  accounts: accountsRepository,
   emailCrypto: createEmailCrypto(ENV.emailKeys),
   emailSender,
-  emailProofs: createEmailProofs(ENV.sessionKey),
+  emailProofs,
   codeBudget: createEmailCodeBudget(limiters),
   checkBudget: createEmailCodeCheckBudget(limiters),
+});
+const studentWallets = createStudentWalletService({
+  accounts: accountsRepository,
+  walletAddresses: createWalletAddresses(ENV.studentWalletSecret),
+  fetchAccount,
+  getSlot: createSlotSource(ENV.solanaRpcUrl),
+  getLatestBlockhash,
+  feePayer,
+  sendAndConfirm: createTransactionSender(ENV.solanaRpcUrl),
+  studentSessions: createStudentSessions(ENV.sessionKey),
+  token: PAYMENT_TOKEN,
 });
 
 export const app = new Elysia()
   .use(requestLogging)
   .use(health)
-  .use(accountsRoutes({ accounts }))
+  .use(
+    accountsRoutes({
+      accounts,
+      wallets: studentWallets,
+      emailProofAuth: emailProofAuth(emailProofs),
+      rateLimit,
+    }),
+  )
   .use(
     authRoutes({
       verifyIdToken: createIdTokenVerifier({

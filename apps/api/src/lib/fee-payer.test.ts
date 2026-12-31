@@ -1,10 +1,18 @@
 import {
   type Address,
+  appendTransactionMessageInstruction,
+  assertIsFullySignedTransaction,
   blockhash,
+  compileTransaction,
   createKeyPairSignerFromPrivateKeyBytes,
+  createTransactionMessage,
   generateKeyPairSigner,
   getAddressEncoder,
   getPublicKeyFromAddress,
+  getTransactionSize,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
   verifySignature,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -65,6 +73,41 @@ describe("signAsFeePayer", () => {
       ),
     ).toBe(true);
     expect(Object.isFrozen(signed.signatures)).toBe(true);
+  });
+
+  it("fully signs a v1 transaction larger than v0 allows", async () => {
+    const feePayer = await createKeypairFeePayer(await keypairBytes());
+    const transaction = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 1 }),
+        (message) => setTransactionMessageFeePayer(feePayer.address, message),
+        (message) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            {
+              blockhash: blockhash(
+                "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k",
+              ),
+              lastValidBlockHeight: 100n,
+            },
+            message,
+          ),
+        (message) =>
+          appendTransactionMessageInstruction(
+            {
+              programAddress: paymentFixture.recipient,
+              data: new Uint8Array(2_000),
+            },
+            message,
+          ),
+      ),
+    );
+
+    const signed = await signAsFeePayer(feePayer, transaction);
+
+    expect(getTransactionSize(signed)).toBeGreaterThan(1232);
+    expect(() => {
+      assertIsFullySignedTransaction(signed);
+    }).not.toThrow();
   });
 
   it("throws when the signer returns no signature of its own", async () => {

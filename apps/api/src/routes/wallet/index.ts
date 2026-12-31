@@ -1,5 +1,7 @@
 import { Elysia } from "elysia";
 
+import { errorResponses } from "#/plugins/error-responses";
+import { requestLogging } from "#/plugins/request-logging";
 import type { SessionAuth } from "#/plugins/session-auth";
 import { WalletModel } from "#/routes/wallet/model";
 
@@ -9,6 +11,8 @@ export type WalletRoutesDeps = {
 
 export function walletRoutes({ sessionAuth }: WalletRoutesDeps) {
   return new Elysia({ prefix: "/wallet" })
+    .use(requestLogging)
+    .use(errorResponses)
     .use(sessionAuth)
     .get("/me", ({ address }) => ({ address }), {
       auth: true,

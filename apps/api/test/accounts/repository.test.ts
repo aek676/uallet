@@ -32,7 +32,7 @@ describe("the Postgres accounts repository", () => {
 });
 
 // What only the database checks: a row the code would never write.
-describe("the accounts and email_codes tables", () => {
+describe("the accounts tables", () => {
   let db: Db;
 
   beforeEach(async () => {
@@ -67,9 +67,58 @@ describe("the accounts and email_codes tables", () => {
       ...row,
     });
 
+  const passkey = (row: Record<string, unknown>) =>
+    insert("passkeys", { credential_id: new Uint8Array(20), ...row });
+
+  const walletCreations = (row: Record<string, unknown> = {}) =>
+    insert("wallet_creations", { day: "2026-12-20", count: 1, ...row });
+
   it("takes valid rows", async () => {
-    await expect(account()).resolves.toBeDefined();
+    const number = newAccountNumber();
+
+    await expect(account({ number })).resolves.toBeDefined();
     await expect(code()).resolves.toBeDefined();
+    await expect(passkey({ account_number: number })).resolves.toBeDefined();
+    await expect(
+      passkey({
+        credential_id: new Uint8Array(1023),
+        account_number: number,
+      }),
+    ).resolves.toBeDefined();
+    await expect(walletCreations()).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["no bytes", 0],
+    ["more than 1023 bytes", 1024],
+  ])("refuses a credential id of %s", async (_, length) => {
+    const number = newAccountNumber();
+    await account({ number });
+
+    await expect(
+      passkey({
+        credential_id: new Uint8Array(length),
+        account_number: number,
+      }),
+    ).rejects.toThrow(/violates check constraint/);
+  });
+
+  it("deletes an account's passkeys with it", async () => {
+    const number = newAccountNumber();
+    await account({ number });
+    await passkey({ account_number: number });
+
+    await db.deleteFrom("accounts").where("number", "=", number).execute();
+
+    await expect(
+      db.selectFrom("passkeys").selectAll().execute(),
+    ).resolves.toEqual([]);
+  });
+
+  it("refuses a day with no wallet creations", async () => {
+    await expect(walletCreations({ count: 0 })).rejects.toThrow(
+      /violates check constraint/,
+    );
   });
 
   it.each([

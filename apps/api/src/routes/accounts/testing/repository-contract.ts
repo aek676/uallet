@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { newAccountNumber } from "#/lib/account-number";
+import { type AccountNumber, newAccountNumber } from "#/lib/account-number";
 import type {
   AccountsRepository,
   NewEmailCode,
@@ -18,6 +18,10 @@ const OTHER_HASH = new Uint8Array(32).fill(4);
 const EXPIRES_AT = new Date("2026-12-20T12:10:00.000Z");
 const BEFORE_EXPIRY = new Date("2026-12-20T12:09:59.999Z");
 const MAX_CHECKS = 5;
+const CREDENTIAL = new Uint8Array(20).fill(6);
+const OTHER_CREDENTIAL = new Uint8Array(20).fill(7);
+const DAY = "2026-12-20";
+const NEXT_DAY = "2026-12-21";
 
 function newCode(overrides: Partial<NewEmailCode> = {}): NewEmailCode {
   return {
@@ -182,6 +186,18 @@ export function accountsRepositoryContract(
       );
     });
 
+    it("finds an account by its number", async () => {
+      const account = newAccount();
+      await repository.findOrCreateAccount(account);
+
+      await expect(repository.findAccount(account.number)).resolves.toEqual(
+        account,
+      );
+      await expect(
+        repository.findAccount(newAccountNumber()),
+      ).resolves.toBeUndefined();
+    });
+
     it("finds no account for an unknown email", async () => {
       await repository.findOrCreateAccount(newAccount());
 
@@ -218,6 +234,160 @@ export function accountsRepositoryContract(
           newAccount({ number: account.number, email_hmac: OTHER_EMAIL }),
         ),
       ).rejects.toThrow(/duplicate/i);
+    });
+  });
+
+  describe("passkeys", () => {
+    // The repository reads no passkeys: saving one for another account says
+    // whether it's still there (`false`) or free (`true`).
+    let account: AccountNumber;
+    let other: AccountNumber;
+
+    beforeEach(async () => {
+      account = newAccountNumber();
+      other = newAccountNumber();
+      await repository.findOrCreateAccount(newAccount({ number: account }));
+      await repository.findOrCreateAccount(
+        newAccount({ number: other, email_hmac: OTHER_EMAIL }),
+      );
+    });
+
+    it("saves a passkey, and again for the same account", async () => {
+      await expect(repository.savePasskey(CREDENTIAL, account)).resolves.toBe(
+        true,
+      );
+      await expect(repository.savePasskey(CREDENTIAL, account)).resolves.toBe(
+        true,
+      );
+    });
+
+    it("tells whose a passkey is", async () => {
+      await repository.savePasskey(CREDENTIAL, account);
+
+      await expect(repository.hasPasskey(CREDENTIAL, account)).resolves.toBe(
+        true,
+      );
+      await expect(repository.hasPasskey(CREDENTIAL, other)).resolves.toBe(
+        false,
+      );
+      await expect(
+        repository.hasPasskey(OTHER_CREDENTIAL, account),
+      ).resolves.toBe(false);
+    });
+
+    it("never moves a passkey to another account", async () => {
+      await repository.savePasskey(CREDENTIAL, account);
+
+      await expect(repository.savePasskey(CREDENTIAL, other)).resolves.toBe(
+        false,
+      );
+      await expect(repository.savePasskey(CREDENTIAL, account)).resolves.toBe(
+        true,
+      );
+    });
+
+    it("gives a passkey to only one of two accounts at once", async () => {
+      const saved = await Promise.all([
+        repository.savePasskey(CREDENTIAL, account),
+        repository.savePasskey(CREDENTIAL, other),
+      ]);
+
+      expect(saved.filter(Boolean)).toHaveLength(1);
+    });
+
+    it("takes the same passkey twice at once from one account", async () => {
+      await expect(
+        Promise.all([
+          repository.savePasskey(CREDENTIAL, account),
+          repository.savePasskey(CREDENTIAL, account),
+        ]),
+      ).resolves.toEqual([true, true]);
+    });
+
+    it("refuses a passkey for an account that doesn't exist", async () => {
+      await expect(
+        repository.savePasskey(CREDENTIAL, newAccountNumber()),
+      ).rejects.toThrow(/foreign key/i);
+    });
+
+    it("keeps only one of the account's passkeys, and others' too", async () => {
+      const extra = new Uint8Array(20).fill(8);
+      await repository.savePasskey(CREDENTIAL, account);
+      await repository.savePasskey(extra, account);
+      await repository.savePasskey(OTHER_CREDENTIAL, other);
+
+      await repository.keepOnlyPasskey(CREDENTIAL, account);
+
+      // Deleted: free for another account.
+      await expect(repository.savePasskey(extra, other)).resolves.toBe(true);
+      await expect(repository.savePasskey(CREDENTIAL, other)).resolves.toBe(
+        false,
+      );
+      await expect(
+        repository.savePasskey(OTHER_CREDENTIAL, account),
+      ).resolves.toBe(false);
+    });
+
+    it("deletes a passkey", async () => {
+      await repository.savePasskey(CREDENTIAL, account);
+
+      await repository.deletePasskey(CREDENTIAL, account);
+
+      await expect(repository.savePasskey(CREDENTIAL, other)).resolves.toBe(
+        true,
+      );
+    });
+
+    it("doesn't delete another account's passkey", async () => {
+      await repository.savePasskey(CREDENTIAL, account);
+
+      await repository.deletePasskey(CREDENTIAL, other);
+
+      await expect(repository.savePasskey(CREDENTIAL, other)).resolves.toBe(
+        false,
+      );
+    });
+  });
+
+  describe("wallet creations", () => {
+    it("counts up to the limit, and no further", async () => {
+      await expect(repository.countWalletCreation(DAY, 2)).resolves.toBe(1);
+      await expect(repository.countWalletCreation(DAY, 2)).resolves.toBe(2);
+      await expect(
+        repository.countWalletCreation(DAY, 2),
+      ).resolves.toBeUndefined();
+      // The refused one wasn't counted.
+      await expect(repository.countWalletCreation(DAY, 3)).resolves.toBe(3);
+    });
+
+    it.each([0, -1])("counts nothing with a limit of %i", async (limit) => {
+      await expect(
+        repository.countWalletCreation(DAY, limit),
+      ).resolves.toBeUndefined();
+      await expect(repository.countWalletCreation(DAY, 1)).resolves.toBe(1);
+    });
+
+    it("never passes the limit with many at once", async () => {
+      const counts = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          repository.countWalletCreation(DAY, 5),
+        ),
+      );
+
+      expect(
+        counts.filter((count) => count !== undefined).toSorted((a, b) => a - b),
+      ).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it("counts each day on its own", async () => {
+      await repository.countWalletCreation(DAY, 1);
+
+      await expect(repository.countWalletCreation(NEXT_DAY, 1)).resolves.toBe(
+        1,
+      );
+      await expect(
+        repository.countWalletCreation(DAY, 1),
+      ).resolves.toBeUndefined();
     });
   });
 }

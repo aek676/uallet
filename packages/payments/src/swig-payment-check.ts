@@ -1,9 +1,9 @@
-import { p256 } from "@noble/curves/nist.js";
 import {
   type Address,
   blockhash,
   type BlockhashLifetimeConstraint,
-  getBase64Decoder,
+  bytesEqual,
+  decompileTransactionMessage,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getU16Decoder,
@@ -21,7 +21,7 @@ import {
 } from "./swig-payment";
 import {
   decodeWebAuthnPayload,
-  getSignedMessage,
+  isSignedBy,
   isUserVerified,
   type PasskeyAssertion,
   readSecp256r1Signature,
@@ -139,69 +139,17 @@ function tryRead(bytes: ReadonlyUint8Array) {
   }
 }
 
-const FEE_PAYER_INDEX = 0;
-
-function usesFeePayer(messageBytes: ReadonlyUint8Array): boolean {
-  const message = getCompiledTransactionMessageDecoder().decode(messageBytes);
-  if (message.version !== 1) throw new Error("Not a v1 transaction");
-  return (
-    message.instructionHeaders.some(
-      ({ programAccountIndex }) => programAccountIndex === FEE_PAYER_INDEX,
-    ) ||
-    message.instructionPayloads.some(({ instructionAccountIndices }) =>
-      instructionAccountIndices.includes(FEE_PAYER_INDEX),
-    )
+function usesFeePayer(
+  messageBytes: ReadonlyUint8Array,
+  feePayer: Address,
+): boolean {
+  const { instructions } = decompileTransactionMessage(
+    getCompiledTransactionMessageDecoder().decode(messageBytes),
   );
-}
-
-function bytesEqual(a: ReadonlyUint8Array, b: ReadonlyUint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index]);
-}
-
-function toBase64Url(bytes: ReadonlyUint8Array): string {
-  return getBase64Decoder()
-    .decode(bytes)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
-
-function readClientData(json: ReadonlyUint8Array): unknown {
-  try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(json)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether `passkey` signed `challenge` with this assertion. The origin isn't
- * checked: the browser only lets our domain use the passkey, and Swig doesn't
- * look at it either.
- */
-async function isSignedBy(
-  passkey: ReadonlyUint8Array,
-  challenge: ReadonlyUint8Array,
-  assertion: PasskeyAssertion,
-): Promise<boolean> {
-  const clientData = readClientData(assertion.clientDataJson);
-  if (
-    typeof clientData !== "object" ||
-    clientData === null ||
-    !("type" in clientData) ||
-    clientData.type !== "webauthn.get" ||
-    !("challenge" in clientData) ||
-    clientData.challenge !== toBase64Url(challenge)
-  ) {
-    return false;
-  }
-  return p256.verify(
-    new Uint8Array(assertion.signature),
-    await getSignedMessage(assertion),
-    new Uint8Array(passkey),
-    { lowS: true },
+  return instructions.some(
+    ({ programAddress, accounts = [] }) =>
+      programAddress === feePayer ||
+      accounts.some(({ address }) => address === feePayer),
   );
 }
 
@@ -284,7 +232,7 @@ export async function checkSwigPayment(
   if (!bytesEqual(received.messageBytes, messageBytes)) {
     return { ok: false, problem: "not-this-payment" };
   }
-  if (usesFeePayer(messageBytes)) {
+  if (usesFeePayer(messageBytes, expected.feePayer)) {
     return { ok: false, problem: "fee-payer-in-instruction" };
   }
   if (slot > currentSlot) {

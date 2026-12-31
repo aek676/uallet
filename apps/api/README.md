@@ -1,8 +1,9 @@
 # `api`
 
 The backend: an [Elysia](https://elysiajs.com) server on [Bun](https://bun.com).
-It checks university emails with [codes](#accounts-and-email-codes), opens
-[sessions](#sessions) for the wallet and for registered merchants, stores
+It checks university emails with [codes](#accounts-and-email-codes),
+[creates students' wallets](#creating-a-students-wallet), opens
+[sessions](#sessions) for the wallet, students and registered merchants, stores
 merchants' charges in Postgres, builds and sponsors (signs as fee payer) the
 payment transactions the wallet signs, and re-verifies reported payments
 on-chain. How it fits with the apps and why:
@@ -82,7 +83,8 @@ with the apps and Postgres.
 ## Accounts and email codes
 
 The first step of signing up, changing phones and recovering a wallet (#52): the
-student proves they read their university email. No app calls it yet.
+student proves they read their university email. No app calls it yet. The second
+is [creating the wallet](#creating-a-students-wallet).
 
 - `POST /accounts/email-codes` `{ email, locale }` sends a 6-digit code that
   expires in 10 minutes and replaces any earlier one. Only `@inlumine.ual.es`
@@ -123,6 +125,58 @@ account is (the keys live outside it):
   and the address follows from it. A test pins those bytes: changing them
   changes every address.
 
+## Creating a student's wallet
+
+The step after the email code. No app calls it yet. Why it works this way:
+[architecture](../../docs/architecture.md#creating-a-students-wallet). Both
+routes take the email proof (`Authorization: Bearer`, never a session: 401
+`invalid_proof`) and are limited per account. Bytes are base64url without
+padding, and the slot a decimal string.
+
+- `GET /accounts/wallet` → `{ config, feePayer, slot }`, what the app needs to
+  have the passkey sign (`signGuardian` of
+  [`@repo/payments`](../../packages/payments/README.md#a-students-swig-wallet)).
+  409 `wallet_exists`.
+- `POST /accounts/wallet`
+  `{ credentialId, publicKey, slot, assertion: { authenticatorData, clientDataJson, signature } }`
+  (the signature as `readPasskeyAssertion` gives it) →
+  `{ token, expiresAt, address }`: a student session and the wallet's address.
+  400 `invalid_body`, `invalid_passkey`, `invalid_signature` (also without
+  fingerprint, face or PIN) or `signature_expired` (sign again with a new slot);
+  409 `wallet_exists` or `passkey_in_use`; 429 `daily_limit_reached`; 503
+  `rpc_unavailable`, `sponsor_unavailable` or `not_confirmed`.
+
+**One transaction** creates the wallet and names its guardian, paid and signed
+by the fee payer. The service
+([`routes/accounts/wallet-service.ts`](src/routes/accounts/wallet-service.ts))
+checks everything first, saves the passkey's row, counts the creation, signs and
+sends. If it isn't confirmed, it reads the chain once more before answering.
+
+- **Repeating a `POST` is safe.** If the wallet is there, the same body opens a
+  session while its signature is fresh; if not, it's built again with a new
+  blockhash. The signature is public on-chain, so whoever controls the email can
+  replay it for a session in that window (about 8 minutes): afterwards it's
+  `wallet_exists`, and the student logs in with the passkey (#106). It must name
+  a credential already saved, so a replay can't replace the student's.
+- **One creation at a time per account**, in each process: a second request
+  waits and finds the wallet. Otherwise both would be sent, and the fee payer
+  would pay for the one Swig refuses.
+- **`passkeys`** holds only the credential id and the account: the public key is
+  on-chain, and leads to the wallet. A row is written before sending, so a
+  wallet that lands always has its credential; once confirmed, the account's
+  others are deleted.
+- **Daily cap** ([`config/wallets.ts`](src/config/wallets.ts)): 200 wallets per
+  UTC day, counted right before signing (a creation that then fails still
+  counts). 429 with `Retry-After` until the next day, and a warning at 160.
+- **The guardian**: only its address is in `@repo/payments/config`. Its
+  development key is a file outside the repo,
+  `~/.config/uallet/guardian-devnet.json`, which the API never reads and #109
+  will use.
+- **Logs** never carry anything that leads to a student: no address, key,
+  credential id or signature, nor the RPC's or Postgres' errors. An unexpected
+  failure is rethrown as a `StudentWalletError` with only the operation and the
+  error's code or name.
+
 ## Sessions
 
 Flow and reasoning: [architecture](../../docs/architecture.md#api-sessions).
@@ -136,6 +190,9 @@ Flow and reasoning: [architecture](../../docs/architecture.md#api-sessions).
   `no_solana_key` if there is none.
 - Our session is an HS256 JWT (`sub` = address): `uallet-wallet`, 1 h;
   `uallet-merchant`, 12 h.
+- A **student session** ([`lib/student-session.ts`](src/lib/student-session.ts))
+  is an HS256 JWT, audience `uallet-student`, `sub` = account number (never the
+  address), 1 h. No route takes it yet; #106 replaces it with revocable ones.
 - `POST /auth/merchant-session` reads the attestation uncached
   ([`lib/merchant-lookup.ts`](src/lib/merchant-lookup.ts)): 403
   `not_a_merchant`, 503 if the RPC fails. `merchantAuth` routes check it again
@@ -160,10 +217,11 @@ The flow and why the API sponsors without Kora:
   signed.
 - The merchant's token account must exist (registration creates it): the payment
   never creates accounts.
-- **The fee payer** only pays fees: 10,000 lamports per payment, no rent. A job
+- **The fee payer** pays fees (10,000 lamports per payment) and the rent of each
+  [new wallet](#creating-a-students-wallet) (~0.0022 SOL). A job
   ([`lib/fee-payer-balance.ts`](src/lib/fee-payer-balance.ts)) reads its balance
-  at start and every 10 minutes and warns below 0.1 SOL (~10,000 payments): top
-  it up by sending SOL to its address.
+  at start and every 10 minutes and warns below 0.5 SOL (more than a day of
+  wallets): top it up by sending SOL to its address.
 - Accepted risk: whoever holds a signed transaction can send it with
   `skipPreflight` so it fails, and the fee payer still pays. The rate limits
   bound it.
@@ -194,9 +252,9 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
 [`config/rate-limits.ts`](src/config/rate-limits.ts)): token buckets, 429
 `rate_limited` with `Retry-After`, declared in the route's `response`.
 
-- Keyed by the **verified** address, never by IP or unverified input: a failed
-  verification spends nothing. A per-address limit on a route without one fails
-  closed (500).
+- Keyed by the **verified** address (or, with `per: "account"`, the account of
+  an email proof), never by IP or unverified input: a failed verification spends
+  nothing. A limit on a route without its key fails closed (500).
 - `POST /pay/:reference` also spends a per-charge budget (`buildsPerCharge`,
   after checking the payer) and the global `sponsoredPayments` (60/min, after
   every cheaper check). Anyone with a reference can spend its budget, and many
@@ -272,6 +330,9 @@ export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> 
 }, { body: PaymentModel.paymentBody, response: { 200: PaymentModel.paymentResponse, 402: PaymentModel.insufficientFunds } })
 ```
 
+- Unexpected failures are thrown. The `errorResponses` plugin answers them 500
+  `internal_error`, because Elysia would send the error's message; the request
+  log keeps the error.
 - A feature with dependencies is a factory (`authRoutes({ verifyIdToken, … })`):
   `src/app.ts` passes the real ones, tests their own.
 - A job is a `cron` (`@elysiajs/cron`) in `src/index.ts`, never in `src/app.ts`:
