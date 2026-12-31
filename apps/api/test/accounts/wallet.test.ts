@@ -12,6 +12,7 @@ import {
 } from "vitest";
 import { z } from "zod";
 
+import { loginChallenge } from "@repo/accounts/passkey-challenge";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { signGuardian } from "@repo/payments/swig-wallet-creation";
 import { createSoftwarePasskey } from "@repo/payments/testing/software-passkey";
@@ -22,7 +23,7 @@ import { createEmailCrypto } from "#/lib/email/crypto";
 import { createEmailProofs } from "#/lib/email/proof";
 import { createSmtpSender } from "#/lib/email/sender";
 import { createKeypairFeePayer } from "#/lib/fee-payer";
-import { createStudentSessions } from "#/lib/student-session";
+import { hashSecretToken } from "#/lib/secret-token";
 import { createFakeSwigChain } from "#/lib/testing/fake-swig-chain";
 import { spyOnRequestLogs } from "#/lib/testing/log-spy";
 import { createWalletAddresses } from "#/lib/wallet-address";
@@ -30,12 +31,15 @@ import { emailProofAuth } from "#/plugins/email-proof-auth";
 import {
   createEmailCodeBudget,
   createEmailCodeCheckBudget,
+  createLoginBudget,
   createRateLimiters,
   rateLimit,
 } from "#/plugins/rate-limit";
+import { createStudentCookie, studentAuth } from "#/plugins/student-auth";
 import { accountsRoutes } from "#/routes/accounts/index";
 import { createAccountsRepository } from "#/routes/accounts/repository";
 import { createAccountsService } from "#/routes/accounts/service";
+import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 import { createMigratedTestDatabase } from "#test/database";
 import { lastCodeTo } from "#test/mailpit";
@@ -92,8 +96,10 @@ function encodings(bytes: Uint8Array): string[] {
   ];
 }
 
+const asText = (value: unknown) => z.string().parse(value);
+
 describe("from the email to the wallet", () => {
-  it("opens a session and stores no address or key", async () => {
+  it("opens sessions and stores no token, nonce, address or key", async () => {
     const chain = createFakeSwigChain();
     const sender = createSmtpSender({
       url: inject("smtpUrl"),
@@ -102,15 +108,23 @@ describe("from the email to the wallet", () => {
     const repository = createAccountsRepository(db);
     const key = randomBytes(32);
     const proofs = createEmailProofs(key);
-    const sessions = createStudentSessions(key);
     const limiters = createRateLimiters();
+    const emailCrypto = createEmailCrypto({
+      encryptionKey: randomBytes(32),
+      lookupKey: randomBytes(32),
+    });
+    const sessions = createStudentSessionService({
+      accounts: repository,
+      walletAddresses,
+      fetchAccount: chain.fetchAccount,
+      emailCrypto,
+      loginBudget: createLoginBudget(limiters),
+    });
+    const studentCookie = createStudentCookie({ secure: false });
     const app = accountsRoutes({
       accounts: createAccountsService({
         accounts: repository,
-        emailCrypto: createEmailCrypto({
-          encryptionKey: randomBytes(32),
-          lookupKey: randomBytes(32),
-        }),
+        emailCrypto,
         emailSender: sender,
         emailProofs: proofs,
         codeBudget: createEmailCodeBudget(limiters),
@@ -127,38 +141,54 @@ describe("from the email to the wallet", () => {
         studentSessions: sessions,
         token: PAYMENT_TOKEN,
       }),
+      sessions,
+      studentCookie,
+      studentAuth: studentAuth(studentCookie, sessions.findSession),
       emailProofAuth: emailProofAuth(proofs),
       rateLimit: rateLimit(limiters),
     });
-    const call = async (path: string, token?: string, body?: unknown) => {
-      const headers = new Headers();
+    /** The session cookie, as the browser keeps it. */
+    let cookie = "";
+    const call = async (
+      path: string,
+      {
+        token,
+        body,
+        method = body === undefined ? "GET" : "POST",
+      }: { token?: string; body?: unknown; method?: string } = {},
+    ) => {
+      const headers = new Headers({ cookie });
       if (token !== undefined) headers.set("authorization", `Bearer ${token}`);
       if (body !== undefined) headers.set("content-type", "application/json");
       const response = await app.handle(
         new Request(`http://localhost/accounts${path}`, {
+          method,
           headers,
-          ...(body === undefined
-            ? {}
-            : { method: "POST", body: JSON.stringify(body) }),
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }),
       );
       expect(response.status).toBe(200);
-      return z.record(z.string(), z.string()).parse(await response.json());
+      const [setCookie] = response.headers.getSetCookie();
+      cookie = setCookie?.split(";")[0] ?? cookie;
+      return z
+        .record(z.string(), z.union([z.string(), z.boolean()]))
+        .parse(await response.json());
     };
+    const sessionToken = () => cookie.replace("uallet-student=", "");
 
     const email = `student-${randomBytes(6).toString("hex")}@inlumine.ual.es`;
-    await call("/email-codes", undefined, { email, locale: "es" });
-    const { token: proof } = await call("/email-codes/check", undefined, {
-      email,
-      code: await lastCodeTo(email),
+    await call("/email-codes", { body: { email, locale: "es" } });
+    const checked = await call("/email-codes/check", {
+      body: { email, code: await lastCodeTo(email) },
     });
-    const prepared = await call("/wallet", proof);
+    const proof = asText(checked["token"]);
+    const prepared = await call("/wallet", { token: proof });
     const passkey = createSoftwarePasskey();
-    const account = await proofs.verify(proof ?? "");
+    const account = await proofs.verify(proof);
     if (account === undefined) throw new Error("No account");
     const wallet = await walletAddresses(account, 1);
     expect(prepared["config"]).toBe(wallet.config);
-    const slot = BigInt(prepared["slot"] ?? "");
+    const slot = BigInt(asText(prepared["slot"]));
     const assertion = await signGuardian({
       config: wallet.config,
       feePayer: feePayer.address,
@@ -167,22 +197,57 @@ describe("from the email to the wallet", () => {
       sign: passkey.sign,
     });
     const credentialId = randomBytes(20);
-    const session = await call("/wallet", proof, {
-      credentialId: credentialId.toString("base64url"),
-      publicKey: encode(passkey.publicKey),
-      slot: slot.toString(),
-      assertion: {
-        authenticatorData: encode(assertion.authenticatorData),
-        clientDataJson: encode(assertion.clientDataJson),
-        signature: encode(assertion.signature),
+    const created = await call("/wallet", {
+      token: proof,
+      body: {
+        credentialId: credentialId.toString("base64url"),
+        publicKey: encode(passkey.publicKey),
+        slot: slot.toString(),
+        assertion: {
+          authenticatorData: encode(assertion.authenticatorData),
+          clientDataJson: encode(assertion.clientDataJson),
+          signature: encode(assertion.signature),
+        },
       },
     });
 
-    expect(session["address"]).toBe(wallet.address);
-    await expect(sessions.verify(session["token"] ?? "")).resolves.toBe(
-      account,
-    );
-    const stored = await everythingStored();
+    expect(created).toEqual({ address: wallet.address });
+    const signUpToken = sessionToken();
+    const find = (token: string) =>
+      repository.findSession(
+        hashSecretToken(token),
+        new Date().toISOString().slice(0, 10),
+      );
+    await expect(find(signUpToken)).resolves.toBe(account);
+
+    await call("/session", { method: "DELETE" });
+    await expect(find(signUpToken)).resolves.toBeUndefined();
+
+    const challenge = await call("/challenges", { method: "POST" });
+    const nonce = asText(challenge["nonce"]);
+    // While the challenge's row is there.
+    const storedBefore = await everythingStored();
+    const answer = await passkey.sign(new Uint8Array(loginChallenge(nonce)));
+    const loggedIn = await call("/session", {
+      body: {
+        credentialId: credentialId.toString("base64url"),
+        nonce,
+        assertion: {
+          authenticatorData: encode(answer.authenticatorData),
+          clientDataJson: encode(answer.clientDataJson),
+          signature: encode(answer.signature),
+        },
+      },
+    });
+    expect(loggedIn).toEqual({ address: wallet.address, email });
+    const loginToken = sessionToken();
+    await expect(find(loginToken)).resolves.toBe(account);
+    await expect(call("/session")).resolves.toEqual({
+      address: wallet.address,
+      email,
+    });
+
+    const stored = `${storedBefore}\n${await everythingStored()}`;
     // What should be there, is: the search below isn't looking in nothing.
     expect(stored).toContain(account);
     expect(stored).toContain(credentialId.toString("latin1"));
@@ -192,10 +257,17 @@ describe("from the email to the wallet", () => {
       new Uint8Array(addresses.encode(wallet.config)),
       new Uint8Array(wallet.id),
       Uint8Array.from(passkey.publicKey),
+      new Uint8Array(Buffer.from(signUpToken, "base64url")),
+      new Uint8Array(Buffer.from(loginToken, "base64url")),
+      new Uint8Array(Buffer.from(nonce, "base64url")),
     ]) {
       for (const text of encodings(bytes)) {
         expect(stored).not.toContain(text);
       }
+    }
+    for (const secret of [signUpToken, loginToken, nonce]) {
+      expect(secret).toHaveLength(43);
+      expect(stored).not.toContain(secret);
     }
     sender.close();
   });

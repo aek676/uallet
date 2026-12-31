@@ -5,6 +5,7 @@ import { studentEmailSchema } from "@repo/accounts/student-email";
 import type { Locale } from "@repo/i18n/locales";
 
 import { newAccountNumber } from "#/lib/account-number";
+import { utcDay } from "#/lib/day";
 import { codeEmail } from "#/lib/email/code-email";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
 import type { EmailProof, EmailProofs } from "#/lib/email/proof";
@@ -48,11 +49,6 @@ export function generateCode(): string {
   return randomInt(0, 10 ** EMAIL_CODE_LENGTH)
     .toString()
     .padStart(EMAIL_CODE_LENGTH, "0");
-}
-
-/** Today in UTC, `YYYY-MM-DD`: an account keeps the day, never the time. */
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 export type AccountsServiceDeps = {
@@ -173,7 +169,8 @@ export function createAccountsService({
       wallet_number: 1,
       email_hmac: emailHmac,
       email_encrypted: emailCrypto.encryptEmail(email, emailHmac),
-      created_on: today(),
+      // The day, never the time.
+      created_on: utcDay(new Date()),
     });
     return {
       ok: true,

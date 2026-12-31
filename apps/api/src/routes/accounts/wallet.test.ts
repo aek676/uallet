@@ -4,6 +4,7 @@ import { getAddressEncoder, getBase58Decoder } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { loginChallenge } from "@repo/accounts/passkey-challenge";
 import { PAYMENT_TOKEN } from "@repo/payments/config";
 import { getSwigConfigAddress } from "@repo/payments/swig-payment";
 import { signGuardian } from "@repo/payments/swig-wallet-creation";
@@ -20,13 +21,19 @@ import { createEmailProofs } from "#/lib/email/proof";
 import { createKeypairFeePayer } from "#/lib/fee-payer";
 import { log } from "#/lib/logger";
 import type { RateLimit } from "#/lib/rate-limit";
-import { createStudentSessions } from "#/lib/student-session";
+import { hashSecretToken, newSecretToken } from "#/lib/secret-token";
 import { createFakeSwigChain } from "#/lib/testing/fake-swig-chain";
 import { createWalletAddresses } from "#/lib/wallet-address";
 import { emailProofAuth } from "#/plugins/email-proof-auth";
-import { createRateLimiters, rateLimit } from "#/plugins/rate-limit";
+import {
+  createLoginBudget,
+  createRateLimiters,
+  rateLimit,
+} from "#/plugins/rate-limit";
+import { createStudentCookie, studentAuth } from "#/plugins/student-auth";
 import { accountsRoutes } from "#/routes/accounts/index";
 import type { AccountsService } from "#/routes/accounts/service";
+import { createStudentSessionService } from "#/routes/accounts/session-service";
 import { createMemoryAccountsRepository } from "#/routes/accounts/testing/memory-repository";
 import { createStudentWalletService } from "#/routes/accounts/wallet-service";
 
@@ -35,7 +42,6 @@ const TODAY = "2026-12-20";
 const EMAIL = "ana@inlumine.ual.es";
 const KEY = new Uint8Array(32).fill(7);
 const proofs = createEmailProofs(KEY);
-const studentSessions = createStudentSessions(KEY);
 const walletAddresses = createWalletAddresses(new Uint8Array(32).fill(9));
 const feePayer = await createKeypairFeePayer(ENV.feePayerKeypair);
 
@@ -77,7 +83,20 @@ async function setup({
   const repository = createMemoryAccountsRepository();
   const chain = createFakeSwigChain();
   const signer = { ...feePayer };
-  const sessions = { ...studentSessions };
+  const limiters = createRateLimiters(limits);
+  const sessions = createStudentSessionService({
+    accounts: repository,
+    walletAddresses,
+    fetchAccount: (address) => chain.fetchAccount(address),
+    // Only `open` is used: no email is read.
+    emailCrypto: {
+      decryptEmail: () => {
+        throw new Error("Not a test of logins");
+      },
+    },
+    loginBudget: createLoginBudget(limiters),
+  });
+  const studentCookie = createStudentCookie({ secure: false });
   const app = accountsRoutes({
     // The email codes' routes aren't called.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- unused
@@ -93,8 +112,11 @@ async function setup({
       studentSessions: sessions,
       token: PAYMENT_TOKEN,
     }),
+    sessions,
+    studentCookie,
+    studentAuth: studentAuth(studentCookie, sessions.findSession),
     emailProofAuth: emailProofAuth(proofs),
-    rateLimit: rateLimit(createRateLimiters(limits)),
+    rateLimit: rateLimit(limiters),
   });
 
   const newStudent = async (email = EMAIL) => {
@@ -194,6 +216,27 @@ const credentials = (repository: { passkeys: Map<string, AccountNumber> }) => [
 const credentialHex = (credential: number) =>
   new Uint8Array(20).fill(credential).toHex();
 
+/** The session token of the answer's cookie. */
+const tokenOf = (response: Response) =>
+  /^uallet-student=([^;]+);/.exec(
+    response.headers.get("set-cookie") ?? "",
+  )?.[1] ?? "";
+
+/** A real session of the account, with a passkey of its own. */
+async function openSession(
+  repository: Awaited<ReturnType<typeof setup>>["repository"],
+  account: AccountNumber,
+) {
+  const credentialId = new Uint8Array(20).fill(9);
+  const { token, hash } = newSecretToken();
+  await repository.savePasskey(credentialId, account);
+  await repository.openSession(
+    { token_hash: hash, credential_id: credentialId, expires_on: TODAY },
+    account,
+  );
+  return token;
+}
+
 describe("GET /accounts/wallet", () => {
   it("answers what the passkey signs with", async () => {
     const { prepare, student } = await setup();
@@ -240,11 +283,11 @@ describe("GET /accounts/wallet", () => {
   );
 
   it("needs an email proof of an account that exists", async () => {
-    const { prepare, student } = await setup();
-    const session = await studentSessions.sign(student.number);
+    const { prepare, repository, student } = await setup();
+    const session = await openSession(repository, student.number);
     const gone = await proofs.sign(newAccountNumber());
 
-    for (const token of [undefined, "nonsense", session.token, gone.token]) {
+    for (const token of [undefined, "nonsense", session, gone.token]) {
       // oxlint-disable-next-line no-await-in-loop -- one by one
       await expect(answer(await prepare(token))).resolves.toEqual(
         failure(401, "invalid_proof"),
@@ -298,20 +341,20 @@ describe("POST /accounts/wallet", () => {
     const { create, prepare, chain, repository, student } = await setup();
     await repository.savePasskey(new Uint8Array(20).fill(2), student.number);
 
-    const { status, body } = await answer(
-      await create(student.proof, await bodyFor(student)),
-    );
+    const response = await create(student.proof, await bodyFor(student));
+    const token = tokenOf(response);
 
-    expect(status).toBe(200);
-    expect(body).toEqual({
-      token: expect.any(String) as unknown,
-      expiresAt: "2026-12-20T13:00:00.000Z",
-      address: student.wallet.address,
+    expect(response.headers.getSetCookie()).toEqual([
+      `uallet-student=${token}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict`,
+    ]);
+    await expect(answer(response)).resolves.toEqual({
+      status: 200,
+      body: { address: student.wallet.address },
     });
-    await expect(studentSessions.verify(body["token"] ?? "")).resolves.toBe(
-      student.number,
-    );
-    await expect(proofs.verify(body["token"] ?? "")).resolves.toBeUndefined();
+    await expect(
+      repository.findSession(hashSecretToken(token), "2027-01-19"),
+    ).resolves.toBe(student.number);
+    await expect(proofs.verify(token)).resolves.toBeUndefined();
     expect(chain.sent).toHaveLength(1);
     expect(credentials(repository)).toEqual([credentialHex(1)]);
     expect(repository.walletCreations.get(TODAY)).toBe(1);
@@ -319,12 +362,12 @@ describe("POST /accounts/wallet", () => {
   });
 
   it("takes an email proof only", async () => {
-    const { create, chain, student } = await setup();
-    const session = await studentSessions.sign(student.number);
+    const { create, chain, repository, student } = await setup();
+    const session = await openSession(repository, student.number);
     const gone = await proofs.sign(newAccountNumber());
     const body = await bodyFor(student);
 
-    for (const token of [undefined, session.token, gone.token]) {
+    for (const token of [undefined, session, gone.token]) {
       // oxlint-disable-next-line no-await-in-loop -- one by one
       await expect(answer(await create(token, body))).resolves.toEqual(
         failure(401, "invalid_proof"),
@@ -399,6 +442,26 @@ describe("POST /accounts/wallet", () => {
       ).resolves.toEqual(failure(400, "invalid_signature"));
     });
 
+    it("invalid_signature: the passkey's signature of a login", async () => {
+      await expect(
+        refused(async (context) => {
+          const passkey = createSoftwarePasskey();
+          const login = await passkey.sign(
+            new Uint8Array(loginChallenge(newSecretToken().token)),
+          );
+          const body = await bodyFor(context.student, { passkey });
+          return {
+            ...body,
+            assertion: {
+              authenticatorData: base64Url(login.authenticatorData),
+              clientDataJson: base64Url(login.clientDataJson),
+              signature: base64Url(login.signature),
+            },
+          };
+        }),
+      ).resolves.toEqual(failure(400, "invalid_signature"));
+    });
+
     it("invalid_signature: no fingerprint, face or PIN", async () => {
       await expect(
         refused(({ student }) =>
@@ -443,6 +506,18 @@ describe("POST /accounts/wallet", () => {
     ).resolves.toEqual(failure(409, "passkey_in_use"));
     expect(chain.sent).toEqual([]);
     expect(repository.walletCreations.size).toBe(0);
+  });
+
+  it("opens no session if the passkey's row is gone", async () => {
+    const { create, repository, student } = await setup();
+    vi.spyOn(repository, "openSession").mockResolvedValueOnce(false);
+
+    const response = await create(student.proof, await bodyFor(student));
+
+    expect(response.headers.getSetCookie()).toEqual([]);
+    await expect(answer(response)).resolves.toEqual(
+      failure(409, "wallet_exists"),
+    );
   });
 
   it("is 503 when the fee payer can't sign", async () => {
@@ -712,15 +787,11 @@ describe("POST /accounts/wallet", () => {
             .mockRejectedValueOnce(secretOf(c)),
       ],
       [
-        "keeping the passkey",
+        "opening the session",
         (c) =>
           vi
-            .spyOn(c.repository, "keepOnlyPasskey")
+            .spyOn(c.repository, "openSession")
             .mockRejectedValueOnce(secretOf(c)),
-      ],
-      [
-        "signing the session",
-        (c) => vi.spyOn(c.sessions, "sign").mockRejectedValueOnce(secretOf(c)),
       ],
     ])("%s", async (_name, interrupt) => {
       const context = await setup();

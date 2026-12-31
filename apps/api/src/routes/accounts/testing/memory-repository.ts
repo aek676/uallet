@@ -1,7 +1,9 @@
 import type { AccountNumber } from "#/lib/account-number";
 import type {
   AccountsRepository,
+  NewChallenge,
   NewEmailCode,
+  NewSession,
   StoredAccount,
 } from "#/routes/accounts/repository";
 
@@ -29,11 +31,39 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
   passkeys: Map<string, AccountNumber>;
   /** By day. */
   walletCreations: Map<string, number>;
+  /** By token hash in hex. */
+  sessions: Map<string, NewSession>;
+  /** By nonce hash in hex. */
+  challenges: Map<string, NewChallenge>;
 } {
   const codes = new Map<string, StoredCode>();
   const accounts = new Map<string, StoredAccount>();
   const passkeys = new Map<string, AccountNumber>();
   const walletCreations = new Map<string, number>();
+  const sessions = new Map<string, NewSession>();
+  const challenges = new Map<string, NewChallenge>();
+
+  /** As the foreign key's cascade does. */
+  const removePasskey = (key: string) => {
+    passkeys.delete(key);
+    for (const [token, session] of sessions) {
+      if (keyOf(session.credential_id) === key) sessions.delete(token);
+    }
+  };
+
+  const removeOtherPasskeys = (
+    credentialId: Uint8Array,
+    account: AccountNumber,
+  ) => {
+    for (const [key, owner] of passkeys) {
+      if (owner === account && key !== keyOf(credentialId)) removePasskey(key);
+    }
+  };
+
+  const liveChallenge = (nonceHash: Uint8Array, now: Date) => {
+    const challenge = challenges.get(keyOf(nonceHash));
+    return challenge !== undefined && challenge.expires_at > now;
+  };
 
   const accountExists = (number: AccountNumber) =>
     [...accounts.values()].some((account) => account.number === number);
@@ -48,6 +78,8 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
     accounts,
     passkeys,
     walletCreations,
+    sessions,
+    challenges,
 
     saveCode(code) {
       codes.set(keyOf(code.email_hmac), {
@@ -145,18 +177,9 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       return Promise.resolve(passkeys.get(keyOf(credentialId)) === account);
     },
 
-    keepOnlyPasskey(credentialId, account) {
-      for (const [key, owner] of passkeys) {
-        if (owner === account && key !== keyOf(credentialId)) {
-          passkeys.delete(key);
-        }
-      }
-      return Promise.resolve();
-    },
-
     deletePasskey(credentialId, account) {
       if (passkeys.get(keyOf(credentialId)) === account) {
-        passkeys.delete(keyOf(credentialId));
+        removePasskey(keyOf(credentialId));
       }
       return Promise.resolve();
     },
@@ -166,6 +189,96 @@ export function createMemoryAccountsRepository(): AccountsRepository & {
       if (count >= limit) return Promise.resolve(undefined);
       walletCreations.set(day, count + 1);
       return Promise.resolve(count + 1);
+    },
+
+    saveChallenge(challenge) {
+      const key = keyOf(challenge.nonce_hash);
+      if (challenges.has(key)) {
+        return Promise.reject(new Error("Duplicate challenge"));
+      }
+      challenges.set(key, {
+        nonce_hash: new Uint8Array(challenge.nonce_hash),
+        expires_at: challenge.expires_at,
+      });
+      return Promise.resolve();
+    },
+
+    hasChallenge(nonceHash, now) {
+      return Promise.resolve(liveChallenge(nonceHash, now));
+    },
+
+    useChallenge(nonceHash, now) {
+      const alive = liveChallenge(nonceHash, now);
+      if (alive) challenges.delete(keyOf(nonceHash));
+      return Promise.resolve(alive);
+    },
+
+    deleteExpiredChallenges(now) {
+      let deleted = 0;
+      for (const [key, challenge] of challenges) {
+        if (challenge.expires_at <= now) {
+          challenges.delete(key);
+          deleted += 1;
+        }
+      }
+      return Promise.resolve(deleted);
+    },
+
+    findAccountByPasskey(credentialId) {
+      const owner = passkeys.get(keyOf(credentialId));
+      const account = [...accounts.values()].find(
+        (stored) => stored.number === owner,
+      );
+      return Promise.resolve(account && copyAccount(account));
+    },
+
+    openSession(session, account) {
+      if (passkeys.get(keyOf(session.credential_id)) !== account) {
+        return Promise.resolve(false);
+      }
+      if (sessions.has(keyOf(session.token_hash))) {
+        return Promise.reject(new Error("Duplicate session"));
+      }
+      removeOtherPasskeys(session.credential_id, account);
+      sessions.set(keyOf(session.token_hash), {
+        token_hash: new Uint8Array(session.token_hash),
+        credential_id: new Uint8Array(session.credential_id),
+        expires_on: session.expires_on,
+      });
+      return Promise.resolve(true);
+    },
+
+    findSession(tokenHash, today) {
+      const session = sessions.get(keyOf(tokenHash));
+      return Promise.resolve(
+        session !== undefined && session.expires_on >= today
+          ? passkeys.get(keyOf(session.credential_id))
+          : undefined,
+      );
+    },
+
+    extendSession(tokenHash, expiresOn) {
+      const session = sessions.get(keyOf(tokenHash));
+      if (session !== undefined && session.expires_on < expiresOn) {
+        session.expires_on = expiresOn;
+      }
+      return Promise.resolve();
+    },
+
+    closeSession(tokenHash) {
+      sessions.delete(keyOf(tokenHash));
+      return Promise.resolve();
+    },
+
+    deleteExpiredSessions(today) {
+      let deleted = 0;
+      for (const [key, session] of sessions) {
+        if (session.expires_on < today) {
+          sessions.delete(key);
+          deleted += 1;
+        }
+      }
+      return Promise.resolve(deleted);
     },
   };
 }

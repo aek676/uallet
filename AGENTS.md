@@ -50,8 +50,9 @@ Use `aube` only (never npm/pnpm/npx/bunx/`bun install`); run binaries as
 - Merchants: read only via `readMerchantAttestation`, write only with
   `tools/registry`; never from env.
 - A route that costs an RPC call, signature or row declares `rateLimit` keyed by
-  the verified `address`, plus 429 in `response` (exception:
-  `POST /pay/:reference`, see the `apps/api` README).
+  the verified `address` or student account (`emailProof`, `student`), plus 429
+  in `response`. Exceptions (see the `apps/api` README): `POST /pay/:reference`,
+  `DELETE /accounts/session`, and the email code, challenge and login routes.
 - `@repo/payments`: no UI, no network.
 - User text goes through Paraglide: key in **both** `en.json` and `es.json`,
   prefixed `wallet_`/`merchant_`; outside a render it must be a function.

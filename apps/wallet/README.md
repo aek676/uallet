@@ -26,8 +26,9 @@ merchant's QR code and pay. Solana devnet. How a payment works:
    [faucet.circle.com](https://faucet.circle.com) (Solana Devnet). No SOL
    needed: the university pays the fees.
 
-Outside `localhost`, serve the API under the wallet's origin or add CORS. A
-static deploy needs the SPA fallback.
+Outside `localhost`, serve the API under the wallet's origin or add CORS (the
+[student session's cookie](../api/README.md#student-sessions) needs the same
+origin). A static deploy needs the SPA fallback.
 
 ### Passkey sign-up
 
@@ -100,8 +101,9 @@ tap: the passkey names the guardian, then `POST /accounts/wallet`; see
 [the flow](../../docs/architecture.md#creating-a-students-wallet)). Two taps
 because Safari may want one per passkey prompt, so what the passkey signs
 (`GET /accounts/wallet`, asked right after the code and refreshed every 2
-minutes) is never fetched after a tap. Ready shows the address; the session
-isn't kept, since nothing takes it yet (#106).
+minutes) is never fetched after a tap. Ready shows the address. The API also
+sets a [session cookie](../api/README.md#student-sessions), which the app
+doesn't use until it has a login screen (#106).
 
 - **One passkey per sign-up**: once an email has one, it's reused, as it may be
   the only key of a wallet that already landed. Only the API refusing it

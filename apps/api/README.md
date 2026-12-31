@@ -20,14 +20,15 @@ Declared in [`.env.schema`](.env.schema); setup in the
 [root README](../../README.md#environment-variables). Server-only: never
 `VITE_*`. Read them through `#/config/env`.
 
-- `API_SESSION_KEY` signs our sessions: 32 random bytes in base64url without
-  padding (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Changing it
-  ends every session. One per environment.
+- `API_SESSION_KEY` signs the wallet's and merchants' sessions and the email
+  proofs: 32 random bytes in base64url without padding
+  (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Changing it ends all
+  of those, not [students' sessions](#student-sessions). One per environment.
 - `WEB3AUTH_CLIENT_ID` is the wallet's: identity tokens must carry it as
   audience.
 - `SOLANA_RPC_URL` must be the registry's cluster (devnet).
 - `API_PUBLIC_URL` is where charge links point (`/pay`): HTTPS, except
-  `localhost` in dev.
+  `localhost` in dev. On HTTPS, a student's session cookie is `Secure`.
 - `FEE_PAYER_KEYPAIR` is the university's fee payer, a `solana-keygen` JSON
   array (sensitive). Create it with
   `solana-keygen new --no-bip39-passphrase -o fee-payer.json`, fund it with
@@ -104,8 +105,7 @@ step is [creating the wallet](#creating-a-students-wallet).
   and answers an **email proof**: an HS256 JWT with the session key, audience
   `uallet-email`, `sub` = account number, 15 minutes. It never passes for a
   session, nor a session for it.
-- Codes are deleted when used; expired ones, at start and every 10 minutes
-  (`EMAIL_CODE_CLEANUP_PATTERN`).
+- Codes are deleted when used, and expired ones by the [cleanup job](#database).
 
 What the database keeps, so that whoever steals only it can't tell whose an
 account is (the keys live outside it):
@@ -140,9 +140,9 @@ padding, and the slot a decimal string.
   409 `wallet_exists`.
 - `POST /accounts/wallet`
   `{ credentialId, publicKey, slot, assertion: { authenticatorData, clientDataJson, signature } }`
-  (the signature as `readPasskeyAssertion` gives it) →
-  `{ token, expiresAt, address }`: a student session and the wallet's address.
-  400 `invalid_body`, `invalid_passkey`, `invalid_signature` (also without
+  (the signature as `readPasskeyAssertion` gives it) → `{ address }`, the
+  wallet's, and the cookie of a [student session](#student-sessions). 400
+  `invalid_body`, `invalid_passkey`, `invalid_signature` (also without
   fingerprint, face or PIN) or `signature_expired` (sign again with a new slot);
   409 `wallet_exists` or `passkey_in_use`; 429 `daily_limit_reached`; 503
   `rpc_unavailable`, `sponsor_unavailable` or `not_confirmed`.
@@ -157,8 +157,9 @@ sends. If it isn't confirmed, it reads the chain once more before answering.
   session while its signature is fresh; if not, it's built again with a new
   blockhash. The signature is public on-chain, so whoever controls the email can
   replay it for a session in that window (about 8 minutes): afterwards it's
-  `wallet_exists`, and the student logs in with the passkey (#106). It must name
-  a credential already saved, so a replay can't replace the student's.
+  `wallet_exists`, and the student [logs in](#student-sessions) with the
+  passkey. It must name a credential already saved, so a replay can't replace
+  the student's.
 - **One creation at a time per account**, in each process: a second request
   waits and finds the wallet. Otherwise both would be sent, and the fee payer
   would pay for the one Swig refuses.
@@ -191,15 +192,60 @@ Flow and reasoning: [architecture](../../docs/architecture.md#api-sessions).
   `no_solana_key` if there is none.
 - Our session is an HS256 JWT (`sub` = address): `uallet-wallet`, 1 h;
   `uallet-merchant`, 12 h.
-- A **student session** ([`lib/student-session.ts`](src/lib/student-session.ts))
-  is an HS256 JWT, audience `uallet-student`, `sub` = account number (never the
-  address), 1 h. No route takes it yet; #106 replaces it with revocable ones.
 - `POST /auth/merchant-session` reads the attestation uncached
   ([`lib/merchant-lookup.ts`](src/lib/merchant-lookup.ts)): 403
   `not_a_merchant`, 503 if the RPC fails. `merchantAuth` routes check it again
   through a 60 s cache per process.
 - `auth` and `merchantAuth` ([`plugins/`](src/plugins)) resolve `address`;
   `src/app.ts` builds them once and passes them to the features.
+
+### Student sessions
+
+A student with a passkey wallet logs in by signing with the passkey
+([`routes/accounts/session-service.ts`](src/routes/accounts/session-service.ts)).
+No app logs in yet (#106). Bytes are base64url without padding.
+
+- `POST /accounts/challenges` → `{ nonce, expiresAt }`: 32 random bytes, usable
+  once, for 5 minutes.
+- `POST /accounts/session`
+  `{ credentialId, nonce, assertion: { authenticatorData, clientDataJson, signature } }`
+  → `{ address, email }` and the cookie. In the order checked: 400
+  `invalid_body` or `challenge_expired` (used, expired or never given: ask for
+  another); 404 `unknown_passkey`; 429 `rate_limited`; 503 `rpc_unavailable`;
+  409 `no_wallet`; 400 `invalid_signature` (not the wallet's passkey, or without
+  fingerprint, face or PIN).
+- `GET /accounts/session` → `{ address, email }`, without reading the chain. 401
+  `invalid_session`; 429 `rate_limited`.
+- `DELETE /accounts/session` → `{ ok: true }` and clears the cookie, with or
+  without a session.
+
+**What the passkey signs** is `uallet:login:v1:<nonce>`, built by the app with
+`loginChallenge` ([`@repo/accounts`](../../packages/accounts/README.md)): the
+API only gives the nonce, so a compromised one can't have a payment signed as a
+login. A payment's challenge, like the guardian's, is a 32-byte hash and this
+text is longer, so neither signature passes for the other.
+
+**The public key** isn't stored: the API reads it from the student's wallet on
+Solana, so only the passkey the wallet has there logs in. The challenge is used
+up last, after that read and the signature check: after a 503 the app sends the
+same signature again.
+
+**The cookie** is `__Host-uallet-student` when `API_PUBLIC_URL` is HTTPS, else
+`uallet-student` (Safari refuses `Secure` cookies on `http://localhost`):
+`HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` 30 days, and `Secure` on
+HTTPS. A cookie rather than `localStorage`, so that no script in the page can
+read the token. The API must be served under the wallet's own origin, as Vite's
+`/api` proxy does in dev: it sends no CORS headers.
+
+- **30 days since the last use**
+  ([`config/sessions.ts`](src/config/sessions.ts)): each `GET /accounts/session`
+  counts them again and renews the cookie. The database keeps the last day,
+  never the time, so at most one write a day.
+- **Ending one:** logging out ends only that session. Logging in or creating the
+  wallet with another passkey ends all the sessions of the account's other
+  passkeys. Deleting a passkey's row, or its account, ends that passkey's.
+- **A session never moves money:** only `GET /accounts/session` takes it, and a
+  Swig payment needs the passkey's signature.
 
 ## Payments and charges
 
@@ -254,16 +300,24 @@ Routes that cost an RPC request, a signature or a row declare `rateLimit`
 `rate_limited` with `Retry-After`, declared in the route's `response`.
 
 - Keyed by the **verified** address (or, with `per: "account"`, the account of
-  an email proof), never by IP or unverified input: a failed verification spends
-  nothing. A limit on a route without its key fails closed (500).
+  an email proof or a student's session), never by IP or unverified input: a
+  failed verification spends nothing. A limit on a route without its key fails
+  closed (500).
 - `POST /pay/:reference` also spends a per-charge budget (`buildsPerCharge`,
   after checking the payer) and the global `sponsoredPayments` (60/min, after
   every cheaper check). Anyone with a reference can spend its budget, and many
   accounts can exhaust the global one until access is limited to university
   members.
 - `POST /auth/merchant-session` also has a global bucket on registry reads.
-- **Email codes are the exception**: there's no verified address before the
-  code, so the service spends their buckets once the email is valid
+- **Logins** (`studentLogin`, per account) are spent in the service
+  (`createLoginBudget`): the account is only known once the passkey's credential
+  id is found. That's before the signature is checked, so a failed login spends
+  it too.
+- `POST /accounts/challenges` has one bucket for everybody (`challenges`), and
+  `GET /accounts/session` one per account (`studentSession`).
+  `DELETE /accounts/session` has none: it only deletes a row.
+- **Email codes are also spent in the service**: there's no verified address
+  before the code, so it spends their buckets once the email is valid
   (`createEmailCodeBudget`): one code a minute and 5 an hour per email (keyed by
   its HMAC; 25 guesses an hour at most), 60 a minute for everybody, and 120 code
   checks a minute for everybody. The macro refuses a per-email limit.
@@ -279,6 +333,16 @@ Postgres through [`pg`](https://node-postgres.com) and
 change (the maximum amount, a code's checks) are checked in code. `int8` is read
 as `bigint`; `numeric` and `date` stay strings (pg's `Date` for a `date` is
 midnight in the process' time zone). Nothing deletes old charges yet.
+
+[Student sessions](#student-sessions) use two tables:
+
+- `sessions`: the SHA-256 of the token, the passkey's credential id and the last
+  day it works. Deleting the passkey's row deletes them (cascade).
+- `challenges`: the SHA-256 of the nonce and when it expires.
+
+One job deletes expired email codes, challenges and sessions, at start and every
+10 minutes (`EXPIRED_CLEANUP_PATTERN` in
+[`config/cleanup.ts`](src/config/cleanup.ts)).
 
 **Local Postgres**: [`compose.yaml`](compose.yaml) (Postgres 19 and Mailpit
 pinned by digest), on `127.0.0.1:5433`, data in the `postgres-data` volume. To

@@ -3,9 +3,11 @@ import type { ColumnType } from "kysely";
 
 export interface Database {
   accounts: AccountsTable;
+  challenges: ChallengesTable;
   charges: ChargesTable;
   email_codes: EmailCodesTable;
   passkeys: PasskeysTable;
+  sessions: SessionsTable;
   wallet_creations: WalletCreationsTable;
 }
 
@@ -57,6 +59,25 @@ export interface WalletCreationsTable {
   /** `YYYY-MM-DD` (`date` is read as text). */
   day: ColumnType<string, string, never>;
   count: number;
+}
+
+/**
+ * `20261228213947-create-sessions-and-challenges.sql`. A student's session,
+ * which ends with its passkey.
+ */
+export interface SessionsTable {
+  /** SHA-256 of the token, 32 bytes. */
+  token_hash: ColumnType<Uint8Array, Uint8Array, never>;
+  credential_id: ColumnType<Uint8Array, Uint8Array, never>;
+  /** The last UTC day it works, `YYYY-MM-DD` (`date` is read as text). */
+  expires_on: string;
+}
+
+/** The nonces passkeys sign, each usable once. Same migration. */
+export interface ChallengesTable {
+  /** SHA-256 of the nonce, 32 bytes. */
+  nonce_hash: ColumnType<Uint8Array, Uint8Array, never>;
+  expires_at: ColumnType<Date, Date, never>;
 }
 
 /**

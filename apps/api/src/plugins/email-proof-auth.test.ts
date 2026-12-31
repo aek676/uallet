@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { newAccountNumber } from "#/lib/account-number";
 import { createEmailProofs } from "#/lib/email/proof";
-import { createStudentSessions } from "#/lib/student-session";
+import { newSecretToken } from "#/lib/secret-token";
 import { emailProofAuth } from "#/plugins/email-proof-auth";
 
 const KEY = crypto.getRandomValues(new Uint8Array(32));
@@ -33,7 +33,8 @@ describe("emailProofAuth", () => {
   });
 
   it("answers 401 to anything else", async () => {
-    const session = await createStudentSessions(KEY).sign(ACCOUNT);
+    // A student's session token, which the cookie carries.
+    const session = newSecretToken();
 
     const responses = await Promise.all(
       [undefined, "Bearer nonsense", `Bearer ${session.token}`].map(get),

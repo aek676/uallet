@@ -162,7 +162,8 @@ sequenceDiagram
   A->>DB: save the passkey, count the day's creation
   A->>A: sign as fee payer
   A->>R: send v1 tx, wait for confirmed
-  A-->>W: { token, expiresAt, address }
+  A->>DB: open a student session
+  A-->>W: { address } and the session cookie
 ```
 
 - **One transaction, not one to create and another to name the guardian.** No
@@ -232,6 +233,34 @@ sequenceDiagram
 - The identity check is one injected function, the only piece the smart wallet
   replaces. Merchants will need registering again then: the registry attests
   addresses, and theirs change.
+
+### Student sessions
+
+A student with a passkey wallet logs in with the passkey. The API side is built.
+The wallet app has no login screen yet (#106).
+
+```mermaid
+sequenceDiagram
+  participant W as Wallet app
+  participant A as API
+  participant DB as Postgres
+  participant R as Solana RPC
+  W->>A: POST /accounts/challenges
+  A->>DB: save the nonce's hash (5 min)
+  A-->>W: { nonce, expiresAt }
+  W->>W: sign loginChallenge(nonce) with the passkey
+  W->>A: POST /accounts/session { credentialId, nonce, assertion }
+  A->>DB: find the challenge and the passkey's account
+  A->>R: the account's wallet
+  A->>A: check the signature with the wallet's passkey
+  A->>DB: use up the challenge, open the session
+  A-->>W: { address, email } and the session cookie
+```
+
+The session isn't a signed token but a random one in an `HttpOnly` cookie,
+stored hashed, so it can be ended. It never moves money. What the passkey signs,
+the cookie and how a session ends: the
+[api README](../apps/api/README.md#student-sessions).
 
 ## Merchant registry
 

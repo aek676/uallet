@@ -1,15 +1,36 @@
 import type { EmailProofs } from "#/lib/email/proof";
 import { emailProofAuth } from "#/plugins/email-proof-auth";
 import { type RateLimiters, rateLimit } from "#/plugins/rate-limit";
+import { createStudentCookie, studentAuth } from "#/plugins/student-auth";
+import type { StudentSessionService } from "#/routes/accounts/session-service";
 import type { StudentWalletService } from "#/routes/accounts/wallet-service";
 
 const unused = () => Promise.reject(new Error("Not a test of wallets"));
 
-/** The wallet routes' dependencies, for the tests of the email codes. */
+export const unusedWallets: StudentWalletService = {
+  prepare: unused,
+  create: unused,
+};
+
+/** The wallet and session routes' dependencies, for the tests of the email codes. */
 export function unusedWalletDeps(proofs: EmailProofs, limiters: RateLimiters) {
-  const wallets: StudentWalletService = { prepare: unused, create: unused };
+  const sessions: StudentSessionService = {
+    newChallenge: unused,
+    login: unused,
+    open: unused,
+    findSession: unused,
+    read: unused,
+    extend: unused,
+    close: unused,
+    deleteExpiredChallenges: unused,
+    deleteExpiredSessions: unused,
+  };
+  const studentCookie = createStudentCookie({ secure: false });
   return {
-    wallets,
+    wallets: unusedWallets,
+    sessions,
+    studentCookie,
+    studentAuth: studentAuth(studentCookie, unused),
     emailProofAuth: emailProofAuth(proofs),
     rateLimit: rateLimit(limiters),
   };
