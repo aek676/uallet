@@ -9,8 +9,9 @@ export const { getApiSession, apiClient } = createApiSessions({
 });
 
 /**
- * For the routes that need no session (sign-up). A function: a relative URL is
- * resolved against the page, which tests in Node don't have.
+ * For the routes that need no API session: sign-up, and the passkey's login,
+ * whose session is a cookie. A function: a relative URL is resolved against the
+ * page, which tests in Node don't have.
  */
 export const anonymousApiClient = (): ApiClient =>
   createApiClient({ baseUrl: ENV.apiUrl });

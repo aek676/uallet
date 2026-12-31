@@ -90,6 +90,27 @@ export function HomeLink(
   );
 }
 
+/** A back button that isn't a link: to another step, or disabled. */
+export function BackButton({
+  onClick,
+  disabled,
+}: {
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      aria-label={m.wallet_back()}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <ArrowLeftIcon className="size-6" />
+    </Button>
+  );
+}
+
 /** Goes back to a fixed place (`replace`, so back doesn't return here). */
 export function BackLink({ to }: { to: LinkProps["to"] }) {
   return (

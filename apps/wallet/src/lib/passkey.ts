@@ -100,25 +100,48 @@ export async function createPasskey(email: string): Promise<Passkey> {
   return { credentialId: new Uint8Array(rawId), publicKey };
 }
 
+/**
+ * Asks a passkey of this page's domain to sign: one of `allowCredentials`, or,
+ * without any, whichever the student picks on the device.
+ */
+async function assert(
+  challenge: ReadonlyUint8Array,
+  allowCredentials?: PublicKeyCredentialDescriptor[],
+) {
+  const { rawId, response } = await ask(() =>
+    navigator.credentials.get({
+      publicKey: {
+        challenge: new Uint8Array(challenge),
+        allowCredentials,
+        userVerification: "required",
+      },
+    }),
+  );
+  if (!(response instanceof AuthenticatorAssertionResponse)) {
+    throw new PasskeyError("failed");
+  }
+  return {
+    credentialId: new Uint8Array(rawId),
+    assertion: readPasskeyAssertion(response),
+  };
+}
+
 /** Signs with that passkey and no other. Like `createPasskey`, from a click. */
 export function signWithPasskey({
   credentialId,
 }: Pick<Passkey, "credentialId">): SignWithPasskey {
   return async (challenge) => {
-    const { response } = await ask(() =>
-      navigator.credentials.get({
-        publicKey: {
-          challenge: new Uint8Array(challenge),
-          allowCredentials: [
-            { type: "public-key", id: new Uint8Array(credentialId) },
-          ],
-          userVerification: "required",
-        },
-      }),
-    );
-    if (!(response instanceof AuthenticatorAssertionResponse)) {
-      throw new PasskeyError("failed");
-    }
-    return readPasskeyAssertion(response);
+    const { assertion } = await assert(challenge, [
+      { type: "public-key", id: new Uint8Array(credentialId) },
+    ]);
+    return assertion;
   };
+}
+
+/**
+ * Signs with whichever passkey of the device the student picks, and says which
+ * one: the login, with nothing typed. From a click too.
+ */
+export function signWithAnyPasskey(challenge: ReadonlyUint8Array) {
+  return assert(challenge);
 }

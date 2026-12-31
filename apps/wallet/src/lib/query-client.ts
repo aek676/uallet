@@ -1,4 +1,8 @@
-import type { DefaultOptions, UseMutationOptions } from "@tanstack/react-query";
+import type {
+  DefaultOptions,
+  QueryClient,
+  UseMutationOptions,
+} from "@tanstack/react-query";
 
 export const queryConfig = {
   queries: {
@@ -20,3 +24,18 @@ export type MutationConfig<
   >,
   "mutationFn"
 >;
+
+/** The student's session with the passkey wallet: the login gate watches it. */
+export const STUDENT_SESSION_KEY = ["student-session"] as const;
+
+/**
+ * Forgets what was read for the account that logged out. Not the student's
+ * session, which `logout` left logged out: removed, the gate would stay on
+ * what it showed before.
+ */
+export function clearAccountCache(queryClient: QueryClient) {
+  queryClient.removeQueries({
+    predicate: ({ queryKey }) => queryKey[0] !== STUDENT_SESSION_KEY[0],
+  });
+  queryClient.getMutationCache().clear();
+}

@@ -16,7 +16,6 @@ import { Spinner } from "@repo/ui/components/spinner";
 
 import { BackLink } from "#/components/flow-screen";
 import { SignUpLayout } from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
 import { useSendCode } from "#/features/sign-up/hooks/use-send-code";
 import type { Dispatch } from "#/features/sign-up/hooks/use-sign-up";
 import { sendCodeErrorText } from "#/features/sign-up/utils/sign-up-errors";
@@ -24,6 +23,7 @@ import {
   type SentCode,
   sentRecently,
 } from "#/features/sign-up/utils/sign-up-state";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import { supportsPasskeys } from "#/lib/passkey";
 import { m } from "#/paraglide/messages.js";
 import { getLocale } from "#/paraglide/runtime.js";
@@ -51,7 +51,7 @@ function Unsupported() {
     <SignUpLayout
       icon={<SmartphoneIcon />}
       title={m.wallet_sign_up_unsupported_title()}
-      description={<p>{m.wallet_sign_up_passkey_unsupported()}</p>}
+      description={<p>{m.wallet_passkey_unsupported()}</p>}
       leading={<BackLink to="/" />}
     />
   );

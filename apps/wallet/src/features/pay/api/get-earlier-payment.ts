@@ -7,7 +7,7 @@ import type { TransferRequest } from "@repo/payments/solana-pay";
 
 import { reportPaidCharge } from "#/features/pay/api/report-paid-charge";
 import { findEarlierPayment } from "#/features/pay/utils/earlier-payment";
-import { useConnectedAccount } from "#/hooks/use-connected-account";
+import { useConnectedAccount, usePayer } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 
 /** Charges have one payment: a handful is plenty. */
@@ -68,7 +68,8 @@ export function useEarlierPayment(
   request: Pick<TransferRequest, "reference">,
 ): Signature | null {
   const { rpc } = useClient<SolanaClient>();
-  const { api, address } = useConnectedAccount();
+  const { address } = useConnectedAccount();
+  const { api } = usePayer();
   const { data } = useQuery(
     getEarlierPaymentQueryOptions(request, { api, rpc, payer: address }),
   );

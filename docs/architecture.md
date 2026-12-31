@@ -236,8 +236,10 @@ sequenceDiagram
 
 ### Student sessions
 
-A student with a passkey wallet logs in with the passkey. The API side is built.
-The wallet app has no login screen yet (#106).
+A student with a passkey wallet logs in with the passkey. The wallet app does it
+behind `VITE_PASSKEY_WALLET`
+([wallet README](../apps/wallet/README.md#logging-in-with-the-passkey)); such a
+student can't pay yet (#107).
 
 ```mermaid
 sequenceDiagram

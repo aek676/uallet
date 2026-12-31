@@ -9,8 +9,13 @@ import { WalletStep } from "#/features/sign-up/components/wallet-step";
 import { useSignUp } from "#/features/sign-up/hooks/use-sign-up";
 import { passkeyOf } from "#/features/sign-up/utils/sign-up-state";
 
+type SignUpProps = {
+  /** The wallet is there and the API has opened the student's session. */
+  onCreated: () => void;
+};
+
 /** A student's sign-up: email, code, passkey, wallet. */
-export function SignUp() {
+export function SignUp({ onCreated }: SignUpProps) {
   const { state, dispatch } = useSignUp();
   const { screen, attempt } = state;
 
@@ -26,6 +31,7 @@ export function SignUp() {
           passkey={passkeyOf(state, screen.email)}
           attempt={attempt}
           dispatch={dispatch}
+          onCreated={onCreated}
         />
       );
     case "ready":

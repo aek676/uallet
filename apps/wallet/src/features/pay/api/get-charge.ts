@@ -20,7 +20,7 @@ import type {
   PayableCharge,
   PaymentLink,
 } from "#/features/pay/utils/payable-charge";
-import { useConnectedAccount } from "#/hooks/use-connected-account";
+import { useConnectedAccount, usePayer } from "#/hooks/use-connected-account";
 import type { SolanaClient } from "#/lib/solana-client";
 
 export type ChargeLoadResult =
@@ -158,7 +158,8 @@ export function getChargeQueryOptions(
 }
 
 export function useCharge(link: PaymentLink) {
-  const { api, address } = useConnectedAccount();
+  const { address } = useConnectedAccount();
+  const { api } = usePayer();
   const { rpc } = useClient<SolanaClient>();
   return useQuery(getChargeQueryOptions(link, { api, rpc, payer: address }));
 }

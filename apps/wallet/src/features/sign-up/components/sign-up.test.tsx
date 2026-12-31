@@ -11,25 +11,23 @@ import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 
 import { SignUp } from "#/features/sign-up/components/sign-up";
-import {
-  authenticator,
-  CODE,
-  fakeApi,
-  WALLET,
-} from "#/features/sign-up/testing/fake-api";
+import { CODE, fakeApi, WALLET } from "#/features/sign-up/testing/fake-api";
 import { SIGN_UP_DRAFT_KEY } from "#/features/sign-up/utils/sign-up-draft";
 import { queryConfig } from "#/lib/query-client";
 import { m } from "#/paraglide/messages.js";
+import { authenticator } from "#/testing/authenticator";
 
 const EMAIL = "ana@inlumine.ual.es";
 
 let api: ReturnType<typeof fakeApi>;
 /** Tries to go home, as the back button would. */
 let leave: () => Promise<void>;
+let onCreated = vi.fn<() => void>();
 
 beforeEach(async () => {
   sessionStorage.clear();
   api = fakeApi();
+  onCreated = vi.fn<() => void>();
   await authenticator.add();
 });
 
@@ -51,7 +49,7 @@ async function open() {
       createRoute({
         getParentRoute: () => root,
         path: "/sign-up",
-        component: SignUp,
+        component: () => <SignUp onCreated={onCreated} />,
       }),
     ]),
     history: createMemoryHistory({ initialEntries: ["/sign-up"] }),
@@ -102,6 +100,7 @@ const activate = () => button(m.wallet_sign_up_activate()).click();
 async function expectReady() {
   await expect.element(heading(m.wallet_sign_up_ready_title())).toBeVisible();
   await expect.element(page.getByText(WALLET)).toBeVisible();
+  expect(onCreated).toHaveBeenCalledOnce();
   expect(sessionStorage.getItem(SIGN_UP_DRAFT_KEY)).toBeNull();
 }
 
@@ -189,6 +188,10 @@ describe("SignUp", () => {
       .toBeVisible();
     expect(await authenticator.credentials()).toHaveLength(0);
     expect(sessionStorage.getItem(SIGN_UP_DRAFT_KEY)).toBeNull();
+    expect(onCreated).not.toHaveBeenCalled();
+    // Home is behind the login gate, which shows the login.
+    await page.getByRole("button", { name: m.wallet_sign_up_log_in() }).click();
+    await expect.element(page.getByText("Home")).toBeVisible();
   });
 
   it("sends the same body again after a lost answer", async () => {
@@ -199,7 +202,7 @@ describe("SignUp", () => {
 
     await expect
       .element(page.getByRole("alert"))
-      .toHaveTextContent(m.wallet_sign_up_offline());
+      .toHaveTextContent(m.wallet_request_offline());
     const [credential] = await authenticator.credentials();
     await button(m.retry()).click();
 
@@ -270,7 +273,7 @@ describe("SignUp", () => {
     await button(m.wallet_sign_up_create_passkey()).click();
 
     await expect
-      .element(page.getByText(m.wallet_sign_up_passkey_cancelled()))
+      .element(page.getByText(m.wallet_passkey_cancelled()))
       .toBeVisible();
     await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
     await authenticator.setVerified(true);
@@ -279,7 +282,7 @@ describe("SignUp", () => {
     await authenticator.setVerified(false);
     await activate();
     await expect
-      .element(page.getByText(m.wallet_sign_up_passkey_cancelled()))
+      .element(page.getByText(m.wallet_passkey_cancelled()))
       .toBeVisible();
     await authenticator.setVerified(true);
     await activate();

@@ -13,13 +13,10 @@ import {
 } from "@repo/ui/components/input-otp";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { BackButton } from "#/components/flow-screen";
+import { Message } from "#/components/message";
 import { useCheckEmailCode } from "#/features/sign-up/api/check-email-code";
-import {
-  BackButton,
-  Message,
-  SignUpLayout,
-} from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
+import { SignUpLayout } from "#/features/sign-up/components/sign-up-layout";
 import { useSecondsUntil } from "#/features/sign-up/hooks/use-seconds-until";
 import { useSendCode } from "#/features/sign-up/hooks/use-send-code";
 import type { Dispatch } from "#/features/sign-up/hooks/use-sign-up";
@@ -28,6 +25,7 @@ import {
   sendCodeErrorText,
 } from "#/features/sign-up/utils/sign-up-errors";
 import type { CodeScreen as CodeScreenState } from "#/features/sign-up/utils/sign-up-state";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import { formatCountdown } from "#/lib/format";
 import { m } from "#/paraglide/messages.js";
 import { getLocale } from "#/paraglide/runtime.js";

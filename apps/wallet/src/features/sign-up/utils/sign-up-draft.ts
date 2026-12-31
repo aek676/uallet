@@ -6,12 +6,8 @@ import {
   type SampleStore,
 } from "@repo/payments/sample-store";
 
-import {
-  BASE64_URL,
-  fromBase64Url,
-  toBase64Url,
-} from "#/features/sign-up/utils/base64-url";
 import type { SignUpState } from "#/features/sign-up/utils/sign-up-state";
+import { BASE64_URL, fromBase64Url, toBase64Url } from "#/utils/base64-url";
 
 export const SIGN_UP_DRAFT_KEY = "uallet:sign-up";
 

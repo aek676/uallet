@@ -2,43 +2,39 @@ import type { Address, TransactionSigner } from "@solana/kit";
 import { createContext, type ReactNode, use, useMemo } from "react";
 
 import type { ApiClient } from "@repo/api-client/client";
-import type { IdTokenSource } from "@repo/api-client/session";
 import type { WalletUser } from "@repo/embedded-wallet/types";
 
-import { apiClient } from "#/lib/api-client";
+/** What paying needs. */
+export type Payer = {
+  signer: TransactionSigner;
+  /** The API client with the account's session. */
+  api: ApiClient;
+};
 
 type ConnectedAccount = {
   address: Address;
-  signer: TransactionSigner;
-  api: ApiClient;
   user: WalletUser;
+  logout: () => Promise<void>;
+  /** `null`: this account can't pay yet (the passkey wallet, #107). */
+  payer: Payer | null;
 };
 
 const ConnectedAccountContext = createContext<ConnectedAccount | null>(null);
 
-type ConnectedAccountProviderProps = {
-  address: Address;
-  signer: TransactionSigner;
-  /** The user's identity token, which opens the API session. */
-  identity: IdTokenSource;
-  user: WalletUser;
+type ConnectedAccountProviderProps = ConnectedAccount & {
   children: ReactNode;
 };
 
 export function ConnectedAccountProvider({
   address,
-  signer,
-  identity,
   user,
+  logout,
+  payer,
   children,
 }: ConnectedAccountProviderProps) {
-  const api = useMemo(
-    () => apiClient({ identity, address }),
-    [identity, address],
-  );
   const account = useMemo(
-    () => ({ address, signer, api, user }),
-    [address, signer, api, user],
+    () => ({ address, user, logout, payer }),
+    [address, user, logout, payer],
   );
   return (
     <ConnectedAccountContext value={account}>
@@ -53,4 +49,13 @@ export function useConnectedAccount(): ConnectedAccount {
     throw new Error("useConnectedAccount must be used inside the login gate");
   }
   return account;
+}
+
+/** For the screens that pay: only shown to an account that can. */
+export function usePayer(): Payer {
+  const { payer } = useConnectedAccount();
+  if (!payer) {
+    throw new Error("usePayer must be used with an account that can pay");
+  }
+  return payer;
 }

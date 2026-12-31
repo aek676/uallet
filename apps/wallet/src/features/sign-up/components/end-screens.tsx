@@ -7,8 +7,8 @@ import { CopyButton } from "@repo/ui/components/copy-button";
 
 import { CloseButton, HomeLink } from "#/components/flow-screen";
 import { ResultScreen } from "#/components/result-screen";
-import { Rows } from "#/features/sign-up/components/sign-up-layout";
-import { useFocusOnMount } from "#/features/sign-up/hooks/use-focus-on-mount";
+import { Rows } from "#/components/rows";
+import { useFocusOnMount } from "#/hooks/use-focus-on-mount";
 import { m } from "#/paraglide/messages.js";
 
 export function ReadyScreen({ address }: { address: Address }) {
@@ -80,6 +80,7 @@ export function WalletExistsScreen({ email }: { email: string }) {
           <p>{m.wallet_sign_up_exists_description()}</p>
         </>
       }
+      actions={<HomeLink>{m.wallet_sign_up_log_in()}</HomeLink>}
     />
   );
 }
