@@ -5,7 +5,6 @@ import { studentEmailSchema } from "@repo/accounts/student-email";
 import type { Locale } from "@repo/i18n/locales";
 
 import { newAccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import { codeEmail } from "#/lib/email/code-email";
 import { type EmailCrypto, sameHash } from "#/lib/email/crypto";
 import type { EmailProof, EmailProofs } from "#/lib/email/proof";
@@ -169,8 +168,7 @@ export function createAccountsService({
       wallet_number: 1,
       email_hmac: emailHmac,
       email_encrypted: emailCrypto.encryptEmail(email, emailHmac),
-      // The day, never the time.
-      created_on: utcDay(new Date()),
+      created_on: Temporal.Now.plainDateISO("UTC").toString(),
     });
     return {
       ok: true,

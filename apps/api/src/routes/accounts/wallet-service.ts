@@ -10,7 +10,6 @@ import type { PasskeyAssertion } from "@repo/payments/webauthn";
 
 import { WALLETS_PER_DAY } from "#/config/wallets";
 import type { AccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import { type FeePayer, signAsFeePayer } from "#/lib/fee-payer";
 import {
   type FetchAccount,
@@ -113,8 +112,6 @@ const PROBLEM_ERRORS = {
   "not-yet-valid": "signature_expired",
   expired: "signature_expired",
 } as const satisfies Record<SwigWalletCreationProblem, string>;
-
-const DAY_MS = 24 * 60 * 60_000;
 
 export type StudentWalletServiceDeps = {
   accounts: Pick<
@@ -306,16 +303,21 @@ export function createStudentWalletService({
     if (!saved) return { ok: false, error: "passkey_in_use" };
 
     // Counted last, right before signing: each one costs the fee payer rent.
-    const now = Date.now();
+    const now = Temporal.Now.zonedDateTimeISO("UTC");
     const dailyCount = await attempt("count the creation", () =>
-      accounts.countWalletCreation(utcDay(new Date(now)), WALLETS_PER_DAY),
+      accounts.countWalletCreation(
+        now.toPlainDate().toString(),
+        WALLETS_PER_DAY,
+      ),
     );
     if (dailyCount === undefined) {
       return {
         ok: false,
         error: "daily_limit_reached",
         // Until the next UTC day.
-        retryAfter: Math.ceil((DAY_MS - (now % DAY_MS)) / 1000),
+        retryAfter: Math.ceil(
+          now.until(now.startOfDay().add({ days: 1 })).total("seconds"),
+        ),
       };
     }
     const result = await send(number, wallet, request, check.transaction);

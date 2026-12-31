@@ -1,17 +1,11 @@
 import type { log as Logger } from "#/lib/logger";
 
-/** Deletes the expired rows of one table and says how many. */
 type Deletion = () => Promise<number>;
 
-/**
- * A job that `src/index.ts` schedules: never throws, and a table that fails
- * doesn't stop the others.
- */
 export async function deleteExpired({
   deletions,
   log,
 }: {
-  /** By what the log calls them. */
   deletions: Record<string, Deletion>;
   log: Pick<typeof Logger, "info" | "error">;
 }): Promise<void> {

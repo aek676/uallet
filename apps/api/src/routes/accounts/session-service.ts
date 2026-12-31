@@ -9,7 +9,6 @@ import {
 
 import { SESSION_DAYS } from "#/config/sessions";
 import type { AccountNumber } from "#/lib/account-number";
-import { utcDay } from "#/lib/day";
 import type { EmailCrypto } from "#/lib/email/crypto";
 import { hashSecretToken, newSecretToken } from "#/lib/secret-token";
 import type { FetchAccount } from "#/lib/solana-rpc";
@@ -32,8 +31,6 @@ import type {
 } from "#/routes/accounts/repository";
 
 export const CHALLENGE_TTL_MS = 5 * 60_000;
-
-const DAY_MS = 24 * 60 * 60_000;
 
 /** What the app sends to log in, with its bytes decoded. */
 export type LoginRequest = {
@@ -72,8 +69,10 @@ export type LoginResult =
   | { ok: false; error: "rate_limited"; retryAfter: number }
   | RpcUnavailable;
 
+const today = () => Temporal.Now.plainDateISO("UTC");
+
 /** The last day a session used now works. */
-const lastDay = () => utcDay(new Date(Date.now() + SESSION_DAYS * DAY_MS));
+const lastDay = () => today().add({ days: SESSION_DAYS }).toString();
 
 export type StudentSessionServiceDeps = {
   accounts: Pick<
@@ -211,7 +210,7 @@ export function createStudentSessionService({
 
     findSession: (token: string) =>
       attempt("find the session", () =>
-        accounts.findSession(hashSecretToken(token), utcDay(new Date())),
+        accounts.findSession(hashSecretToken(token), today().toString()),
       ),
 
     /** `undefined` if the account is gone. Never reads the chain. */
@@ -242,7 +241,7 @@ export function createStudentSessionService({
 
     deleteExpiredSessions: () =>
       attempt("delete expired sessions", () =>
-        accounts.deleteExpiredSessions(utcDay(new Date())),
+        accounts.deleteExpiredSessions(today().toString()),
       ),
   };
 }
