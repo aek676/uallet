@@ -1,5 +1,4 @@
 import { setImmediate } from "node:timers/promises";
-import { inspect } from "node:util";
 
 import { address, getBase58Decoder } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,10 +16,10 @@ import type { PasskeyAssertion } from "@repo/payments/webauthn";
 import { newAccountNumber } from "#/lib/account-number";
 import { createEmailCrypto } from "#/lib/email/crypto";
 import { createEmailProofs } from "#/lib/email/proof";
-import { log } from "#/lib/logger";
 import type { RateLimit } from "#/lib/rate-limit";
 import { hashSecretToken, newSecretToken } from "#/lib/secret-token";
 import { createFakeSwigChain } from "#/lib/testing/fake-swig-chain";
+import { loggedText, spyOnLog } from "#/lib/testing/log-spy";
 import { createWalletAddresses } from "#/lib/wallet-address";
 import { emailProofAuth } from "#/plugins/email-proof-auth";
 import {
@@ -50,19 +49,6 @@ const emailCrypto = createEmailCrypto({
 
 /** Every line: the handlers' and the requests' own. */
 let logs: ReturnType<typeof spyOnLog>;
-
-/** As in `wallet.test.ts`: each request's child is `log`. */
-function spyOnLog() {
-  vi.spyOn(log, "child").mockImplementation(
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only its levels's types differ
-    () => log as unknown as ReturnType<typeof log.child>,
-  );
-  return {
-    info: vi.spyOn(log, "info").mockImplementation(() => undefined),
-    warn: vi.spyOn(log, "warn").mockImplementation(() => undefined),
-    error: vi.spyOn(log, "error").mockImplementation(() => undefined),
-  };
-}
 
 beforeEach(() => {
   vi.setSystemTime(NOW);
@@ -656,11 +642,8 @@ describe("logs", () => {
       expect(requestLines()).toHaveLength(8);
     });
 
-    const logged = inspect(
-      [logs.info, logs.warn, logs.error].map((spy) => spy.mock.calls),
-      { depth: 20, maxStringLength: null, maxArrayLength: null },
-    );
-    expect(logged).toContain("open the session failed");
+    const logged = loggedText(logs);
+    expect(logged).toContain("Request failed");
     const passkeyBytes = Uint8Array.from(student.passkey.publicKey);
     expect(token).toHaveLength(43);
     for (const value of [

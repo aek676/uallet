@@ -1,5 +1,3 @@
-import { inspect } from "node:util";
-
 import { getAddressEncoder, getBase58Decoder } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -19,10 +17,10 @@ import { WALLETS_PER_DAY, WALLETS_PER_DAY_WARNING } from "#/config/wallets";
 import { type AccountNumber, newAccountNumber } from "#/lib/account-number";
 import { createEmailProofs } from "#/lib/email/proof";
 import { createKeypairFeePayer } from "#/lib/fee-payer";
-import { log } from "#/lib/logger";
 import type { RateLimit } from "#/lib/rate-limit";
 import { hashSecretToken, newSecretToken } from "#/lib/secret-token";
 import { createFakeSwigChain } from "#/lib/testing/fake-swig-chain";
+import { loggedText, spyOnLog } from "#/lib/testing/log-spy";
 import { createWalletAddresses } from "#/lib/wallet-address";
 import { emailProofAuth } from "#/plugins/email-proof-auth";
 import {
@@ -48,22 +46,6 @@ const feePayer = await createKeypairFeePayer(ENV.feePayerKeypair);
 
 /** Every line: the handlers' and the requests' own. */
 let logs: ReturnType<typeof spyOnLog>;
-
-/**
- * `spyOnRequestLogs` misses the request's line, which `log` itself writes: here
- * each request's child is `log`, so the spies get everything.
- */
-function spyOnLog() {
-  vi.spyOn(log, "child").mockImplementation(
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only its levels's types differ
-    () => log as unknown as ReturnType<typeof log.child>,
-  );
-  return {
-    info: vi.spyOn(log, "info").mockImplementation(() => undefined),
-    warn: vi.spyOn(log, "warn").mockImplementation(() => undefined),
-    error: vi.spyOn(log, "error").mockImplementation(() => undefined),
-  };
-}
 
 beforeEach(() => {
   vi.setSystemTime(NOW);
@@ -839,11 +821,8 @@ describe("POST /accounts/wallet", () => {
       expect(requestLines()).toHaveLength(8);
     });
 
-    const logged = inspect(
-      [logs.info, logs.warn, logs.error].map((spy) => spy.mock.calls),
-      { depth: 20, maxStringLength: null, maxArrayLength: null },
-    );
-    expect(logged).toContain("save the passkey failed");
+    const logged = loggedText(logs);
+    expect(logged).toContain("Request failed");
     const passkeyBytes = Uint8Array.from(passkey.publicKey);
     for (const value of [
       student.number,

@@ -19,7 +19,12 @@ try {
     // committing fails too, and then the commit may have happened.
     const failed = results.find(({ status }) => status === "Error");
     log.error(
-      { err: error, migration: failed?.migrationName },
+      {
+        err: error,
+        // `err` leaves it out, and whoever wrote the migration needs it.
+        reason: error instanceof Error ? error.message : undefined,
+        migration: failed?.migrationName,
+      },
       "Migration failed: run db:migrate again to see what's still pending",
     );
     process.exitCode = 1;

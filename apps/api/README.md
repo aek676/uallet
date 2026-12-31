@@ -175,9 +175,8 @@ sends. If it isn't confirmed, it reads the chain once more before answering.
   `~/.config/uallet/guardian-devnet.json`, which the API never reads and #109
   will use.
 - **Logs** never carry anything that leads to a student: no address, key,
-  credential id or signature, nor the RPC's or Postgres' errors. An unexpected
-  failure is rethrown as a `StudentWalletError` with only the operation and the
-  error's code or name.
+  credential id or signature, nor the RPC's or Postgres' messages. An unexpected
+  failure is just thrown: `log` leaves those out of [every error](#code).
 
 ## Sessions
 
@@ -466,9 +465,10 @@ export async function buildPayment(amount: bigint): Promise<BuildPaymentResult> 
   [`elysiajs` skill](../../.agents/skills/elysiajs) describes 2.0.
 - Log with `log` from `#/lib/logger` ([pino](https://getpino.io)) or `ctx.log`
   (carries `reqId`), data first, message second, errors under `err`; never
-  `console`, never secrets. `log` serializes errors with `serializeError`
-  because pino's throws on frozen errors such as `SolanaError`
-  ([pinojs/pino-std-serializers#216](https://github.com/pinojs/pino-std-serializers/pull/216)).
+  `console`, never secrets. `log` writes only an error's type, name, code, RPC
+  HTTP status and stack frames, and its causes' (`serializeError`): never its
+  message or other properties, which can carry a row's values or addresses. What
+  a message would say and is safe goes in the data or in the log's own message.
 - Strict lint: warnings and unused disable comments fail. Disable a rule only on
   the line, naming it and why
   (`// oxlint-disable-next-line no-await-in-loop -- each transfer needs the previous blockhash`).
