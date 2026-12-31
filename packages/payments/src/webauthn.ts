@@ -1,6 +1,7 @@
 import { p256 } from "@noble/curves/nist.js";
 import {
   addCodecSizePrefix,
+  bytesEqual,
   fixDecoderSize,
   getBytesCodec,
   getBytesDecoder,
@@ -45,6 +46,35 @@ export function readPasskeyAssertion(
     clientDataJson: new Uint8Array(response.clientDataJSON),
     signature: toLowS(signature).toBytes("compact"),
   };
+}
+
+// What a DER SubjectPublicKeyInfo of an uncompressed P-256 key starts with:
+// the algorithm and the curve. The point's 65 bytes follow.
+const P256_SPKI_PREFIX = new Uint8Array([
+  0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+  0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+]);
+
+/**
+ * A new passkey's compressed public key (33 bytes), as Swig stores it, from a
+ * browser's `AuthenticatorAttestationResponse`. `undefined` if it isn't a P-256
+ * one: Solana can't check any other.
+ */
+export function readPasskeyPublicKey(
+  response: Pick<AuthenticatorAttestationResponse, "getPublicKey">,
+): ReadonlyUint8Array | undefined {
+  const spki = response.getPublicKey();
+  if (spki === null) return undefined;
+  const bytes = new Uint8Array(spki);
+  const prefix = bytes.subarray(0, P256_SPKI_PREFIX.length);
+  if (!bytesEqual(prefix, P256_SPKI_PREFIX)) return undefined;
+  try {
+    return p256.Point.fromBytes(
+      bytes.subarray(P256_SPKI_PREFIX.length),
+    ).toBytes(true);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

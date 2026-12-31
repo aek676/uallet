@@ -61,7 +61,8 @@ For the passkey wallet that replaces Web3Auth (#52). Why it works this way:
   the fee payer, with two instructions: the check of the passkey's signature
   (secp256r1) and Swig's `SignV2`, with the same `TransferChecked` as `transfer`
   inside. `sign` gets a 32-byte challenge and returns the passkey's answer;
-  `readPasskeyAssertion` reads a browser's.
+  `readPasskeyAssertion` reads a browser's, and `readPasskeyPublicKey` the
+  public key of the one it creates.
 - `checkSwigPayment`: what the API does before signing as fee payer. It takes
   the passkey's answer from the received bytes, builds the stored charge's
   payment with it, compares, and returns its own transaction, with the

@@ -49,7 +49,7 @@ manager: it installs the dependencies and runs every script.
   changes in Infisical: after one, run `aube exec varlock load --clear-cache`,
   then add `--force`.
 - **Tests:** `aube run test` needs no database but needs Chromium for the
-  merchant's component tests
+  merchant's component tests and the wallet's passkey tests
   (`aube --filter merchant exec playwright install chromium`).
   `aube run test:integration` runs the tests that need Postgres or Mailpit, each
   run on its own Testcontainers containers (Docker).

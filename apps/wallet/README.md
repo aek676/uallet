@@ -60,6 +60,8 @@ accepts `*.opentunnel.xyz`. To pay from the phone, tunnel the
   ([`@repo/api-client`](../../packages/api-client/README.md)). Queries live in
   `src/features/pay/api`, one file per operation; `src/lib/query-client.ts`
   turns off retries, refetching and staleness, and logout clears the cache.
+- **Passkeys:** `src/lib/passkey.ts` creates a student's passkey and signs with
+  it, for the Swig wallet that replaces Web3Auth (#52). No screen uses it yet.
 - **Routes** (file-based; regenerate `route-tree.gen.ts`): `/`, `/history`,
   `/payments/$signature` and `/profile` under the bottom navigation; `/scan` and
   `/pay?link=…` full screen. The login gate shows the login screen in place, so
@@ -113,6 +115,14 @@ mainnet.
 `barcode-detector` + `zxing-wasm` load only when the scanner opens (~414 kB
 gzip), with the `.wasm` served from the app. `zxing-wasm` is pinned in the
 catalog to the version `barcode-detector` uses.
+
+## Tests
+
+Two Vitest projects in `vite.config.ts`: `unit` (`*.test.ts`, Node) and
+`browser` (`*.browser.test.ts`, headless Chromium via
+[Browser Mode](https://vitest.dev/guide/browser/)). The passkey tests use
+Chromium's virtual authenticator, through `cdp()` from `vitest/browser`: no real
+device or password manager.
 
 ## Metrics
 
